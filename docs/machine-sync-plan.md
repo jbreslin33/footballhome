@@ -285,3 +285,20 @@ today (decision / state / phase codes); only the naming rows change.
 `check_machine_sync.py` now tests exactly this, both ways (engine MachineId numbers ⇄ engine names ⇄
 page rows). First run after the fix: engine ⇄ names in sync (16/16, 0 orphans); 6 machines and 41
 states off the shape; 19 machines and 207 states with no engine_code. Still `STRICT = False`.
+
+## 12. Done 2026-11-28 (server session) — all on the table, in sync
+
+- **States sculpted (mig 5047):** every Proposal machine has 2–5 real states; all 191 parked concept cards hang
+  under a state (`game_machine_state_concepts`, none dropped — the migration asserts it); each state has a
+  "when he enters it" transition (the C++ rule's spec). Action machines: `off_ball` (the engine's off-ball Why)
+  and `ball_action` (core::Action — the kick variation). No `cNNN` states remain.
+- **C++ from the DB (§6 step 3–4):** `scripts/taxonomy/gen_machines.py` → `game/src/ai/concepts/Machines.gen.hpp`
+  (21 machines, wire 17–37, 80 states; numbers kept once given) + the naming rows (mig 5048). Rules in
+  `ai/concepts/Recognize.cpp`, run by GameServer after the orders — labels only, not in the hash, not in the
+  harness: goldens unchanged, ctest 31/31. 64 states have a rule (⚙️), 16 none yet (✏️, never entered).
+- **Enforced (§6 step 7):** `check_machine_sync.py` reads Machines.hpp + Machines.gen.hpp, OK both ways, STRICT,
+  in `make game-deploy`. Rename on the page → rerun gen_machines.py or the deploy stops.
+- **Surfaces (§5):** page shows the cards under each state; game HUD by phase — what he reads (top, with the
+  player list), out of possession + we lose it (left), in possession + we win it + set pieces (right), what he is
+  doing (bottom: job, decision, off the ball, kick).
+- Brain.cpp / behaviours.list / index.html untouched in this step (the other session's WIP still uncommitted).
