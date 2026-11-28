@@ -121,10 +121,10 @@ class FootballTaxonomyScreen extends Screen {
         .cls-sheet th { text-align:left; font-size:0.66rem; text-transform:uppercase; letter-spacing:0.05em; opacity:0.6; padding:2px 6px 2px 0; }
         .cls-sheet a { color:#fbbf24; text-decoration:none; }
         .cls-tbl td.inh, .cls-tbl tr.inh { opacity:0.55; } .cls-tbl td.brd { opacity:0.7; } .cls-tbl td.own { font-weight:700; }
-        .cls-l { display:grid; grid-template-columns: 8.5em minmax(12em, max-content) 1fr; gap:0 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:0.76rem; padding:1px 0; align-items:baseline; }
+        .cls-l { display:grid; grid-template-columns: 8.5em minmax(12em, max-content) max-content 1fr; gap:0 10px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size:0.76rem; padding:1px 0; align-items:baseline; }
         .cls-l.inh { opacity:0.55; } .cls-l-type { color:#93c5fd; } .cls-l-name { font-weight:700; } .cls-l-pos { color:#fbbf24; font-weight:600; }
         .cls-l-par { font-weight:400; opacity:0.8; } .cls-l-val .tx-link, .cls-l-name .tx-link { font-family: system-ui, sans-serif; }
-        .cls-l-note { grid-column: 3; opacity:0.6; font-size:0.72rem; } .cls-l-val a { color:#fbbf24; text-decoration:none; }
+        .cls-l-note { opacity:0.6; font-size:0.72rem; } .cls-l-val a { color:#fbbf24; text-decoration:none; }
         .cls-inh { margin-top:6px; } .cls-inh summary { cursor:pointer; font-size:0.74rem; opacity:0.7; }
         .cls-code { margin:8px 0 2px; padding:8px 10px; background:rgba(0,0,0,0.35); border-radius:8px; font-size:0.75rem; line-height:1.45; overflow:auto; white-space:pre; }
         .cls-kids { margin:10px 0 2px 12px; padding-left:10px; border-left:2px dashed var(--border-color); display:grid; gap:8px; }
@@ -565,7 +565,7 @@ class FootballTaxonomyScreen extends Screen {
     };
     function line(type, name, value, note, fromTitle, isMethod) {
       return `<div class="cls-l${fromTitle ? ' inh' : ''}"><span class="cls-l-type">${esc(type || '')}</span><span class="cls-l-name">${name}</span>`
-        + `<span class="cls-l-val">${isMethod ? '' : '= '}${value}</span>${note ? `<span class="cls-l-note">// ${esc(note)}</span>` : ''}${fromTitle ? `<span class="cls-l-note">// from ${esc(fromTitle)}</span>` : ''}</div>`;
+        + `<span class="cls-l-val">${isMethod ? '' : '= '}${value}</span><span class="cls-l-note">${[note, fromTitle ? 'from ' + fromTitle : ''].filter(Boolean).map(x => '// ' + esc(x)).join(' ')}</span></div>`;
     }
     const memberList = (c, vars, meths, own) => {
       const ownV = vars.filter(own), ownM = meths.filter(own), inhV = vars.filter(r => !own(r)), inhM = meths.filter(r => !own(r));
