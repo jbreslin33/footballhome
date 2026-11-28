@@ -130,7 +130,28 @@
   // but can be all toggled off"): the tapped player's every machine in fixed rows, asleep dimmed. Names are
   // game_engine_terms (via /api/tactic-plans/taxonomy), words are message_templates kind 'taxonomy'.
   let statesShown = localStorage.getItem('fh.game.states') !== 'off';
-  let stTerms = null, stCopy = new Map(), stJobs = null, stMachines = null, stPoss = null;
+  let stTerms = null, stCopy = new Map(), stJobs = null, stMachines = null, stPoss = null, stNames = null;
+  // ONE source of names (owner 11/28: "align the names"): the 🔀 State machines tab (game_machines /
+  // _states, their engine_code = the engine term's code). An engine machine or state shows that tab's title,
+  // and the machine's description as its meaning; the engine's own term title only where the tab has none.
+  function machineNames(tx) {
+    const M = tx.machines || [], S = tx.machine_states || [];
+    const mById = new Map(M.map((m) => [m.id, m]));
+    const machine = new Map(), state = new Map(), job = new Map();
+    for (const m of M) if (m.engine && (!machine.has(m.engine) || m.parent_state_id == null)) machine.set(m.engine, m);
+    for (const s of S) {
+      if (s.engine && !state.has(s.engine)) state.set(s.engine, s);
+      const pm = mById.get(s.machine_id);
+      if (pm && pm.code === 'player-job') job.set(s.code, s);
+    }
+    return {
+      m: (t) => (t && machine.get(t.code)) ? machine.get(t.code).title : t ? t.title : '',
+      mDef: (t) => (t && machine.get(t.code) && machine.get(t.code).note) || (t ? t.definition || '' : ''),
+      s: (t) => (t && state.get(t.code)) ? state.get(t.code).title : t ? t.title : '',
+      job: (t) => (t && job.get(t.code)) ? job.get(t.code).title : t ? t.title : '',
+    };
+  }
+
   const stSay = (tier) => stCopy.get(tier) || '';
   async function loadStateTerms() {
     if (stTerms) return;
@@ -139,7 +160,9 @@
       const [r1, r2] = await Promise.all([fetch('/api/messages/templates/copy', { headers: authHeaders() }),
                                           fetch('/api/tactic-plans/taxonomy', { headers: authHeaders() })]);
       for (const t of (((await r1.json()).data || {}).templates || [])) if (t.kind === 'taxonomy' && !stCopy.has(t.tier)) stCopy.set(t.tier, t.body || '');
-      stTerms = r2.ok ? ((await r2.json()).engine || []) : [];
+      const tx = r2.ok ? await r2.json() : {};
+      stTerms = tx.engine || [];
+      stNames = machineNames(tx);
     } catch (_) { stTerms = []; }
     paintBrainSides();
   }
@@ -153,12 +176,12 @@
     const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
     let h = row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' …' : '') : asleep, !!ph);
     const code = stJobs && stJobs[i], st = code ? stTerms.find((x) => x.kind === 'state' && x.code === code) : null;
-    h += row(stSay('tbl_job') || '', st ? st.title : code || asleep, !!code);
+    h += row(stSay('tbl_job') || '', st ? stNames.job(st) : code || asleep, !!code);
     const awake = (stMachines && stMachines[i]) || [];
     for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null).sort((a, b) => a.wire - b.wire)) {
       const e = awake.find((x) => x.machine === m.wire);
       const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
-      h += row(m.title, e ? (s ? s.title : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
+      h += row(stNames.m(m), e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
     }
     return `<div style="margin-top:3px;font-size:10px;">${h}</div>`;
   }

@@ -218,6 +218,27 @@
   const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts', possread: 'possession', pressway: 'concepts', arrival: 'concepts', duel: 'concepts' };
   const CONCEPT_BOX = { 'zonal-marking': 'style', 'direct-opponent': 'style', libero: 'style',
                         'pressing-distance': 'concepts', 'cover-shadow': 'concepts', recover: 'concepts', 'close-down': 'concepts', 'nearest-decides': 'concepts', 'double-team': 'concepts', cover: 'concepts' };
+  // ONE source of names (owner 11/28: "align the names"): the 🔀 State machines tab (game_machines /
+  // _states, their engine_code = the engine term's code). An engine machine or state shows that tab's title,
+  // and the machine's description as its meaning; the engine's own term title only where the tab has none.
+  function machineNames(tx) {
+    const M = tx.machines || [], S = tx.machine_states || [];
+    const mById = new Map(M.map((m) => [m.id, m]));
+    const machine = new Map(), state = new Map(), job = new Map();
+    for (const m of M) if (m.engine && (!machine.has(m.engine) || m.parent_state_id == null)) machine.set(m.engine, m);
+    for (const s of S) {
+      if (s.engine && !state.has(s.engine)) state.set(s.engine, s);
+      const pm = mById.get(s.machine_id);
+      if (pm && pm.code === 'player-job') job.set(s.code, s);
+    }
+    return {
+      m: (t) => (t && machine.get(t.code)) ? machine.get(t.code).title : t ? t.title : '',
+      mDef: (t) => (t && machine.get(t.code) && machine.get(t.code).note) || (t ? t.definition || '' : ''),
+      s: (t) => (t && state.get(t.code)) ? state.get(t.code).title : t ? t.title : '',
+      job: (t) => (t && job.get(t.code)) ? job.get(t.code).title : t ? t.title : '',
+    };
+  }
+  let names = machineNames({});
   const DEFENDING = new Set([2, 3, 5]);   // ai::Phase: defending block, defensive transition, their set piece
   function rowsFor(t, slot) {
     const rows = [];
@@ -249,7 +270,7 @@
     rows.push({ id: 'turning', box: 'possession', k: '', v: say('view_turning'), on: mine && mine.turning ? false : null, idle: !(mine && mine.turning), def: say('view_turning_def') });
     const sl = at(logs.states, t), code = sl ? sl[slot] : null, st = code ? terms.find((x) => x.kind === 'state' && x.code === code) : null;
     rows.push({ id: 'job', box: 'formation',   // fixed box (owner 11/28: no changing spots)
-                k: say('tbl_job'), v: st ? st.title : (code || '—'), def: st ? st.definition || st.note || '' : '' });
+                k: say('tbl_job'), v: st ? names.job(st) : (code || '—'), def: st ? st.definition || st.note || '' : '' });
     // What he is DOING this moment (the engine's decision, BRAIN frame) and the concept his act plays.
     const br = at(logs.brain, t), e = br && br[slot];
     const dec = e ? terms.find((x) => x.kind === 'decision' && x.wire === e.why) : null;
@@ -265,7 +286,7 @@
     const awake = (eng && eng[slot]) || [];
     for (const tm of terms.filter((x) => x.kind === 'machine' && x.wire != null)) {
       const e = awake.find((x) => x.machine === tm.wire);
-      if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: MACHINE_BOX[key] || 'concepts', m: true, idle: true, k: tm.title, v: '', man: '', other: NO, d: '', def: tm.definition || '' }); continue; }
+      if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: MACHINE_BOX[key] || 'concepts', m: true, idle: true, k: names.m(tm), v: '', man: '', other: NO, d: '', def: names.mDef(tm) }); continue; }
       const m = tm;
       const s = m ? terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
       const key = MACHINE_KEY[e.machine] || String(e.machine);
@@ -283,7 +304,7 @@
       }
       let def = s ? s.definition || '' : '';
       if (key === 'pdist' && e.state === 2) { const on = m && terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === 1); if (on) def = (on.definition || '') + ' ' + def; }
-      mrows.push({ id: 'm' + e.machine, key, wire: e.machine, box: MACHINE_BOX[key] || 'concepts', m: true, c: conceptOn(e), k: m ? m.title : key, v: s ? s.title : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? m.definition || '' : '') });
+      mrows.push({ id: 'm' + e.machine, key, wire: e.machine, box: MACHINE_BOX[key] || 'concepts', m: true, c: conceptOn(e), k: m ? names.m(m) : key, v: s ? names.s(s) : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? names.mDef(m) : '') });
     }
     mrows.sort((a, b) => ((order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99)) || (a.wire - b.wire));   // fixed: never by awake
     return rows.concat(mrows);
@@ -352,7 +373,7 @@
         const n = Number(w), sp = onSpans((t) => machineOnAt(t, follow, (e) => e.machine === n));
         if (!sp.length) continue;
         const m = terms.find((x) => x.kind === 'machine' && x.wire === n);
-        lanes.push({ name: m ? m.title : key, col: n === cMachine ? '#ffcc00' : LANE_COL[key] || '#fff', sp, main: n === cMachine });
+        lanes.push({ name: m ? names.m(m) : key, col: n === cMachine ? '#ffcc00' : LANE_COL[key] || '#fff', sp, main: n === cMachine });
       }
     } else lanes.push({ name: concept ? concept.title : '', col: '#ffcc00', sp: spells, main: true });
     el.textContent = '';
@@ -633,6 +654,7 @@
     tax = r2.ok ? await r2.json() : {};
     concept = (tax.concepts || []).find((c) => c.id === CONCEPT) || null;
     terms = tax.engine || [];
+    names = machineNames(tax);
     roomOn = !!concept && (concept.name === 'pressing-distance' || concept.name === 'cover-shadow');
     findConceptMachine();
     document.title = concept ? concept.title : say('clip_title');
