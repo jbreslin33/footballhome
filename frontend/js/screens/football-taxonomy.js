@@ -89,6 +89,9 @@ class FootballTaxonomyScreen extends Screen {
         .sm-tbl a[data-sm-jump] { color:#fbbf24; text-decoration:none; }
         .sm-cards { display:flex; flex-wrap:wrap; align-items:center; gap:3px 4px; margin:3px 0 2px 10px; font-size:0.7rem; }
         .sm-cards-k { opacity:0.6; font-style:italic; margin-right:2px; }
+        .sm-state { font-weight:700; }
+        .sm-n { display:inline-block; min-width:1.4em; height:1.4em; line-height:1.4em; text-align:center; border-radius:50%;
+                background:var(--primary-color); color:#fff; font-size:0.7rem; margin-right:6px; }
         .sm-cards .tx-link { border:1px solid var(--border-color); border-radius:999px; padding:0 6px; opacity:0.85; }
         .tx-pills { display:flex; flex-wrap:wrap; gap:6px; margin: 8px 0; }
         .tx-pill { padding:5px 12px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.8rem; min-height:0; min-width:0;
@@ -347,14 +350,16 @@ class FootballTaxonomyScreen extends Screen {
         ${pm ? `<div class="sm-sub">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
         ${m.note ? `<div class="sm-sub">${esc(m.note)}</div>` : ''}
         <table class="sm-tbl"><thead><tr><th>${esc(this._t('sm_col_state'))}</th><th>${esc(this._t('sm_col_more'))}</th></tr></thead><tbody>`;
+      let num = 0;
       for (const x of states) {
         const xc = x.concept_id != null && ix.concept.get(x.concept_id);
         const more = [x.status !== m.status ? chip(x.status) : '']
           .concat((subsOf.get(x.id) || []).map(sub => `→ ${esc(this._t('sm_opens'))} <a href="#" data-sm-jump="${sub.id}"><strong>${esc(sub.title)}</strong></a>`)).filter(Boolean).join(' · ');
         // its own card first (bold) when it has a different name, then the cards that hang under it (mig 5047)
-        const own = xc && xc.title !== x.title ? xc : null;
+        const own = xc || null;   // owner 11/28 "very confusing … i see 6 states": a state's own card is a chip like the others
         const cards = (own ? [own] : []).concat((cardsOf.get(x.id) || []).map(id => ix.concept.get(id)).filter(c => c && c !== own));
-        h += `<tr><td>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title)}`
+        num += 1;
+        h += `<tr><td><span class="sm-state"><span class="sm-n">${num}</span>${esc(x.title)}</span>`
           + (cards.length ? `<div class="sm-cards"><span class="sm-cards-k">${esc(this._t('sm_cards'))}:</span>${cards.map(c => c === own ? `<strong>${this._conceptLink(c, esc)}</strong>` : this._conceptLink(c, esc)).join('')}</div>` : '')
           + `</td><td class="sm-more">${more}</td></tr>`;
       }
