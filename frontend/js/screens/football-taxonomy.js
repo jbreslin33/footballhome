@@ -556,6 +556,19 @@ class FootballTaxonomyScreen extends Screen {
       if (r.var.startsWith('demand:')) return line(t.type, posP(r.position) + 'demand[' + esc(r.var.slice(7)) + ']', esc(value), '', fromTitle);
       if (r.var === 'role') { const rc = C.find(z => z.code === r.value); return line(t.type, posP(r.position) + 'role', rc ? `<a href="#" data-cls-jump="${rc.id}">${esc(rc.title)}</a>` : esc(value), r.note, fromTitle); }
       if (r.var === 'spot') value = `(${r.value.x}, ${r.value.y})`;
+      // a Pitch line (mig 5081): how it is set + what it comes to, measured from their goal ("30 yards out")
+      const fromGoal = (m) => this._t('cls_from_goal', { m: Math.round(m * 10) / 10, yd: Math.round(m / 0.9144) });
+      if (r.value && typeof r.value === 'object' && 'expr' in r.value) {
+        const ex = /^[\d.]+$/.test(r.value.expr) ? `${r.value.expr} m` : r.value.expr;
+        return line(t.type, posP(r.position) + esc(name), esc(ex), [r.value.m != null && r.var !== 'length' ? fromGoal(r.value.m) : '', r.note].filter(Boolean).join(' — '), fromTitle);
+      }
+      // a pointer at another class's member: lineOfEngagement = Pitch.halfwayLine
+      if (r.value && typeof r.value === 'object' && r.value.ref) {
+        const rc = C.find(z => z.code === r.value.ref), tv = V.find(z => rc && z.class_id === rc.id && z.var === r.value.var);
+        const ref = `${rc ? rc.title : r.value.ref}.${camel(r.value.var)}`;
+        return line(t.type, posP(r.position) + esc(name), rc ? `<a href="#" data-cls-jump="${rc.id}">${esc(ref)}</a>` : esc(ref),
+          [tv && tv.value && tv.value.m != null ? fromGoal(tv.value.m) : '', r.note].filter(Boolean).join(' — '), fromTitle);
+      }
       const unit = t.unit && r.var === 'line_depth' ? `${t.unit} (≈${Math.round(Number(r.value) * 1.05)} m)` : '';
       return line(t.type, posP(r.position) + esc(name), esc(value), [unit, r.note].filter(Boolean).join(' — '), fromTitle);
     };
@@ -651,7 +664,7 @@ class FootballTaxonomyScreen extends Screen {
       return html + `<div class="tx-dim" style="font-size:0.82rem; margin:4px 0 10px;">${esc(this._t('cls_tag_intro', { tag: this.clsTag }))}</div><div class="cls-grid">`
         + hit.map(c => { const saved = c; return box(Object.assign({}, saved, { _flat: true })); }).join('') + `</div>`;
     }
-    for (const k of ['plan', 'role', 'player']) {
+    for (const k of ['pitch', 'plan', 'role', 'player']) {
       html += `<div class="tx-moment">${esc(this._t('cls_kind_' + k))}</div><div class="cls-grid">` + C.filter(c => c.kind === k && !c.parent_id).map(box).join('') + `</div>`;
     }
     return html;
