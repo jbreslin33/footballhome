@@ -317,7 +317,23 @@
       this.watchRing.material.color.set(0x00e5ff);
       this.watchRing.visible = false;
       this.scene.add(this.watchRing);
+      // On the grass, not under it: the pitch is polygon-offset forward (-4 / -16, renderOrder 20), so a ring
+      // lying at 2 cm was hidden beneath it — offset further forward and drawn after it.
+      const onGrass = (mesh) => { Object.assign(mesh.material, { polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -40 }); mesh.renderOrder = 25; };
+      onGrass(this.ring); onGrass(this.watchRing);
       this.watchSlot = null;
+      // The man the 🧠 States panel monitors (owner 11/28: "same size but with glow or something to
+      // distinguish"): a soft green halo + a bright ring at his feet, pulsing; his body untouched.
+      this.monitor = new THREE.Group();
+      const glowMat = (op) => new THREE.MeshBasicMaterial({ color: 0x7cfc8a, transparent: true, opacity: op,
+                                                            depthWrite: false, blending: THREE.AdditiveBlending });
+      this.monitorHalo = new THREE.Mesh(new THREE.RingGeometry(0.35, 1.7, 48), glowMat(0.22));
+      this.monitorRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 48), glowMat(0.95));
+      for (const m of [this.monitorHalo, this.monitorRing]) { m.rotation.x = -Math.PI / 2; onGrass(m); this.monitor.add(m); }
+      this.monitor.position.y = 0.025;
+      this.monitor.visible = false;
+      this.scene.add(this.monitor);
+      this.monitorSlot = null;
 
       // Ball: classic white with dark panels at the real size (radius
       // BALL_R = the engine's kBallRadius 0.109 m, a size 5); spins as it
@@ -573,6 +589,7 @@
               this.watchRing.position.z = y;
             }
           }
+          if (i === this.monitorSlot && this.monitor) { this.monitor.position.x = x; this.monitor.position.z = y; }
           if (i === this.activeSlot) {
             me = { x, y, team: i < this.halfN ? 0 : 1, yaw: f.yaw };
             this.ring.position.x = x;
@@ -595,6 +612,12 @@
       if (this.ballMesh) this.ballMesh.visible = showMatch;
       if (this.ring && !showMatch) this.ring.visible = false;
       if (this.watchRing) this.watchRing.visible = showMatch && this.watchSlot !== null && this.watchSlot !== undefined;
+      if (this.monitor) {
+        this.monitor.visible = showMatch && this.monitorSlot !== null && this.monitorSlot !== undefined;
+        const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+        this.monitorRing.material.opacity = 0.6 + 0.4 * pulse;
+        this.monitorHalo.material.opacity = 0.12 + 0.18 * pulse;
+      }
       this.drawBrain();
       this.renderer.render(this.scene, this.camera);
     }
@@ -620,6 +643,7 @@
     }
 
     setBrain(view) { this.brain = view; }   // { entries, legend, concepts?, show: Set }
+    setMonitorSlot(slot) { this.monitorSlot = slot; }   // the 🧠 States panel's man (null = none)
     drawBrain() {
       const v = this.brain;
       this.brainParts = this.brainParts || [];

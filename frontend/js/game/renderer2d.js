@@ -215,6 +215,7 @@
     }
 
     setWatchSlot(slot) { this.watchSlot = slot; }
+    setMonitorSlot(slot) { this.monitorSlot = slot; }   // the 🧠 States panel's man: a pulsing green glow
     leadTicks() { return INTERP_DELAY_TICKS; }
     setMySlots(slots, activeSlot) { this.mySlots = slots; this.activeSlot = activeSlot; }
 
@@ -325,6 +326,17 @@
         // shadow
         c.beginPath(); c.ellipse(q.x + R * 0.25, q.y + R * 0.3, R, R * 0.8, 0, 0, Math.PI * 2);
         c.fillStyle = 'rgba(0,0,0,0.28)'; c.fill();
+        // the 🧠 States panel's man (owner 11/28: "same size but with glow"): a pulsing green halo
+        if (p.i === this.monitorSlot) {
+          const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+          c.save();
+          c.beginPath(); c.arc(q.x, q.y, R * 1.8, 0, Math.PI * 2);
+          c.shadowColor = '#7cfc8a'; c.shadowBlur = R * (1.2 + 1.2 * pulse);
+          c.lineWidth = Math.max(2, R * 0.3);
+          c.strokeStyle = `rgba(124,252,138,${0.6 + 0.4 * pulse})`;
+          c.stroke();
+          c.restore();
+        }
         // rings: the man you drive (gold), the one you watch (cyan), your other held men (faint gold)
         if (p.i === this.activeSlot || p.i === this.watchSlot || this.mySlots.has(p.i)) {
           c.beginPath(); c.arc(q.x, q.y, R * 1.45, 0, Math.PI * 2);

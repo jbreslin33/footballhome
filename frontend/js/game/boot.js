@@ -26,14 +26,14 @@ const SCRIPTS_3D = [
   'js/game/bodies.js?v=20261113runup',
   'js/game/field.js?v=20261107ground',   // with no Lighthouse site data loaded it builds nothing: a plain pitch
   'js/game/camera.js?v=20261116circ',
-  'js/game/renderer.js?v=20261116circ',
+  'js/game/renderer.js?v=20261128glow2',
   'js/game/view-menu.js?v=20261124pure',
 ];
 const SCRIPTS_2D = [
-  'js/game/renderer2d.js?v=20261116circ',
+  'js/game/renderer2d.js?v=20261128glow',
   'js/game/view-menu.js?v=20261124pure',   // ☰ Menu holds every control in 2D too (James 11/17)
 ];
-const CLIENT = 'js/game/client.js?v=20261128panel2';
+const CLIENT = 'js/game/client.js?v=20261128glow';
 
 if (view === '3d') {
   const T = await import('three');

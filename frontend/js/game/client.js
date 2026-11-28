@@ -343,6 +343,7 @@
     statesSlot = i;
     localStorage.setItem('fh.game.statesSlot', String(i));
     stPick.value = String(i);
+    if (renderer.setMonitorSlot) renderer.setMonitorSlot(statesShown ? i : null);
     paintStates();
   }
   function paintStatesList() {
@@ -359,7 +360,7 @@
     stPick.innerHTML = h;
     const n = (hello && hello.slotCount) || roster.length || 0;
     if (statesSlot === null || statesSlot >= n) { if (roster.length) setStatesSlot(defaultStatesSlot()); }
-    else stPick.value = String(statesSlot);
+    else { stPick.value = String(statesSlot); if (renderer.setMonitorSlot) renderer.setMonitorSlot(statesShown ? statesSlot : null); }
   }
   let stPaintAt = 0;
   function paintStates(force) {
@@ -378,6 +379,7 @@
     statesShown = !statesShown;
     localStorage.setItem('fh.game.states', statesShown ? 'on' : 'off');
     net.brainWatch(brainOn || statesShown);
+    if (renderer.setMonitorSlot) renderer.setMonitorSlot(statesShown ? statesSlot : null);
     paintStates(true);
   });
   if (statesShown) loadStateTerms();
