@@ -78,7 +78,8 @@ struct Stats {
     long rw_n[5] = {}, rw_back[5] = {}, rw_dead[5] = {}, rw_kn[3] = {}, rw_kb[3] = {}, rw_n1[5] = {}, rw_b1[5] = {}; std::vector<double> rw_dL, rw_dW, rw_kdL[3], rw_kdW[3], rw_d1[5];
     // Shots (G5.23): by distance band; how each ended (first thing after it).
     long shots[2] = {}, shot_band[4] = {}, shot_out[5] = {}, band_goal[4] = {};
-    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> lr_m[6], lr_y[6], lr_b[6], lr_bm, lr_by;   // §8.315 LOSS ROLES   // §8.314 LOSS THEN GOAL-SIDE   // §8.312 NO-PASS shots by goal-side 0-1 / 2+: rebound / off their clearance / off a deflection-block-keeper / regain <5 s / other   // §8.310 shots by aim (on / off target) ending: a defender's touch at <0.3 / 0.3-1 / 1-2 / 2+ s after the strike, out untouched
+    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0;   // §8.371 TURN REACTION
+ std::vector<double> lr_m[6], lr_y[6], lr_b[6], lr_bm, lr_by;   // §8.315 LOSS ROLES   // §8.314 LOSS THEN GOAL-SIDE   // §8.312 NO-PASS shots by goal-side 0-1 / 2+: rebound / off their clearance / off a deflection-block-keeper / regain <5 s / other   // §8.310 shots by aim (on / off target) ending: a defender's touch at <0.3 / 0.3-1 / 1-2 / 2+ s after the strike, out untouched
     long fr_n[4][4] = {}, fr_c[4][4] = {};   // §8.295 FOOT RELEASES by zone (own box / own third / mid / their third) x nearest opponent (<1.2 / 1.2-3 / 3-6 / 6+), clears
     long pwz_n[3] = {}, pwz_q[3] = {}, pwz_g[3] = {}; long pwz_k[2][6] = {};
     long lb_n[4] = {}, lb_o2[4] = {}, lb_both[4] = {}, lb_none[4] = {}, lb_lost[4] = {}; double lb_c[4][4] = {}; std::vector<double> lb_a[4], lb_d[4], lb_la[4], lb_ld[4], lb_own[4], lb_ay[4], lb_fl[4], lb_od[4], lb_ox[4], lb_oy[4];   // §8.317 LONG BALL FROM THE BACK [30-40 / 40-50 / 50+ / all]
@@ -3424,6 +3425,32 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        {   // §8.371 TURN REACTION (benchmarks_tracking_turnreact.py): a loss (the possession side changes between two
+            // contiguous 5 Hz samples); each outfielder of the loser not already going home (<= 0.5 m/s toward his own
+            // goal line) — the first sample, up to 5 s, at 2 m/s+ toward it while the other side keeps it; by m off the ball
+            const int F = static_cast<int>(fl_f.size());
+            for (int i = 2; i + 1 < F; ++i) {
+                const auto& f = fl_f[i];
+                if (f.a == fl_f[i - 1].a || f.k != fl_f[i - 1].k + 6 || fl_f[i + 1].k != f.k + 6) continue;
+                const int lo = f.a ^ 1; const double home = lo == 0 ? -1.0 : 1.0;   // his own goal toward -x (team 0) / +x
+                ++S.tr_loss;
+                for (std::uint8_t p2 = 0; p2 < N && p2 < 32; ++p2) {
+                    if (W.player(p2).team != lo || W.isKeeper(p2)) continue;
+                    auto vh = [&](int j) { return home * (fl_f[j + 1].x[p2] - fl_f[j - 1].x[p2]) / 0.4; };
+                    const double d = std::hypot(f.x[p2] - f.bx, f.y[p2] - f.by);
+                    const int b = d < 10 ? 0 : d < 20 ? 1 : d < 35 ? 2 : 3;
+                    if (vh(i) > 0.5) { ++S.tr_skip[b]; continue; }
+                    double got = -1; bool back = false;
+                    for (int j = 1; j <= 25; ++j) {
+                        const int q = i + j;
+                        if (q + 1 >= F || fl_f[q].a != f.a || fl_f[q].k != f.k + 6L * j || fl_f[q + 1].k != fl_f[q].k + 6) { back = true; break; }
+                        if (vh(q) >= 2.0) { got = j * 0.2; break; }
+                    }
+                    if (got >= 0) S.tr_t[b].push_back(got);
+                    else if (!back) ++S.tr_none[b];
+                }
+            }
+        }
         {   // §8.225 ARRIVE (benchmarks_tracking_arrive.py): the ball inside 12 m of a goal centre, 16 m+ out within the 2 s
             // before; the defending side at -1 / 0 / +0.5 / +1 / +2 s (5 Hz frames, contiguous only)
             const int F = static_cast<int>(fl_f.size());
@@ -4136,6 +4163,18 @@ int main(int argc, char** argv) {
                 for (int j = 0; j < 5; ++j) std::printf(" %s s %.2f (%.0f%%) [%.2f (%d%%)];", tl[j], S.lgs_g[z][j] / std::max(1L, S.lgs_k[z][j]), 100.0 * S.lgs_le1[z][j] / std::max(1L, S.lgs_k[z][j]), rg[z][j], rl[z][j]); } }
         {   const double tmo = std::max(1.0, 2.0 * matches); auto md2 = [](std::vector<double> v) { if (v.empty()) return 0.0; std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end()); return v[v.size() / 2]; };
             static const double rg[6] = {93.0, 79.2, 68.5, 43.4, 42.6, 17.6}, rm[6] = {15.0, 18.3, 23.1, 34.3, 32.0, 48.4}, ry[6] = {8.0, 12.2, 12.4, 11.5, 13.9, 11.9}, rb[6] = {7.8, 4.4, -0.6, -11.6, -8.5, -22.6};
+            {   // §8.371 TURN REACTION — real: benchmarks_tracking_turnreact.py (DFL, 7 matches)
+                static const char* bn[4] = {"0-10 m ", "10-20 m", "20-35 m", "35+ m  "};
+                static const double rmed[4] = {1.8, 2.0, 2.2, 2.4}, rw1[4] = {20, 13, 9, 8}, rw2[4] = {47, 35, 26, 20}, rno[4] = {24, 32, 43, 54};
+                auto qq = [](std::vector<double> v, double p) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[std::min(v.size() - 1, static_cast<std::size_t>(p * v.size()))]; };
+                std::printf("\n   §8.371 TURN REACTION (after a loss, the loser's outfielders not already going home: first 2 m/s+ toward their own goal line, up to 5 s; real DFL in brackets): %.1f losses a team-match (200.1)", S.tr_loss / tmo);
+                for (int b = 0; b < 4; ++b) {
+                    const double n = static_cast<double>(S.tr_t[b].size() + S.tr_none[b]); if (n <= 0) continue;
+                    long w1 = 0, w2 = 0; for (double x : S.tr_t[b]) { w1 += x <= 1.0; w2 += x <= 2.0; }
+                    std::printf("\n     %s median %.1f s (%.1f) p25 %.1f p75 %.1f | within 1 s %.0f%% (%.0f), 2 s %.0f%% (%.0f), not in 5 s %.0f%% (%.0f) | n %.0f",
+                                bn[b], qq(S.tr_t[b], 0.5), rmed[b], qq(S.tr_t[b], 0.25), qq(S.tr_t[b], 0.75), 100 * w1 / n, rw1[b], 100 * w2 / n, rw2[b], 100 * S.tr_none[b] / n, rno[b], n);
+                }
+            }
             std::printf("\n   §8.315 LOSS ROLES (build-up losses, held 3 s+, within 35 m of the loser's line; real DFL in brackets): %.2f a team-match (8.29); ball m off the line med %.1f (25.7), |y| med %.1f (23.7)", S.lr_cnt / tmo, md2(S.lr_bm), md2(S.lr_by));
             std::printf("\n     role: goal-side %% | m off his line med | |y| med | m behind the ball med");
             for (int r = 0; r < 6; ++r) if (S.lr_n[r]) std::printf("\n     %-6s %5.1f (%4.1f) | %5.1f (%4.1f) | %5.1f (%4.1f) | %+5.1f (%+5.1f)  n %ld", kRoleName[r], 100.0 * S.lr_g[r] / S.lr_n[r], rg[r], md2(S.lr_m[r]), rm[r], md2(S.lr_y[r]), ry[r], md2(S.lr_b[r]), rb[r], S.lr_n[r]); }

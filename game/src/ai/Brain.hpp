@@ -26,6 +26,8 @@
 #include "ai/Possession.hpp"
 #include "ai/Reads.hpp"
 #include "ai/TeamPhase.hpp"
+
+#include <array>
 #include "core/ModelParams.hpp"
 #include "core/World.hpp"
 
@@ -143,6 +145,18 @@ private:
     std::vector<std::uint8_t> lone_of_slot_;   // G5.120: the only outfielder of his in-possession role in his side
     PhaseParams phase_params_{};
     std::uint32_t player_react_ticks_ = 0, player_per_10m_ticks_ = 0;   // his own read on top (PlayerAgent::read)
+    // G5.265 (§8.371) seeing the turnover (owner 11/27: "different players will come to conclusions at different
+    // times"): with physics.phase.see_turnover on, his read only turns once he NOTICES — the ball in his field of
+    // view, within feel_m of it, or a call from a mate within call_m who has read it call_delay already — then his
+    // reaction; never noticed, he reads it unnoticed_max after it turned. Off (no row) = the read as before.
+    bool see_turn_ = false;
+    bool shape_by_read_ = false;   // 11/28 Pass 2: physics.shape.by_read — his shape pace by his own read (Shape drives)
+    bool byRead(core::SlotIndex slot, bool truth) const;
+    std::uint32_t see_react_ticks_ = 0, call_delay_ticks_ = 0, unnoticed_max_ticks_ = 0;
+    math::Fixed64 call_m_{}, feel_m_{}, fov_cos_{};
+    mutable std::array<std::uint64_t, 32> noticed_at_{};    // tick he noticed the turn he is reading (0 = not yet)
+    mutable std::array<std::uint64_t, 32> read_since_{};    // tick his read last changed side
+    mutable std::array<std::uint8_t, 32> read_side_{};      // the side his read had then
     mutable TeamAgent teams_[2];
     mutable PlayerAgent players_[32];
     mutable std::uint64_t think_tick_ = ~0ull;

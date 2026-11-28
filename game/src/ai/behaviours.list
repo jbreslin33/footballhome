@@ -206,6 +206,8 @@ read_our_ball_live
 read_own_touch_pace
 read_pass_safe
 read_phase
+read_possession_hear_call
+read_possession_see_turnover
 read_possession_side
 read_possession_own
 read_race
@@ -216,6 +218,7 @@ restart_shape_hold
 restart_taker
 restart_walk_to_spot
 shape_moves_with_our_ball
+shape_pace_by_read
 shape_pace_caps_by_direction
 shape_shift_at_a_jog
 sp_corner_attack_shape

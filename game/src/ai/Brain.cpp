@@ -112,6 +112,14 @@ void Brain::setModelParams(const core::ModelParams& p) {
     phase_params_.min_dwell_ticks = static_cast<std::uint32_t>(ticks("physics.phase.min_dwell_s", 300));
     player_react_ticks_ = static_cast<std::uint32_t>(std::max<std::int32_t>(0, ticks("physics.phase.player_react_s", 0)));
     player_per_10m_ticks_ = static_cast<std::uint32_t>(std::max<std::int32_t>(0, ticks("physics.phase.player_per_10m_s", 0)));
+    see_turn_ = p.fixed("physics.phase.see_turnover", 0).raw != 0;
+    shape_by_read_ = p.fixed("physics.shape.by_read", 0).raw != 0;   // 11/28 Pass 2: Shape drives his pace by his own read
+    see_react_ticks_ = static_cast<std::uint32_t>(std::max<std::int32_t>(0, ticks("physics.phase.see_react_s", 250)));
+    call_delay_ticks_ = static_cast<std::uint32_t>(std::max<std::int32_t>(0, ticks("physics.phase.call_delay_s", 500)));
+    unnoticed_max_ticks_ = static_cast<std::uint32_t>(std::max<std::int32_t>(1, ticks("physics.phase.unnoticed_max_s", 3000)));
+    call_m_ = p.fixed("physics.phase.call_m", 20000);
+    feel_m_ = p.fixed("physics.phase.feel_m", 3000);
+    fov_cos_ = p.fixed("physics.phase.fov_cos", -170);
     restart_play_.throw_look_ticks = ticks("physics.restart.throw_look_s", 1000);
     restart_play_.throw_wait_ticks = ticks("physics.restart.throw_wait_s", 4000);
     restart_play_.corner_look_ticks = ticks("physics.restart.corner_look_s", 1500);
@@ -239,8 +247,34 @@ void Brain::think(const World& world) const {
             const Fixed64 tens = math::length(Vec2{me.x - bp.x, me.y - bp.y}) * Fixed64::fromFraction(1, 10);
             pp.min_dwell_ticks += player_react_ticks_ + static_cast<std::uint32_t>(((tens * Fixed64::fromInt(static_cast<std::int32_t>(player_per_10m_ticks_))).raw) >> Fixed64::FRAC_BITS);
         }
+        // [behaviour: read_possession_see_turnover]
+        if (see_turn_) {
+            const auto& rd = players_[s].read;
+            if (rd.pending == 0xFF) noticed_at_[s] = 0;
+            else if (!noticed_at_[s]) {
+                const auto& bp = world.ball().pos;
+                const auto& pl = world.player(s);
+                const Vec2 to{bp.x - pl.pos.x, bp.y - pl.pos.y};
+                const Fixed64 d = math::length(to);
+                bool noticed = d <= feel_m_ || pl.face.x * to.x + pl.face.y * to.y >= fov_cos_ * d;   // near it, or it is in front of him
+                // [behaviour: read_possession_hear_call]
+                // "Away!" / "Ours!": a mate within call_m who has read the new side call_delay already.
+                for (std::uint8_t q = 0; !noticed && q < world.playerCount() && q < 32; ++q) {
+                    if (q == s || setup_.team_of_slot[q] != setup_.team_of_slot[s]) continue;
+                    const auto& rq = players_[q].read;
+                    if (rq.pending != 0xFF || rq.side != rd.pending || now < read_since_[q] + call_delay_ticks_) continue;
+                    const auto& qp = world.player(q).pos;
+                    noticed = math::length(Vec2{qp.x - pl.pos.x, qp.y - pl.pos.y}) <= call_m_;
+                }
+                if (noticed || now >= rd.pending_since + unnoticed_max_ticks_) noticed_at_[s] = now;
+            }
+            pp.min_dwell_ticks = noticed_at_[s]
+                ? std::max<std::uint32_t>(phase_params_.min_dwell_ticks, static_cast<std::uint32_t>(noticed_at_[s] - rd.pending_since) + see_react_ticks_)
+                : 0x3FFFFFFFu;
+        }
         const TeamCtx tc{world, setup_.team_of_slot, pp, now};
         players_[s].read.machine.update(players_[s].read, tc);
+        if (players_[s].read.side != read_side_[s]) { read_side_[s] = players_[s].read.side; read_since_[s] = now; }
     }
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
         const PlayerCtx c{world, setup_.team_of_slot, block_, poss_, reads_, teams_[setup_.team_of_slot[s] & 1], now};
@@ -1136,6 +1170,14 @@ void Brain::intoTheLane(SlotIndex slot, const World& world, Orders& o) const {
     o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 4));
 }
 
+// Pass 2 (11/28): "is it our ball?" for his shape pace — the truth, or with physics.shape.by_read his own read
+// (in possession, just won it, our set piece): the Shape machine's state driving him.
+bool Brain::byRead(SlotIndex slot, bool truth) const {
+    if (!shape_by_read_) return truth;
+    const Phase ph = players_[slot & 31].read.phase();
+    return ph == Phase::InPossession || ph == Phase::AttackingTransition || ph == Phase::OurSetPiece;
+}
+
 void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 lead) const {
     switch (o.why) {
         case Why::Human: case Why::KeeperDive:
@@ -1207,8 +1249,11 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         if (shape_tau_ours_.raw > 0) {
             const auto& b = world.ball();
             const std::uint8_t team = setup_.team_of_slot[slot];
-            const bool ours = b.owner ? setup_.team_of_slot[*b.owner] == team
-                                      : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team);
+            // [behaviour: shape_pace_by_read]
+            // 11/28 Pass 2 (Shape drives): with physics.shape.by_read on, "our ball" for his pace is HIS read (the
+            // Shape machine's state), not the truth — a man who has not noticed the turnover keeps his old urgency.
+            const bool ours = byRead(slot, b.owner ? setup_.team_of_slot[*b.owner] == team
+                                                  : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team));
             if (ours) tau = shape_tau_ours_;
             // [behaviour: block_recover]
             // G5.32 (§8.130): without the ball, a spot goal-side of him (a metre+)
@@ -1237,8 +1282,8 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     if (o.why == Why::Hold && !danger && hold_walk_m_.raw > 0 && !touch_push) {
         const auto& b = world.ball();
         const std::uint8_t team = setup_.team_of_slot[slot];
-        const bool ours = b.owner ? setup_.team_of_slot[*b.owner] == team
-                                  : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team);
+        const bool ours = byRead(slot, b.owner ? setup_.team_of_slot[*b.owner] == team
+                                              : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team));
         const Fixed64 sgw = team == 0 ? Fixed64::one() : -Fixed64::one();
         // G5.138 (§8.242): real men walk more the further they are from the ball (DFL: walking 26% of
         // frames within 10 m of the man on it, 42% beyond 30 m; 4+ m/s 22% → 8.5%). Walking everywhere,
