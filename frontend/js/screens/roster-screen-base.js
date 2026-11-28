@@ -1386,7 +1386,7 @@ class RosterScreenBase extends Screen {
           <div style="font-size:12px; font-weight:900; letter-spacing:1px; color:#fff;">${esc(copy('board_ineligible_h', {}, '⚠ INELIGIBLE — league rule, fix before the league does'))} (${hits.length})</div>
           ${hits.map(h => `<div style="font-size:12px; font-weight:700; color:#fecaca;">${esc(h.name)} — ${esc(h.why)}</div>`).join('')}</div>`;
     };
-    const card = (col) => {
+    const card = (col, perRow = 2) => {
       const folded = (data.columns || []).filter(x => Number(x.teamPillFoldInto) === Number(col.teamId));
       const listTeamIds = [col.teamId, ...folded.map(x => x.teamId)];
       const mainIds = new Set(bucket(col.teamId).map(p => Number(p.personId)));
@@ -1411,7 +1411,11 @@ class RosterScreenBase extends Screen {
       // two cards share the row on a wide screen, each takes it on a phone.
       // At most two per row (owner 11/27 "apsl left liga 1 right", then U23 / PR
       // below) — a 3rd card never squeezes up beside them on a wide desktop.
-      return `<div style="flex:1 1 calc(50% - 7px); max-width:100%; min-width:min(520px, 100%); box-sizing:border-box; border:4px solid #f5d442;
+      // A board row of three (teams.board_row, mig 3107 — the Temple 7v7 A/B/C,
+      // owner 11/28 "temple needs to go across 3") shares it three ways.
+      const basis = perRow >= 3 ? 'calc(33.333% - 10px)' : 'calc(50% - 7px)';
+      const floor = perRow >= 3 ? 'min(340px, 100%)' : 'min(520px, 100%)';
+      return `<div style="flex:1 1 ${basis}; max-width:100%; min-width:${floor}; box-sizing:border-box; border:4px solid #f5d442;
                  background:linear-gradient(160deg, #0033a0 0%, #003fbf 30%, #0044cc 55%, #002080 100%);
                  color:#fff; text-align:center; padding:14px 18px 12px; overflow:hidden; box-shadow:0 10px 34px rgba(0,0,0,0.35);">
           <div style="display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;">
@@ -1428,7 +1432,11 @@ class RosterScreenBase extends Screen {
           ${band(groups.inactive, ec('sec_inactive', '💤 Inactive'), '#94a3b8', listTeamIds)}
         </div>`;
     };
-    const html = `<div data-team-cards style="display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; width:100%; box-sizing:border-box; padding:0 var(--space-2); margin:0 0 var(--space-3);">${tops.map(card).join('')}</div>`;
+    // One flex row per teams.board_row (mig 3107; boards without it are one row).
+    const rows = new Map();
+    tops.forEach(c => { const r = c.boardRow || 1; if (!rows.has(r)) rows.set(r, []); rows.get(r).push(c); });
+    const rowHtml = (list) => `<div style="display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start; width:100%;">${list.map(c => card(c, list.length)).join('')}</div>`;
+    const html = `<div data-team-cards style="display:flex; flex-direction:column; gap:14px; width:100%; box-sizing:border-box; padding:0 var(--space-2); margin:0 0 var(--space-3);">${[...rows.keys()].sort((a, b) => a - b).map(r => rowHtml(rows.get(r))).join('')}</div>`;
     // Box lines arrive with PersonStanding (admins); the folds remember open.
     if (!this._tcWired && this.element) {
       this._tcWired = true;
