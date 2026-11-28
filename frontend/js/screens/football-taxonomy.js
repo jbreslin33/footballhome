@@ -81,6 +81,16 @@ class FootballTaxonomyScreen extends Screen {
         .sm-box .sm-h { font-weight:800; font-size:0.92rem; }
         .sm-title { all:unset; cursor:pointer; display:block; font-weight:800; font-size:0.92rem; margin-bottom:6px; }
         .sm-title:hover { text-decoration:underline; }
+        .sm-box.has-kids { grid-column: 1 / -1; }
+        .sm-nest { margin:8px 0 2px 10px; padding-left:10px; border-left:2px dashed var(--border-color); }
+        .sm-in { font-size:0.74rem; font-weight:700; opacity:0.75; margin:2px 0 6px; }
+        .sm-up { font-size:0.7rem; opacity:0.65; margin-bottom:3px; }
+        .sm-rootbox { margin:6px 0 4px; max-width:900px; border-top-width:4px; }
+        .sm-rootbox .sm-cells { grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); }
+        .sm-root { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; font-size:0.85rem; }
+        .sm-root .sm-title { display:inline; margin:0; }
+        .sm-root .sm-cell { display:inline-block; }
+        .sm-has { opacity:0.6; font-size:0.7rem; }
         .sm-cells { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; }
         .sm-cell { cursor:pointer; text-align:left; font:600 0.78rem/1.25 inherit; padding:5px 7px; border-radius:6px; min-height:0; min-width:0;
                    border:1px solid var(--border-color); background:rgba(255,255,255,0.04); color:var(--text-primary); }
@@ -184,6 +194,8 @@ class FootballTaxonomyScreen extends Screen {
     div.addEventListener('click', (e) => {
       const open = e.target.closest('[data-tx-open]');
       if (open) { e.stopPropagation(); this._open(open.dataset.txOpen, open.dataset.k, open.dataset.sec); return; }
+      const secj = e.target.closest('[data-sm-sec]');
+      if (secj) { e.preventDefault(); const el = this.find('#sm-sec-' + secj.dataset.smSec); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const pop = e.target.closest('[data-sm-pop]');
       if (pop) {
         e.preventDefault();
@@ -370,14 +382,23 @@ class FootballTaxonomyScreen extends Screen {
     // Owner 11/28: "box with title of state machine. then cells in box with each state. lets just have the states and
     // leave out the details of the states but allow for hyper link popup." The box is the title + one cell per state;
     // tap the title or a state for everything else (sm-pop).
-    const machine = (m) => {
+    // Owner 11/28: "can we show hierarchy in sub machines?" — a sub-machine sits INSIDE its parent's box, under the
+    // state it runs in ("↳ inside <state>"); `inGroup` = the machines of the moment being drawn.
+    const machine = (m, inGroup) => {
       const states = (statesOf.get(m.id) || []).filter(x => x.code !== 'asleep');   // every machine rests asleep: not a cell
-      let h = `<div class="sm-box" id="sm-${m.id}" data-st="${m.status}">
+      const kids = states.map(x => [x, (subsOf.get(x.id) || []).filter(sb => !inGroup || inGroup.has(sb.id))]).filter(([, k]) => k.length);
+      const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
+      const outside = pm && (!inGroup || !inGroup.has(pm.id));   // its parent is drawn in another group
+      let h = `<div class="sm-box${kids.length ? ' has-kids' : ''}" id="sm-${m.id}" data-st="${m.status}">
+        ${outside ? `<div class="sm-up">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
         <button type="button" class="sm-title" data-sm-pop="m:${m.id}">${esc(m.title)}</button><div class="sm-cells">`;
       for (const x of states) {
-        h += `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`;
+        h += `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}${(subsOf.get(x.id) || []).length ? ' <span class="sm-has">▾</span>' : ''}</button>`;
       }
-      return h + `</div></div>`;
+      h += `</div>`;
+      for (const [x, k] of kids)
+        h += `<div class="sm-nest"><div class="sm-in">↳ ${esc(x.title)}</div><div class="sm-grid">${k.map(sb => machine(sb, inGroup)).join('')}</div></div>`;
+      return h + `</div>`;
     };
     // the popup's body for a machine or a state — every detail the box no longer shows
     this._smPopHtml = (key) => {
@@ -406,11 +427,31 @@ class FootballTaxonomyScreen extends Screen {
         + (subs.length ? `<div class="sm-sub">${esc(this._t('sm_col_more'))}</div>` + subs.map(sb => `<button type="button" class="sm-title" data-sm-pop="m:${sb.id}">${esc(sb.title)}</button>`).join('') : '');
     };
     html += `<div class="sm-pop" hidden><div class="sm-pop-box"><button type="button" class="sm-pop-x" data-sm-pop="x">×</button><div class="sm-pop-body"></div></div></div>`;
+    // THE ROOT (owner 11/28: "it would also start with the same state machine that tracks possession at top?"):
+    // his possession read, alone at the top; each of its states leads into the moment it opens.
+    const ROOT = { out_of_possession: ['theirs'], to_defend: ['theirs-won'], in_possession: ['ours'], to_attack: ['ours-won'], set_piece: ['dead-ours', 'dead-theirs'] };
+    const pr = M.find(x => x.code === 'possession-read');
+    if (pr && !this.smMoment) {
+      const secOf = (code) => Object.keys(ROOT).find(k => ROOT[k].includes(code));
+      html += `<div class="sm-box sm-rootbox" data-st="${pr.status}"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button><div class="sm-cells">`
+        + (statesOf.get(pr.id) || []).filter(x => x.code !== 'asleep').map(x => {
+            const sec = secOf(x.code);
+            return `<button type="button" class="sm-cell" data-st="${x.status}" ${sec ? `data-sm-sec="${sec}"` : `data-sm-pop="s:${x.id}"`}>${esc(x.title)}${sec ? ` <span class="sm-has">→ ${esc(((d.moments || []).find(mm => mm.code === sec) || {}).title || sec)}</span>` : ''}</button>`;
+          }).join('') + `</div></div>`;
+    }
     for (const [k, l] of moments.slice(1)) {
       if (this.smMoment && this.smMoment !== k) continue;
-      const list = M.filter(m => (k === 'every' ? !momentOf(m) : momentOf(m) === k) && (this.smStatus === 'all' || m.status === this.smStatus));
+      const list = M.filter(m => m !== pr && (k === 'every' ? !momentOf(m) : momentOf(m) === k) && (this.smStatus === 'all' || m.status === this.smStatus));
       if (!list.length) continue;
-      html += `<div class="tx-moment">${esc(l)}</div><div class="sm-grid">` + list.map(machine).join('') + `</div>`;
+      // top of the tree: a machine whose parent machine is not in this group; the rest nest inside
+      const inGroup = new Set(list.map(m => m.id));
+      const top = list.filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); });
+      // the root (owner 11/28: "on out of possession technically we need to know we don't have ball right so that
+      // would be at top?" · "same with in possession?"): each moment IS a state of his possession read
+      const roots = pr ? (ROOT[k] || []).map(c => S.find(x => x.machine_id === pr.id && x.code === c)).filter(Boolean) : [];
+      const rootHtml = roots.length ? `<div class="sm-root"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button> → `
+        + roots.map(x => `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`).join(' ') + `</div>` : '';
+      html += `<div class="tx-moment" id="sm-sec-${k}">${esc(l)}</div>${rootHtml}<div class="sm-grid">` + top.map(m => machine(m, inGroup)).join('') + `</div>`;
     }
     html += homeless.length
       ? `<details open style="margin-top:12px;"><summary class="tx-principle" style="cursor:pointer;">${esc(this._t('sm_homeless', { n: homeless.length }))}</summary>
