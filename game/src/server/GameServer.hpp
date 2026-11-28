@@ -19,6 +19,7 @@
 #pragma once
 
 #include "ai/Brain.hpp"
+#include "ai/concepts/Recognize.hpp"
 #include "core/ModelParams.hpp"
 #include "persistence/FormationStore.hpp"
 #include "common/IdTypes.hpp"
@@ -136,6 +137,7 @@ protected:
     net::INetworkTransport& transport_;
     core::World world_;
     ai::Brain brain_;
+    ai::concepts::Recognizer recognizer_;   // the generated machines' labels (Machines.gen.hpp) — never read by the sim
 
 private:
     // slot → owning client. Absent key = AI-controlled (idle in G0).

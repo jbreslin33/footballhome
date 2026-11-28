@@ -130,7 +130,7 @@
   // but can be all toggled off"): the tapped player's every machine in fixed rows, asleep dimmed. Names are
   // game_engine_terms (via /api/tactic-plans/taxonomy), words are message_templates kind 'taxonomy'.
   let statesShown = localStorage.getItem('fh.game.states') !== 'off';
-  let stTerms = null, stCopy = new Map(), stJobs = null, stMachines = null, stPoss = null, stNames = null;
+  let stTerms = null, stCopy = new Map(), stJobs = null, stMachines = null, stPoss = null, stNames = null, stTx = {};
   // ONE source of names (owner 11/28: "align the names"): the 🔀 State machines tab (game_machines /
   // _states, their engine_code = the engine term's code). An engine machine or state shows that tab's title,
   // and the machine's description as its meaning; the engine's own term title only where the tab has none.
@@ -163,28 +163,45 @@
       const tx = r2.ok ? await r2.json() : {};
       stTerms = tx.engine || [];
       stNames = machineNames(tx);
+      stTx = tx;
     } catch (_) { stTerms = []; }
     paintBrainSides();
     paintStates(true);
   }
-  function statesHtml(i) {   // fixed rows, every machine — same rows every frame, so nothing moves
-    if (!stTerms || !stTerms.length) return '';
+  // ── HUD sections (docs/machine-sync-plan.md §5, owner 11/28: "have the machines on the hud like described"):
+  // every engine machine goes in the section of its page machine's moment (a sub-machine takes its parent's);
+  // no moment = what he reads, the action machines = what he is doing. Rows never move.
+  const SECTION_OF_MOMENT = { out_of_possession: 'oop', in_possession: 'ip', to_defend: 'def', to_attack: 'att', set_piece: 'set' };
+  const ACTION_MACHINES = new Set(['off_ball', 'ball_action']);
+  function sectionOf(code) {
+    const M = stTx.machines || [], S = stTx.machine_states || [];
+    const byId = new Map(M.map((m) => [m.id, m])), sById = new Map(S.map((x) => [x.id, x]));
+    let m = M.find((x) => x.engine === code && x.parent_state_id == null) || M.find((x) => x.engine === code);
+    for (let n = 0; m && !m.moment && m.parent_state_id != null && n < 8; n++) { const ps = sById.get(m.parent_state_id); m = ps && byId.get(ps.machine_id); }
+    if (ACTION_MACHINES.has(code)) return 'act';
+    return (m && SECTION_OF_MOMENT[m.moment]) || 'reads';
+  }
+  function statesSections(i) {
+    const out = { reads: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
+    if (!stTerms || !stTerms.length) return out;
     const row = (k, v, on) => `<div style="display:flex;gap:6px;height:15px;line-height:15px;opacity:${on ? 1 : 0.35};">` +
-      `<span style="flex:0 0 46%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(k)}">${esc(k)}</span>` +
+      `<span style="flex:0 0 52%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(k)}">${esc(k)}</span>` +
       `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${on ? '#7cfc8a' : '#fff'};" title="${esc(v)}">${esc(v)}</span></div>`;
     const asleep = stSay('view_asleep') || '—';
     const phases = stTerms.filter((x) => x.kind === 'phase');
     const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
-    let h = row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' …' : '') : asleep, !!ph);
+    out.reads += row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' …' : '') : asleep, !!ph);
     const code = stJobs && stJobs[i], st = code ? stTerms.find((x) => x.kind === 'state' && x.code === code) : null;
-    h += row(stSay('tbl_job') || '', st ? stNames.job(st) : code || asleep, !!code);
+    out.act += row(stSay('tbl_job') || '', st ? stNames.job(st) : code || asleep, !!code);
+    const be = brainEntries && brainEntries[i], dec = be ? stTerms.find((x) => x.kind === 'decision' && x.wire === be.why) : null;
+    out.act += row(stSay('tbl_doing') || '', dec ? dec.title : asleep, !!dec);
     const awake = (stMachines && stMachines[i]) || [];
     for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null).sort((a, b) => a.wire - b.wire)) {
       const e = awake.find((x) => x.machine === m.wire);
       const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
-      h += row(stNames.m(m), e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
+      out[sectionOf(m.code)] += row(stNames.m(m), e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
     }
-    return `<div style="margin-top:3px;font-size:11px;">${h}</div>`;
+    return out;
   }
   let watchPicking = false;
   const brainPick = new Set();
@@ -323,10 +340,13 @@
   let statesSlot = (() => { const v = localStorage.getItem('fh.game.statesSlot'); return v === null ? null : Number(v); })();
   const statesPanel = document.createElement('div');
   statesPanel.className = 'game-only';
-  statesPanel.style.cssText = 'position:fixed;left:max(8px, env(safe-area-inset-left, 0px));bottom:max(10px, env(safe-area-inset-bottom, 0px));' +
-    'width:min(420px, 88vw);max-height:calc(100vh - 140px);overflow:auto;background:rgba(8,12,18,.55);backdrop-filter:blur(3px);' +
-    '-webkit-backdrop-filter:blur(3px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font:11px/1.35 system-ui,sans-serif;' +
-    'border-radius:10px;z-index:21;padding:6px;';
+  const HUD_BOX = 'position:fixed;overflow:auto;background:rgba(8,12,18,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);' +
+    'color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font:11px/1.35 system-ui,sans-serif;border-radius:10px;z-index:21;padding:6px;';
+  statesPanel.style.cssText = HUD_BOX + 'left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(380px, 60vw);';
+  const hudBox = (css) => { const el = document.createElement('div'); el.className = 'game-only'; el.style.cssText = HUD_BOX + css; document.body.appendChild(el); return el; };
+  const hudL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(290px, 30vw);max-height:calc(100vh - 170px);');
+  const hudR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(290px, 30vw);max-height:calc(100vh - 170px);');
+  const hudB = hudBox('left:50%;transform:translateX(-50%);bottom:max(10px, env(safe-area-inset-bottom, 0px));width:min(560px, 70vw);');
   statesPanel.innerHTML = `<div style="display:flex;gap:4px;align-items:center;">` +
     `<select data-st-pick aria-label="Player" style="flex:1;min-width:0;height:26px;border-radius:8px;border:0;padding:0 4px;font:700 11px system-ui,sans-serif;background:rgba(255,255,255,.15);color:#fff;"></select>` +
     `<button type="button" data-st-fold style="${pill()}font-size:13px;padding:2px 8px;">🧠</button></div><div data-st-body style="margin-top:4px;"></div>`;
@@ -368,11 +388,18 @@
     stFold.style.color = statesShown ? '#0b1c3d' : '#fff';
     stFold.title = stSay('view_states_toggle_title');
     stBody.hidden = !statesShown;
+    for (const el of [hudL, hudR, hudB]) el.hidden = !statesShown;
     if (!statesShown || statesSlot === null) return;
     const now = performance.now();
     if (!force && now - stPaintAt < 200) return;   // 5 a second is plenty to read
     stPaintAt = now;
-    stBody.innerHTML = statesHtml(statesSlot);
+    const sec = statesSections(statesSlot);
+    const momentTitle = (code) => ((stTx.moments || []).find((m) => m.code === code) || {}).title || code;
+    const head = (t) => `<div style="font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:4px 0 2px;">${esc(t)}</div>`;
+    stBody.innerHTML = head(stSay('hud_reads')) + sec.reads;
+    hudL.innerHTML = head(momentTitle('out_of_possession')) + sec.oop + head(momentTitle('to_defend')) + sec.def;
+    hudR.innerHTML = head(momentTitle('in_possession')) + sec.ip + head(momentTitle('to_attack')) + sec.att + head(momentTitle('set_piece')) + sec.set;
+    hudB.innerHTML = head(stSay('hud_actions')) + `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px;">${sec.act}</div>`;
   }
   stPick.addEventListener('change', () => { setStatesSlot(Number(stPick.value)); stPick.blur(); });
   stFold.addEventListener('click', () => {

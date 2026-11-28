@@ -1,0 +1,258 @@
+// game/src/ai/concepts/Recognize.cpp — see Recognize.hpp. Each block is one generated machine; its comment is
+// the page's "when he enters it" arrows the rules follow. First cuts, [FH] numbers — sculpted over time.
+
+#include "ai/concepts/Recognize.hpp"
+
+#include <cmath>
+
+namespace fh::game::ai::concepts {
+
+namespace {
+struct V { double x = 0, y = 0; };
+V v2(const math::Vec3& p) { return {p.x.toDouble(), p.y.toDouble()}; }
+double len(V a) { return std::sqrt(a.x * a.x + a.y * a.y); }
+double dist(V a, V b) { return len({a.x - b.x, a.y - b.y}); }
+bool ours(Phase p) { return p == Phase::InPossession || p == Phase::AttackingTransition || p == Phase::OurSetPiece; }
+bool kick(core::Action a) { return a != core::Action::None; }
+}  // namespace
+
+void Recognizer::set(core::SlotIndex s, int id, std::uint8_t state, std::int16_t other, std::uint64_t tick, std::uint64_t hold) {
+    MachineState& m = st_[s & 31][static_cast<std::size_t>(id - gen::kFirst)];
+    // A label that lasts one tick (a kick) is kept `hold` ticks so a person can read it.
+    if (state == kAsleep && m.state != kAsleep && hold && tick < m.since + hold) return;
+    if (state != m.state) m.since = tick;
+    m.state = state;
+    m.other = other;
+}
+
+void Recognizer::update(const core::World& w, const Brain& b, const std::vector<Orders>& orders, std::uint64_t tick) {
+    const int n = std::min<int>(w.playerCount(), 32);
+    if (!init_) { got_from_.fill(-1); passed_to_.fill(-1); init_ = true; }
+    const auto& team = b.teamOfSlot();
+    const double hx = w.pitchHalfX().toDouble(), hy = w.pitchHalfY().toDouble();
+    const auto& ball = w.ball();
+    const V bp = v2(ball.pos), bv = v2(ball.vel);
+    const int owner = ball.owner ? static_cast<int>(*ball.owner) : -1;
+    const bool live = w.restartTeam() == 0xFF && w.outStage() == 0;
+    // memory: who got it, who passed to whom
+    if (owner != owner_) {
+        if (owner >= 0) {
+            got_at_[owner] = tick;
+            const int k = ball.last_kicker == 0xFF ? -1 : static_cast<int>(ball.last_kicker);
+            got_from_[owner] = k >= 0 && k != owner && team[k] == team[owner] ? k : -1;
+        }
+        owner_ = owner;
+    }
+    for (int s = 0; s < n && s < static_cast<int>(orders.size()); ++s)
+        if (kick(orders[s].action) && orders[s].pass_to != 0xFF) { passed_at_[s] = tick; passed_to_[s] = orders[s].pass_to; }
+
+    // the man on the ball: how tight is the nearest opponent (the ball read, the carry)
+    double press_on_owner = 99;
+    int presser = -1;
+    if (owner >= 0)
+        for (int q = 0; q < n; ++q)
+            if (team[q] != team[owner]) { const double d = dist(v2(w.player(q).pos), v2(w.player(owner).pos)); if (d < press_on_owner) { press_on_owner = d; presser = q; } }
+
+    for (int si = 0; si < n; ++si) {
+        const auto s = static_cast<core::SlotIndex>(si);
+        const auto& pl = w.player(s);
+        const int t = team[si];
+        const double sg = t == 0 ? 1.0 : -1.0;               // +1 attacks +x
+        const V me = v2(pl.pos), vel = v2(pl.vel);
+        const double fwd = vel.x * sg;                        // toward their goal
+        const double depth = (me.x - bp.x) * sg;              // + = nearer their goal than the ball
+        const Phase ph = b.phaseOfPlayer(s);
+        const bool keeper = w.isKeeper(s);
+        const Role role = b.roleOf(s);
+        const Orders& o = si < static_cast<int>(orders.size()) ? orders[si] : Orders{};
+        const bool our_ball = ours(ph);
+        const bool mine = owner == si;
+        const double ball_third = bp.x * sg;                  // + = their half
+
+        // [17] BALL READ — open: nobody of theirs within 3 m of the man on the ball and he faces forward;
+        //      closed: one is, or he faces his own goal. Everyone reads it, both sides.
+        if (owner >= 0) {
+            const auto& op = w.player(static_cast<core::SlotIndex>(owner));
+            const double osg = team[owner] == 0 ? 1.0 : -1.0;
+            const bool facing_own = op.face.x.toDouble() * osg < 0;
+            set(s, gen::BallRead, press_on_owner <= 3.0 || facing_own ? gen::ball_read::Closed : gen::ball_read::Open,
+                static_cast<std::int16_t>(owner), tick);
+        } else set(s, gen::BallRead, kAsleep, -1, tick);
+
+        // [36] OFF THE BALL — the engine's off-ball decision this tick, one to one.
+        {
+            std::uint8_t st = kAsleep;
+            switch (o.why) {
+                case Why::Hold: st = gen::off_ball::Hold; break;
+                case Why::Press: st = gen::off_ball::Press; break;
+                case Why::Chase: st = gen::off_ball::Chase; break;
+                case Why::MeetPass: st = gen::off_ball::MeetPass; break;
+                case Why::Mark: st = gen::off_ball::Mark; break;
+                case Why::AttackBox: st = gen::off_ball::AttackBox; break;
+                case Why::RunLine: st = gen::off_ball::RunLine; break;
+                case Why::LawDistance: st = gen::off_ball::LawDistance; break;
+                default: break;
+            }
+            set(s, gen::OffBall, st, o.other, tick);
+        }
+        // [37] STRIKING THE BALL — the kick his body does (core::Action), held 0.5 s to be read.
+        {
+            std::uint8_t st = kAsleep;
+            switch (o.action) {
+                case core::Action::ShortPass: st = gen::ball_action::ShortPass; break;
+                case core::Action::GroundKick: st = gen::ball_action::GroundKick; break;
+                case core::Action::LoftedKick: st = gen::ball_action::LoftedKick; break;
+                case core::Action::Shot: st = gen::ball_action::Shot; break;
+                case core::Action::Tackle: st = gen::ball_action::Tackle; break;
+                case core::Action::Dive: st = gen::ball_action::Dive; break;
+                default: break;
+            }
+            set(s, gen::BallAction, st, o.pass_to == 0xFF ? -1 : o.pass_to, tick, 15);
+        }
+        // [18] OUR BALL, HOW WE MOVE IT — build-up in our third, circulating beyond it, switching when the ball
+        //      flies across, progressing when a pass goes forward 15 m+.
+        {
+            std::uint8_t st = kAsleep;
+            if (ph == Phase::InPossession) {
+                if (std::fabs(bv.y) > 12 && owner < 0) st = gen::ip_team::Switch;
+                else if (bv.x * sg > 10 && owner < 0) st = gen::ip_team::Progress;
+                else if (ball_third < -hx / 3) st = gen::ip_team::BuildUp;
+                else st = gen::ip_team::Circulate;
+            }
+            set(s, gen::IpTeam, st, -1, tick, 20);
+        }
+        // [19] OUR BALL, WHERE HE STANDS — build-up shape in our third, front shape in theirs, else width and depth.
+        set(s, gen::IpShape, ph != Phase::InPossession || keeper ? kAsleep
+                             : ball_third < -hx / 3 ? gen::ip_shape::BuildShape
+                             : ball_third > hx / 3 ? gen::ip_shape::MidShape : gen::ip_shape::WidthDepth, -1, tick);
+        // [20] REST DEFENCE — our ball: a centre-back / holder 15 m+ behind it stays back; a full-back ahead of it is
+        //      released; the back men moving up behind the attack step up.
+        {
+            std::uint8_t st = kAsleep;
+            if (our_ball && !keeper && ph != Phase::OurSetPiece) {
+                if (role == Role::FB && depth > 0) st = gen::rest_defence::GoesForward;
+                else if ((role == Role::CB || role == Role::DM || role == Role::FB) && depth < -15)
+                    st = fwd >= 2 ? gen::rest_defence::StepsUp : gen::rest_defence::StaysBack;
+            }
+            set(s, gen::RestDefence, st, -1, tick);
+        }
+        // [21] SUPPORT — a mate has it: third man (he passed in the last 2 s and keeps going), showing short (moving
+        //      to it inside 20 m), offering behind (running toward their line ahead of it), offering width (out
+        //      wide, level or ahead), moving across (sideways to the ball side).
+        {
+            std::uint8_t st = kAsleep;
+            if (owner >= 0 && !mine && team[owner] == t && !keeper) {
+                const V op = v2(w.player(static_cast<core::SlotIndex>(owner)).pos);
+                const V to{op.x - me.x, op.y - me.y};
+                const double d = len(to), toward = d > 0 ? (vel.x * to.x + vel.y * to.y) / d : 0;
+                if (passed_at_[si] && tick < passed_at_[si] + 60 && fwd >= 2) st = gen::support::ThirdMan;
+                else if (d <= 20 && toward >= 1.5) st = gen::support::ShowShort;
+                else if (depth > 0 && fwd >= 2.5) st = gen::support::OfferBehind;
+                else if (std::fabs(me.y) >= hy - 12 && depth > -5) st = gen::support::OfferWide;
+                else if ((me.y < op.y ? vel.y : -vel.y) >= 1.5) st = gen::support::MoveAcross;
+            }
+            set(s, gen::Support, st, -1, tick);
+        }
+        // [22] RECEIVING — meeting it (the pass is to him and he goes to it); just got it facing forward = opening up;
+        //      played it straight back to who gave it = set back.
+        {
+            std::uint8_t st = kAsleep;
+            if (o.why == Why::MeetPass || (ball.pass_to == si && owner < 0)) st = gen::receive::Meeting;
+            else if (mine && tick < got_at_[si] + 12 && pl.face.x.toDouble() * sg > 0.5) st = gen::receive::OpeningUp;
+            if (kick(o.action) && tick < got_at_[si] + 15 && o.pass_to != 0xFF && o.pass_to == got_from_[si]) st = gen::receive::SetBack;
+            set(s, gen::Receive, st, -1, tick, 15);
+        }
+        // [23] RUNS — the engine's run onto their line = in behind.
+        set(s, gen::Run, o.why == Why::RunLine ? gen::run::InBehind : kAsleep, -1, tick);
+        // [24] ATTACKING THE BOX — the engine's attack-the-box run = attacking a zone.
+        set(s, gen::BoxAttack, o.why == Why::AttackBox ? gen::box_attack::Zone : kAsleep, -1, tick);
+        // [25] CARRYING — on the ball: shielding (one of theirs within 1.5 m, slow), taking him on (within 3 m, going
+        //      at him), driving (forward 3 m/s+); a pass with one of theirs within 3 m = commit, then release.
+        {
+            std::uint8_t st = kAsleep;
+            if (mine && presser >= 0) {
+                const V pp = v2(w.player(static_cast<core::SlotIndex>(presser)).pos);
+                const V to{pp.x - me.x, pp.y - me.y};
+                const double sp = len(vel), toward = press_on_owner > 0 ? (vel.x * to.x + vel.y * to.y) / press_on_owner : 0;
+                if (press_on_owner <= 1.5 && sp < 2) st = gen::carry::Protect;
+                else if (press_on_owner <= 3 && toward > 1) st = gen::carry::BeatMan;
+                else if (fwd >= 3) st = gen::carry::Drive;
+            }
+            if (kick(o.action) && o.why == Why::Pass && owner == si && press_on_owner <= 3) st = gen::carry::CommitRelease;
+            set(s, gen::Carry, st, -1, tick, 20);
+        }
+        // [26] PASSING — a return to the man who gave it him = combination; in behind / into space = through a line.
+        {
+            std::uint8_t st = kAsleep;
+            if (kick(o.action) && (o.why == Why::Pass || o.why == Why::InBehind || o.why == Why::IntoSpace)) {
+                if (o.pass_to != 0xFF && o.pass_to == got_from_[si] && tick < got_at_[si] + 90) st = gen::pass::Combination;
+                else if (o.why != Why::Pass) st = gen::pass::ThroughLines;
+            }
+            set(s, gen::Pass, st, o.pass_to == 0xFF ? -1 : o.pass_to, tick, 30);
+        }
+        // [27] SHOOTING — from 18 m+ = from distance, else placing it.
+        {
+            std::uint8_t st = kAsleep;
+            if (kick(o.action) && o.why == Why::Shoot) st = dist(me, {sg * hx, 0}) > 18 ? gen::shot::Distance : gen::shot::Place;
+            set(s, gen::Shot, st, -1, tick, 30);
+        }
+        // [28] CROSSING — within 6 m of their goal line = cut-back, else early.
+        {
+            std::uint8_t st = kAsleep;
+            if (kick(o.action) && o.why == Why::Cross) st = hx - me.x * sg < 6 ? gen::cross::CutBack : gen::cross::Early;
+            set(s, gen::Cross, st, -1, tick, 30);
+        }
+        // [29] BACK LINE — their ball, a centre-back or full-back: stepping up (1 m/s+ toward their goal), dropping
+        //      (1 m/s+ toward ours), else holding.
+        set(s, gen::BackLine, (!our_ball && !keeper && (role == Role::CB || role == Role::FB))
+                ? (fwd >= 1 ? gen::back_line::StepUp : fwd <= -1 ? gen::back_line::Drop : gen::back_line::Hold) : kAsleep, -1, tick);
+        // [30] BLOCK — their ball, settled: sliding to the ball side (1.5 m/s+ sideways toward it) = shift, else at
+        //      our line of engagement.
+        {
+            std::uint8_t st = kAsleep;
+            if (ph == Phase::DefendingBlock && !keeper) st = ((me.y < bp.y ? vel.y : -vel.y) >= 1.5) ? gen::block::Shift : gen::block::Height;
+            set(s, gen::Block, st, -1, tick);
+        }
+        // [31] PRESS TRIGGER — their ball, settled: the presser = go; everyone else waiting.
+        set(s, gen::PressTrigger, ph == Phase::DefendingBlock && !keeper
+                ? (o.why == Why::Press ? gen::press_trigger::Go : gen::press_trigger::Waiting) : kAsleep, -1, tick);
+        // [32] INTERCEPT — a loose ball last kicked by them, and he goes for it = jumping the loose pass.
+        set(s, gen::Intercept, owner < 0 && live && o.why == Why::Chase && ball.last_kicker != 0xFF && team[ball.last_kicker] != t
+                ? gen::intercept::JumpLoose : kAsleep, -1, tick);
+        // [33] BOX DEFENCE — their ball wide in our third: the nearest to the carrier closes the crosser; the others
+        //      inside our box guard it.
+        {
+            std::uint8_t st = kAsleep;
+            if (!our_ball && owner >= 0 && team[owner] != t && !keeper && bp.x * sg < -(hx - 35) && std::fabs(bp.y) > 18) {
+                if (presser == si) st = gen::box_defence::Crosser;
+                else if (me.x * sg < -(hx - 16.5) && std::fabs(me.y) < 20.16) st = gen::box_defence::Crosses;
+            }
+            set(s, gen::BoxDefence, st, -1, tick);
+        }
+        // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),
+        //      free kicks (ours = the routine; theirs within 12 m of the ball = the wall), throw-ins.
+        {
+            std::uint8_t so = kAsleep, sth = kAsleep;
+            const std::uint8_t rt = w.restartTeam();
+            if (rt != 0xFF && !keeper) {
+                const auto k = w.restartKind();
+                const V spot = v2(w.restartSpot());
+                const bool in_box_att = me.x * sg > hx - 16.5 && std::fabs(me.y) < 20.16;
+                const bool in_box_def = me.x * sg < -(hx - 16.5) && std::fabs(me.y) < 20.16;
+                if (rt == t) {
+                    if (k == core::MatchEventType::Corner) so = in_box_att ? gen::set_ours::CornerTarget : gen::set_ours::Short;
+                    else if (k == core::MatchEventType::FreeKick) so = gen::set_ours::FreeKick;
+                    else if (k == core::MatchEventType::ThrowIn) so = gen::set_ours::Throw;
+                } else {
+                    if (k == core::MatchEventType::Corner) sth = in_box_def ? gen::set_theirs::Ring : gen::set_theirs::Edge;
+                    else if (k == core::MatchEventType::FreeKick && dist(me, spot) < 12) sth = gen::set_theirs::Wall;
+                    else if (k == core::MatchEventType::ThrowIn) sth = gen::set_theirs::Throw;
+                }
+            }
+            set(s, gen::SetOurs, so, -1, tick);
+            set(s, gen::SetTheirs, sth, -1, tick);
+        }
+    }
+}
+
+}  // namespace fh::game::ai::concepts

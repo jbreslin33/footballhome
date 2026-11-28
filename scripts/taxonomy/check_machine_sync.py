@@ -16,7 +16,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 HPP = os.path.join(ROOT, 'game/src/ai/concepts/Machines.hpp')
-STRICT = False
+STRICT = True
 
 
 def strip_comments(src):
@@ -55,6 +55,17 @@ def main():
     machines, states = engine_side()
     with open(HPP, encoding='utf-8') as f:
         ids = {int(n): name for name, n in re.findall(r'(\w+)\s*=\s*(\d+)', re.search(r'enum\s+class\s+MachineId[^{]*\{(.*?)\}', strip_comments(f.read()), re.S).group(1))}
+    # the generated machines (Machines.gen.hpp, from gen_machines.py) — same numbering, 17+
+    gen_path = os.path.join(ROOT, 'game/src/ai/concepts/Machines.gen.hpp')
+    if os.path.exists(gen_path):
+        with open(gen_path, encoding='utf-8') as f:
+            gsrc = strip_comments(f.read())
+        for name, num in re.findall(r'inline constexpr int (\w+) = (\d+);', gsrc):
+            if not name.startswith('k'):
+                ids[int(num)] = name
+                machines.append(name)
+        for ns, body in re.findall(r'namespace (\w+) \{ inline constexpr std::uint8_t ([^;]*);', gsrc):
+            states[ns] = [p.split('=')[0].strip() for p in body.split(',')]
     print(f'engine: {len(machines)} MachineId values, {len(states)} state namespaces, '
           f'{sum(len(v) for v in states.values())} state enum values')
 

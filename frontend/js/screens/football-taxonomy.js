@@ -87,6 +87,8 @@ class FootballTaxonomyScreen extends Screen {
         .sm-tbl td.sm-more { font-size:0.74rem; opacity:0.85; }
         .sm-tbl .tx-link { text-align:left; }
         .sm-tbl a[data-sm-jump] { color:#fbbf24; text-decoration:none; }
+        .sm-cards { display:flex; flex-wrap:wrap; gap:2px 8px; margin:2px 0 1px 10px; font-size:0.72rem; opacity:0.85; }
+        .sm-cards .tx-link::before { content:'· '; opacity:0.6; }
         .tx-pills { display:flex; flex-wrap:wrap; gap:6px; margin: 8px 0; }
         .tx-pill { padding:5px 12px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.8rem; min-height:0; min-width:0;
                    border:1px solid var(--border-color); background:transparent; color:var(--text-primary); }
@@ -312,6 +314,9 @@ class FootballTaxonomyScreen extends Screen {
   _machinesHtml(esc) {
     const d = this.data, ix = this._index();
     const M = d.machines || [], S = d.machine_states || [], T = d.machine_transitions || [];
+    const SC = d.machine_state_concepts || [];   // mig 5047: the concept cards that hang under a state
+    const cardsOf = new Map();
+    for (const r of SC) { if (!cardsOf.has(r.state_id)) cardsOf.set(r.state_id, []); cardsOf.get(r.state_id).push(r.concept_id); }
     const mById = new Map(M.map(m => [m.id, m])), sById = new Map(S.map(x => [x.id, x]));
     const statesOf = new Map(), subsOf = new Map(), arrowsOf = new Map();
     for (const x of S) { if (!statesOf.has(x.machine_id)) statesOf.set(x.machine_id, []); statesOf.get(x.machine_id).push(x); }
@@ -322,7 +327,7 @@ class FootballTaxonomyScreen extends Screen {
     const card = (id) => { const c = id != null && ix.concept.get(id); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
     const stName = (id) => { const x = id != null && sById.get(id); return x ? esc(x.title) : null; };
     const behaviours = (d.concepts || []).filter(c => (c.kind || 'behaviour') === 'behaviour');
-    const used = new Set([...M.map(m => m.concept_id), ...S.map(x => x.concept_id), ...T.map(t => t.concept_id)].filter(v => v != null));
+    const used = new Set([...M.map(m => m.concept_id), ...S.map(x => x.concept_id), ...T.map(t => t.concept_id), ...SC.map(r => r.concept_id)].filter(v => v != null));
     const homeless = behaviours.filter(c => !used.has(c.id));
     const nb = M.filter(m => m.status === 'engine').length;
     let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 6px; max-width:80ch;">${esc(this._t('sm_intro'))}</div>
@@ -345,7 +350,10 @@ class FootballTaxonomyScreen extends Screen {
         const xc = x.concept_id != null && ix.concept.get(x.concept_id);
         const more = [x.status !== m.status ? chip(x.status) : '', xc && xc.title !== x.title ? this._conceptLink(xc, esc) : '']
           .concat((subsOf.get(x.id) || []).map(sub => `→ ${esc(this._t('sm_opens'))} <a href="#" data-sm-jump="${sub.id}"><strong>${esc(sub.title)}</strong></a>`)).filter(Boolean).join(' · ');
-        h += `<tr><td>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title)}</td><td class="sm-more">${more}</td></tr>`;
+        const cards = (cardsOf.get(x.id) || []).map(id => ix.concept.get(id)).filter(Boolean);
+        h += `<tr><td>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title)}`
+          + (cards.length ? `<div class="sm-cards">${cards.map(c => this._conceptLink(c, esc)).join('')}</div>` : '')
+          + `</td><td class="sm-more">${more}</td></tr>`;
       }
       h += `</tbody></table>`;
       if (arrows.length) h += `<table class="sm-tbl"><thead><tr><th colspan="2">${esc(this._t('m_arrows'))}</th></tr></thead><tbody>` + arrows.map(t =>

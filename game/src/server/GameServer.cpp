@@ -63,6 +63,7 @@ void GameServer::startMatch() {
     world_.setFootsteps(core::Footsteps(cfg_.model_params));     // G5.77
     world_.setBallFlight(core::BallFlight(cfg_.model_params));   // G4.87
     brain_.setModelParams(cfg_.model_params);
+    recognizer_.reset();
     world_.setMatchSeed(cfg_.match_seed);
     brain_.setMatchSeed(cfg_.match_seed);
     {   // G5.23: every player's skill, league-wide (physics.skill.*)
@@ -522,6 +523,7 @@ void GameServer::tickOnce() {
     }
 
     last_events_ = world_.tick();
+    recognizer_.update(world_, brain_, last_orders_, world_.tickCount());   // labels only (ai/concepts/Recognize)
     if (step_stage_) stepWatch();
     if (world_.restartTeam() == 0xFF) {
         signal_until_tick_ = 0;       // and the arm comes down
@@ -664,6 +666,15 @@ void GameServer::sendBrain() {
             mf.push_back(0);
             for (int m = 1; m <= ai::concepts::kMachineCount; ++m) {
                 const auto& ms = brain_.machineOf(s, static_cast<ai::concepts::MachineId>(m));
+                if (ms.state == ai::concepts::kAsleep) continue;
+                mf.push_back(static_cast<std::uint8_t>(m));
+                mf.push_back(ms.state);
+                mf.push_back(ms.other >= 0 && ms.other < 255 ? static_cast<std::uint8_t>(ms.other) : std::uint8_t{255});
+                ++mf[at];
+            }
+            // 11/28: the generated machines (Machines.gen.hpp, ai/concepts/Recognize) — same frame, numbers 17+
+            for (int m = ai::concepts::gen::kFirst; m <= ai::concepts::gen::kLast; ++m) {
+                const auto& ms = recognizer_.of(s, m);
                 if (ms.state == ai::concepts::kAsleep) continue;
                 mf.push_back(static_cast<std::uint8_t>(m));
                 mf.push_back(ms.state);
