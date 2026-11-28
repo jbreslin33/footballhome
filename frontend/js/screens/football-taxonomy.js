@@ -109,6 +109,9 @@ class FootballTaxonomyScreen extends Screen {
         .cls-pos { display:inline-block; min-width:2.6em; font-weight:700; font-size:0.72rem; } .cls-pos.all { opacity:0.6; font-weight:500; }
         .cls-from { font-size:0.7rem; opacity:0.75; white-space:nowrap; } .cls-note { opacity:0.65; font-size:0.72rem; }
         .cls-used { font-size:0.74rem; opacity:0.8; margin-top:6px; }
+        .cls-box[data-kind="role"] { border-left-color:#a78bfa; }
+        .cls-roles { display:flex; flex-wrap:wrap; gap:4px; } .cls-role { font-size:0.74rem; border:1px solid var(--border-color); border-radius:999px; padding:1px 8px; }
+        .cls-role.cur { background:var(--primary-color); color:#fff; border-color:transparent; }
         .cls-kids { margin:10px 0 2px 12px; padding-left:10px; border-left:2px dashed var(--border-color); display:grid; gap:8px; }
         .sm-meta { display:block; font-weight:500; font-size:0.66rem; opacity:0.6; margin-top:2px; }
         .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
@@ -517,8 +520,28 @@ class FootballTaxonomyScreen extends Screen {
       const own = (r) => r.from === c;
       const vRow = (r) => `<tr class="${own(r) ? 'own' : 'inh'}"><td>${pos(r.position)}</td><td>${esc(varLabel(r))}</td><td>${esc(r.var.startsWith('knows:') ? r.value + '%' : val(r.value))}${r.note && !r.var.startsWith('knows:') ? ` <span class="cls-note">${esc(r.note)}</span>` : ''}</td><td class="cls-from">${own(r) ? esc(this._t('cls_sets')) : '↑ ' + esc(r.from.title)}</td></tr>`;
       const mRow = (r) => `<tr class="${own(r) ? 'own' : 'inh'}"><td>${pos(r.position)}</td><td>${esc(r.method.replace(/_/g, ' '))}()</td><td>${esc(r.how)}${card(r.concept_id)}</td><td class="cls-from">${own(r) ? esc(this._t('cls_sets')) : '↑ ' + esc(r.from.title)}</td></tr>`;
+      const PR = d.class_player_roles || [], players = d.class_players || [];
       const used = c.kind === 'plan' ? (d.class_teams || []).filter(t => t.class_id === c.id).map(t => t.team)
-                                      : (d.class_players || []).filter(p => p.class_id === c.id).map(p => `${p.name} (${p.team})`);
+                 : c.kind === 'role' ? PR.filter(r => r.role_id === c.id).map(r => { const p = players.find(q => q.team === r.team && q.shirt === r.shirt); return p ? `${p.name} ${r.proficiency}` : ''; }).filter(Boolean)
+                 : players.filter(p => p.class_id === c.id).map(p => `${p.name} (${p.team})`);
+      // a named man: the roles he can play (pointers, with proficiency) and which one is current — what his slot asks for
+      let rolesHtml = '';
+      const named = c.kind === 'player' ? players.filter(p => p.class_id === c.id) : [];
+      if (named.length === 1) {
+        const p = named[0], team = (d.class_teams || []).find(t => t.team === p.team), plan = team && byId.get(team.class_id);
+        let asked = null;
+        if (plan) {
+          const rv = resolve(plan, V, 'var').filter(r => r.var === 'role');
+          const hit = rv.find(r => r.position === `${p.position}#${p.slot}`) || rv.find(r => r.position === p.position);
+          asked = hit && C.find(x => x.code === hit.value);
+        }
+        const mine = PR.filter(r => r.team === p.team && r.shirt === p.shirt).sort((a, b) => b.proficiency - a.proficiency);
+        rolesHtml = `<div class="cls-t">${esc(this._t('cls_roles'))}</div><div class="cls-roles">` + mine.map(r => {
+            const rc = byId.get(r.role_id); if (!rc) return '';
+            const cur = asked && asked.id === rc.id;
+            return `<span class="cls-role${cur ? ' cur' : ''}">${esc(rc.title)} <b>${r.proficiency}</b>${cur ? ' · ' + esc(this._t('cls_current')) : ''}</span>`;
+          }).join('') + `</div>` + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
+      }
       const kids = C.filter(x => x.parent_id === c.id);
       return `<div class="cls-box" data-kind="${c.kind}">
           <div class="cls-h">${esc(c.title)}${c.parent_id ? ` <span class="cls-ext">${esc(this._t('cls_extends'))} ${esc(byId.get(c.parent_id).title)}</span>` : ''}</div>
@@ -526,12 +549,13 @@ class FootballTaxonomyScreen extends Screen {
           ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
           ${vars.length ? `<div class="cls-t">${esc(this._t('cls_vars'))}</div><table class="cls-tbl">${vars.sort((a, b) => own(b) - own(a)).map(vRow).join('')}</table>` : ''}
           ${meths.length ? `<div class="cls-t">${esc(this._t('cls_methods'))}</div><table class="cls-tbl">${meths.sort((a, b) => own(b) - own(a)).map(mRow).join('')}</table>` : ''}
+          ${rolesHtml}
           ${used.length ? `<div class="cls-used">${esc(this._t('cls_used_by'))} ${used.length > 12 ? used.length : used.map(esc).join(' · ')}</div>` : ''}
           ${kids.length ? `<div class="cls-kids">${kids.map(box).join('')}</div>` : ''}
         </div>`;
     };
     let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 12px; max-width:85ch;">${esc(this._t('cls_intro'))}</div>`;
-    for (const k of ['plan', 'player']) {
+    for (const k of ['plan', 'role', 'player']) {
       html += `<div class="tx-moment">${esc(this._t('cls_kind_' + k))}</div><div class="cls-grid">` + C.filter(c => c.kind === k && !c.parent_id).map(box).join('') + `</div>`;
     }
     return html;
