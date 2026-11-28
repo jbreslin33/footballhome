@@ -391,7 +391,7 @@
   const hudBL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));' + BOT);
   const hudBR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));' + BOT);
   statesPanel.innerHTML = `<div style="display:flex;gap:4px;align-items:center;">` +
-    `<select data-st-pick aria-label="Player" style="flex:1;min-width:0;height:26px;border-radius:8px;border:0;padding:0 4px;font:700 11px system-ui,sans-serif;background:rgba(255,255,255,.15);color:#fff;"></select>` +
+    `<select data-st-pick aria-label="Player" style="flex:1;min-width:0;height:26px;border-radius:8px;border:0;padding:0 4px;font:700 11px system-ui,sans-serif;background:#1b2433;color:#fff;color-scheme:dark;"></select>` +
     `<button type="button" data-st-fold style="${pill()}font-size:13px;padding:2px 8px;">🧠</button></div><div data-st-body style="margin-top:4px;"></div>`;
   shieldKeys(statesPanel);
   document.body.appendChild(statesPanel);

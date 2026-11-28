@@ -103,6 +103,8 @@
         #view-panel button { border: 0; border-radius: 10px; padding: 4px 10px; min-width: 0; min-height: 0;
           font: 700 11px system-ui, sans-serif; cursor: pointer; background: rgba(255,255,255,.15); color: #fff; }
         #view-panel button.on { background: #ffcc00; color: #0b1c3d; }
+        #view-panel select { color-scheme: dark; background: #1b2433; color: #fff; }
+        #view-panel select option, #view-panel select optgroup { background: #1b2433; color: #fff; }
         #view-panel .fps { margin-left: auto; font: 700 11px ui-monospace, monospace; color: #9fe39f; }
         #view-panel .note { opacity: .7; font-size: 11px; margin-top: 8px; }`;
       document.head.appendChild(st);
