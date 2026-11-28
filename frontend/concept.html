@@ -104,6 +104,9 @@
     #tag .box-concepts { border-color: rgba(255,150,90,.5); }
     #tag tr.on td.val { color: #7cfc8a; }
     #tag tr.off td.val { color: #ff6b6b; }
+    #tag tr.idle td.val { opacity: .35; }
+    #tag[hidden] { display: none; }
+    #statesbtn.on { background: rgba(255,204,0,.35); }
     #tag .bt { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
     #tag tr.none td { color: var(--dim); }
     #tag:empty { display: none; }
@@ -161,6 +164,7 @@
       <span id="scrubwrap"><span id="strip" hidden></span><input id="scrub" type="range" min="0" max="1" step="1" value="0"></span>
       <span id="clock"></span>
       <button id="live" class="glass" type="button"></button>
+      <button id="statesbtn" class="glass" type="button"></button>
       <span id="spellnav" hidden><button id="prevspell" class="glass" type="button">⏮</button><button id="onlybtn" class="glass" type="button"></button><button id="nextspell" class="glass" type="button">⏭</button><button id="stripmode" class="glass" type="button"></button></span>
       <span id="speedbox"><input id="speed" type="range" min="0" max="100" step="1" value="50"><span id="speedval"></span></span>
     </div>
@@ -168,6 +172,6 @@
     <div id="popup" hidden><div class="box"><button id="popup-x" type="button">×</button><h3 id="popup-t"></h3><div id="popup-b"></div></div></div>
   </div>
   <script src="js/game/wire.js?v=20261125goalside"></script>
-  <script src="js/teach/concept.js?v=20261125goalside2"></script>
+  <script src="js/teach/concept.js?v=20261128allstates2"></script>
 </body>
 </html>

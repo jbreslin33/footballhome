@@ -207,7 +207,7 @@
   }
 
   // ── his states as lines: team phase, his job, every machine that is on ──
-  const MACHINE_KEY = { 1: 'scheme', 2: 'shadow', 3: 'pdist', 4: 'recover', 5: 'press', 6: 'chase', 7: 'double', 8: 'cover' };
+  const MACHINE_KEY = { 1: 'scheme', 2: 'shadow', 3: 'pdist', 4: 'recover', 5: 'press', 6: 'chase', 7: 'double', 8: 'cover', 9: 'possread', 10: 'pressway', 11: 'arrival', 12: 'duel' };
   // The boxes down the left (owner 11/25: "formation is one box … playing style is another box. who has ball
   // is another box … then … a box for main tactical concepts, last box actions right like kick, dribble"):
   // FORMATION = his side's shape out of and in possession (the one he is in green, the other red) and his place;
@@ -215,9 +215,7 @@
   // not the team's — PlayerAgent::read); CONCEPTS = the tactical concepts he is in (pressing distance, cover
   // shadow, press, recover, cover …); ACTIONS = what his body does this moment (pass, carry, shoot, close down …).
   const BOXES = ['formation', 'style', 'possession', 'concepts', 'actions'];
-  const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts' };
-  const JOB_BOX = { hold_block: 'formation', keeper: 'formation', mark_man: 'style', on_ball: 'possession',
-                    support: 'concepts', press_ball: 'concepts', chase_ball: 'concepts', double_team: 'concepts', receive: 'concepts', attack_box: 'concepts', run_line: 'concepts' };
+  const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts', possread: 'possession', pressway: 'concepts', arrival: 'concepts', duel: 'concepts' };
   const CONCEPT_BOX = { 'zonal-marking': 'style', 'direct-opponent': 'style', libero: 'style',
                         'pressing-distance': 'concepts', 'cover-shadow': 'concepts', recover: 'concepts', 'close-down': 'concepts', 'nearest-decides': 'concepts', 'double-team': 'concepts', cover: 'concepts' };
   const DEFENDING = new Set([2, 3, 5]);   // ai::Phase: defending block, defensive transition, their set piece
@@ -247,22 +245,28 @@
     // POSSESSION: his own read, and when the ball has turned but he has not read it yet.
     rows.push({ id: 'read', box: 'possession', k: '', v: phase ? phase.title : '—',
                 def: (phase ? (phase.definition || phase.note || '') + ' ' : '') + say('view_read_def') });
-    if (mine && mine.turning) rows.push({ id: 'turning', box: 'possession', k: '', v: say('view_turning'), on: false, def: say('view_turning_def') });
+    // Owner 11/28: every state in a fixed row ("so that they are not changing spots on screen") — dimmed when not on.
+    rows.push({ id: 'turning', box: 'possession', k: '', v: say('view_turning'), on: mine && mine.turning ? false : null, idle: !(mine && mine.turning), def: say('view_turning_def') });
     const sl = at(logs.states, t), code = sl ? sl[slot] : null, st = code ? terms.find((x) => x.kind === 'state' && x.code === code) : null;
-    rows.push({ id: 'job', box: JOB_BOX[code] || 'formation', k: say('tbl_job'), v: st ? st.title : (code || '—'), def: st ? st.definition || st.note || '' : '' });
+    rows.push({ id: 'job', box: 'formation',   // fixed box (owner 11/28: no changing spots)
+                k: say('tbl_job'), v: st ? st.title : (code || '—'), def: st ? st.definition || st.note || '' : '' });
     // What he is DOING this moment (the engine's decision, BRAIN frame) and the concept his act plays.
     const br = at(logs.brain, t), e = br && br[slot];
     const dec = e ? terms.find((x) => x.kind === 'decision' && x.wire === e.why) : null;
-    if (dec) rows.push({ id: 'doing', box: 'actions', k: say('tbl_doing'), v: dec.title, def: dec.definition || dec.note || '' });
+    rows.push(dec ? { id: 'doing', box: 'actions', k: say('tbl_doing'), v: dec.title, def: dec.definition || dec.note || '' }
+                  : { id: 'doing', box: 'actions', k: say('tbl_doing'), v: say('tbl_doing') + ' ' + say('view_asleep'), idle: true, def: '' });
     if (e && e.concept !== NO && legend[e.concept]) {
       const kc = (tax.concepts || []).find((x) => x.id === e.concept);
-      rows.push({ id: 'using', box: CONCEPT_BOX[legend[e.concept].name] || 'concepts', k: say('tbl_using'), v: legend[e.concept].title, def: kc ? kc.definition || kc.cue || '' : '' });
-    }
+      rows.push({ id: 'using', box: 'actions', k: say('tbl_using'), v: legend[e.concept].title, def: kc ? kc.definition || kc.cue || '' : '' });
+    } else rows.push({ id: 'using', box: 'actions', k: say('tbl_using'), v: say('tbl_using') + ' ' + say('view_asleep'), idle: true, def: '' });
     const eng = at(logs.machines, t);
     const order = (copy.get('machine_order') || '').split(',').map((x) => x.trim());
     const mrows = [];
-    for (const e of (eng && eng[slot]) || []) {
-      const m = terms.find((x) => x.kind === 'machine' && x.wire === e.machine);
+    const awake = (eng && eng[slot]) || [];
+    for (const tm of terms.filter((x) => x.kind === 'machine' && x.wire != null)) {
+      const e = awake.find((x) => x.machine === tm.wire);
+      if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: MACHINE_BOX[key] || 'concepts', m: true, idle: true, k: tm.title, v: '', man: '', other: NO, d: '', def: tm.definition || '' }); continue; }
+      const m = tm;
       const s = m ? terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
       const key = MACHINE_KEY[e.machine] || String(e.machine);
       let detail = '';
@@ -279,9 +283,9 @@
       }
       let def = s ? s.definition || '' : '';
       if (key === 'pdist' && e.state === 2) { const on = m && terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === 1); if (on) def = (on.definition || '') + ' ' + def; }
-      mrows.push({ id: 'm' + e.machine, key, box: MACHINE_BOX[key] || 'concepts', m: true, c: conceptOn(e), k: m ? m.title : key, v: s ? s.title : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? m.definition || '' : '') });
+      mrows.push({ id: 'm' + e.machine, key, wire: e.machine, box: MACHINE_BOX[key] || 'concepts', m: true, c: conceptOn(e), k: m ? m.title : key, v: s ? s.title : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? m.definition || '' : '') });
     }
-    mrows.sort((a, b) => (order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99));
+    mrows.sort((a, b) => ((order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99)) || (a.wire - b.wire));   // fixed: never by awake
     return rows.concat(mrows);
   }
 
@@ -563,8 +567,7 @@
       // reach) is the machine's row, then the deeper state on its own row. Everything else is in the popup.
       // One name once: his action, the concept he plays and a machine can all be "Close down the man on the
       // ball". The machine's row wins (its deeper state sits under it).
-      const seen = new Set();
-      for (const x of rows) if (x.m) { seen.add('m:' + x.k); if (x.v) seen.add('m:' + x.v); }
+      const seen = new Set();   // owner 11/28: every row always (no one-name-once), so nothing moves
       const tbls = {};
       for (const bx of BOXES) {
         const box = add(el, 'box box-' + bx, '');
@@ -572,14 +575,11 @@
         tbls[bx] = document.createElement('table'); box.appendChild(tbls[bx]);
       }
       for (const x of rows) {
-        if (!x.m && seen.has('m:' + x.v)) continue;
         const tbl = tbls[x.box] || tbls.concepts;
-        const lines = x.m && x.v && x.v !== 'On' ? [[x.id, x.k, ''], [x.id + ':s', x.v, ' sub']] : [[x.id, x.m ? x.k : x.v, '']];
+        const lines = x.m ? [[x.id, x.k, ''], [x.id + ':s', x.idle ? say('view_asleep') : x.v || say('view_asleep'), ' sub']] : [[x.id, x.v, '']];
         for (const [id, name, sub] of lines) {
-          if (seen.has(name)) continue;
-          seen.add(name);
           const tr = tbl.insertRow();
-          tr.className = 'row' + (x.c ? ' c' : '') + (x.on === true ? ' on' : x.on === false ? ' off' : '') + sub;
+          tr.className = 'row' + (x.c ? ' c' : '') + (x.on === true ? ' on' : x.on === false ? ' off' : '') + (x.idle ? ' idle' : '') + sub;
           tr.dataset.id = id;
           const td = tr.insertCell(); td.className = 'val'; td.textContent = name || '—';
         }
@@ -641,6 +641,12 @@
     $('exit').textContent = say('view_exit');
     $('exit').addEventListener('click', () => { if (window.opener) window.close(); else location.href = '/#football-taxonomy'; });
     $('hint').textContent = say('view_tap');
+    // 🧠 States: every machine's state for the player followed, or none (owner 11/28: "can be all toggled off").
+    let statesOn = localStorage.getItem('fh.concept.states') !== 'off';
+    const paintStates = () => { $('tag').hidden = !statesOn; $('statesbtn').classList.toggle('on', statesOn); };
+    $('statesbtn').textContent = say('view_states_toggle'); $('statesbtn').title = say('view_states_toggle_title');
+    $('statesbtn').addEventListener('click', () => { statesOn = !statesOn; localStorage.setItem('fh.concept.states', statesOn ? 'on' : 'off'); paintStates(); });
+    paintStates();
 
     $('playbtn').addEventListener('click', () => {
       if (play.on || play.live) { play.on = false; play.live = false; } else { if (CLIPS && play.t >= lastTick()) play.t = firstTick(); play.on = true; }
