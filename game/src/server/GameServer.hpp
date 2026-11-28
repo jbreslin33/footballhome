@@ -63,6 +63,7 @@ public:
         // attributes, roles, kits edited from the page). Unset = no reload
         // (tests, DB-down boots).
         std::optional<persistence::DbConfig> db;
+        std::optional<persistence::DbConfig> plan_db;   // mig 5090: where plans are read (the harness: GAME_PLAN_DB); none = db
         // The physics and player-state numbers (game_model_params); empty = code defaults.
         core::ModelParams model_params;
         // G4.88 (mig 822): the match officials — empty = a 50-rated crew.

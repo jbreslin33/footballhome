@@ -60,27 +60,34 @@ GameServer::GameServer(Config cfg, INetworkTransport& transport)
 // (concept.direct.t<team>.pair_<our>_<their>), and the plan's line of engagement / defensive line go to the block.
 // Loaded at kickoff, between ticks — config, not sim-loop DB access; a failed load plays the team as before.
 void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, core::ModelParams& mp) {
-    if (!cfg_.db || cfg_.model_params.fixed("physics.plan.drive", 0).raw <= 0) return;
+    if (cfg_.model_params.fixed("physics.plan.drive", 0).raw <= 0) return;
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;   // the harness reads plans from the club DB, physics from its own
+    if (!db) return;
     ai::FormationSpec* spec[2] = {&home, &away};
     const persistence::DemoTeam* team[2] = {&cfg_.roster_home, &cfg_.roster_away};
     for (int t = 0; t < 2; ++t) {
         if (team[t]->name.empty()) continue;
-        const auto plan = persistence::loadTeamPlan(*cfg_.db, team[t]->name, spec[1 - t]->code);
+        const auto plan = persistence::loadTeamPlan(*db, team[t]->name, spec[1 - t]->code);
         if (!plan) continue;
-        int moved = 0, named = 0;
+        const bool fits = plan->board.empty() || plan->board == spec[t]->code;   // its spots are drawn on its own board
+        int moved = 0, named = 0, trig = 0, hide = 0;
+        const std::string k = "plan.t" + std::to_string(t) + ".";
         for (std::size_t i = 0; i < plan->slots.size() && i < spec[t]->positions.size(); ++i) {
             const auto& ps = plan->slots[i];
             auto& pos = spec[t]->positions[i];
-            if (ps.spot_x >= 0 && ps.spot_y >= 0) { pos.base = persistence::mapClubPosition(ps.spot_x, ps.spot_y, pos.keeper).base; ++moved; }
-            if (ps.coach && ps.their_number > 0 && pos.number > 0) {
-                mp.setMilli("concept.direct.t" + std::to_string(t) + ".pair_" + std::to_string(pos.number) + "_" + std::to_string(ps.their_number), 1000);
-                ++named;
-            }
+            if (fits && ps.spot_x >= 0 && ps.spot_y >= 0) { pos.base = persistence::mapClubPosition(ps.spot_x, ps.spot_y, pos.keeper).base; ++moved; }
+            if (pos.number <= 0) continue;
+            const std::string n = std::to_string(pos.number) + "_";
+            if (ps.coach) for (int m : ps.men) if (m > 0) { mp.setMilli("concept.direct.t" + std::to_string(t) + ".pair_" + n + std::to_string(m), 1000); ++named; }
+            for (int m : ps.triggers) if (m > 0) { mp.setMilli(k + "trigger_" + n + std::to_string(m), 1000); ++trig; }
+            for (int m : ps.shadows) if (m > 0) { mp.setMilli(k + "shadow_" + n + std::to_string(m), 1000); ++hide; }
         }
-        mp.setMilli("plan.t" + std::to_string(t) + ".engage_m", std::llround(plan->engage_m * 1000));
-        mp.setMilli("plan.t" + std::to_string(t) + ".line_shift_m", std::llround(plan->line_shift_m * 1000));
-        std::printf("fh-game: %s plays %s vs %s — %d spot(s) moved, %d man/men named, engages %.1f m out, line %+.1f m\n",
-                    team[t]->name.c_str(), plan->plan.c_str(), spec[1 - t]->code.c_str(), moved, named, plan->engage_m, plan->line_shift_m);
+        mp.setMilli(k + "engage_m", std::llround(plan->engage_m * 1000));
+        mp.setMilli(k + "line_shift_m", std::llround(plan->line_shift_m * 1000));
+        std::printf("fh-game: %s plays %s vs %s — %d spot(s) moved%s, %d man pick(s), %d trigger(s), %d angle(s), engages %.1f m out, line %+.1f m\n",
+                    team[t]->name.c_str(), plan->plan.c_str(), spec[1 - t]->code.c_str(), moved,
+                    fits ? "" : (" (plan drawn on " + plan->board + ", team plays " + spec[t]->code + ": spots kept)").c_str(),
+                    named, trig, hide, plan->engage_m, plan->line_shift_m);
     }
 }
 

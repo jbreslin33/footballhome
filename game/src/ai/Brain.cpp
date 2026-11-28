@@ -53,6 +53,7 @@ Brain::Brain(TeamSetup setup, Fixed64 pitch_half_x, Fixed64 pitch_half_y, Format
     for (std::size_t i = 0; i < n; ++i) {
         const auto& pos = spec_[setup_.team_of_slot[i]].positions[index_in_team_[i]];
         role_of_slot_[i] = roleOfSlot(pos.role, pos.number);
+        block_.setNumber(i, pos.number);   // mig 5090: the plan's methods name their men by number
     }
     // G5.120: lone by role with the ball (a wing-back is wide); keepers aren't anyone's mate here.
     lone_of_slot_.assign(n, 0);

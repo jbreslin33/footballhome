@@ -117,6 +117,25 @@ public:
                 const auto& rp = c.world.player(static_cast<core::SlotIndex>(cs.other)).pos;
                 c.block.machines().bendPress(v.slot, crp, off, Vec2{rp.x, rp.y}, ep.shadow_press, o.target);
             }
+            // [behaviour: press_plan_angle]
+            // Mig 5090: the plan's angle — his press arrives along the pass to THAT man (their number, the nearest of
+            // them to the carrier): Klopp's winger curves in with their full-back in his shadow, his false 9 hides their 6.
+            if (const std::uint16_t sh = c.block.planShadow(v.team, c.block.numberOf(v.slot))) {
+                int hid = -1; Fixed64 hd{};
+                for (std::uint8_t t = 0; t < c.world.playerCount() && t < c.team_of_slot.size(); ++t) {
+                    if (c.team_of_slot[t] == v.team || t == *ball.owner || c.world.isKeeper(t)) continue;
+                    const int tn = c.block.numberOf(t);
+                    if (tn < 1 || tn > 11 || !(sh & (1u << tn))) continue;
+                    const Fixed64 d = distSq(c.world.player(t).pos, c.world.player(*ball.owner).pos);
+                    if (hid < 0 || d < hd) { hid = t; hd = d; }
+                }
+                if (hid >= 0) {
+                    const auto& rp = c.world.player(static_cast<core::SlotIndex>(hid)).pos;
+                    const Vec2 to_r{rp.x - crp.x, rp.y - crp.y};
+                    const Fixed64 lr = math::length(to_r);
+                    if (lr > off) o.target = Vec2{crp.x + to_r.x * off / lr, crp.y + to_r.y * off / lr};
+                }
+            }
         }
         o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 10));
         o.move.face = flight ? Vec2{ball.pos.x - me.pos.x, ball.pos.y - me.pos.y} : Vec2{crp.x - me.pos.x, crp.y - me.pos.y};
@@ -258,6 +277,15 @@ void BlockParams::configure(const core::ModelParams& p) {
     for (int t = 0; t < 2; ++t) {
         plan_engage_m[t] = p.fixed("plan.t" + std::to_string(t) + ".engage_m", 0);
         plan_shift_m[t] = p.fixed("plan.t" + std::to_string(t) + ".line_shift_m", 0);
+        for (int n = 1; n <= 11; ++n) {
+            plan_trigger[t][n] = plan_shadow[t][n] = 0;
+            for (int m = 1; m <= 11; ++m) {
+                const std::string k = "plan.t" + std::to_string(t) + ".";
+                const std::string nm = std::to_string(n) + "_" + std::to_string(m);
+                if (p.fixed(k + "trigger_" + nm, 0).raw > 0) plan_trigger[t][n] |= static_cast<std::uint16_t>(1u << m);
+                if (p.fixed(k + "shadow_" + nm, 0).raw > 0) plan_shadow[t][n] |= static_cast<std::uint16_t>(1u << m);
+            }
+        }
     }
     // G5.70 (§8.171): each FORWARD's own offset off his role's spot, one roll a spell of theirs —
     // DFL (benchmarks_tracking_blockspread.py), net of the block's own offset (line_q), m x1000;
@@ -440,9 +468,29 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     // [behaviour: press_plan_line_of_engagement]
     // Mig 5088: the plan's line of engagement — their man on the ball nearer his own goal than it, and nobody
     // goes: the block holds and lets him have it (a mid block lets their centre-backs play; Klopp's goes from their box).
-    else if (params_.plan_engage_m[team & 1].raw > 0 &&
-             world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1]) pr = -1;
-    else pr = nearest(pr);
+    else {
+        // [behaviour: press_plan_trigger]
+        // Mig 5090: the plan's press trigger — their man with that number receives, and the one of ours whose
+        // pressTrigger names him goes (the nearest such), behind the line of engagement too: Klopp's wingers on
+        // their centre-backs, a generic winger on their full-back.
+        int trig = -1;
+        const int cn = numberOf(static_cast<int>(*ball.owner));
+        if (cn >= 1 && cn <= 11) {
+            Fixed64 bd{};
+            const Vec3 bp{ball.pos.x, ball.pos.y, Fixed64::zero()};
+            for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+                if (team_of_slot[j] != team || world.isKeeper(j)) continue;
+                const int jn = numberOf(j);
+                if (jn < 1 || jn > 11 || !(params_.plan_trigger[team & 1][jn] & (1u << cn))) continue;
+                const Fixed64 d = distSq(world.player(j).pos, bp);
+                if (trig < 0 || d < bd) { trig = j; bd = d; }
+            }
+        }
+        if (trig >= 0) pr = trig;
+        else if (params_.plan_engage_m[team & 1].raw > 0 &&
+                 world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1]) pr = -1;
+        else pr = nearest(pr);
+    }
     assignCover(team, world, team_of_slot, role_of_slot);
 }
 

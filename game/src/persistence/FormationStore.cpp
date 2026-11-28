@@ -257,15 +257,11 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
                               " password=" + cfg.password + " connect_timeout=5"};
         pqxx::work tx{conn};
         if (tx.exec("SELECT 1 FROM pg_proc WHERE proname = 'game_team_plan'").empty()) return std::nullopt;   // a DB without plans
-        // coach = the plan WROTE his man (a string, "their 6"); a computed one is an object {their, m} and leaves the
-        // shared numbers to decide (they are the owner's table: 9 on 4 or 5 …)
         const auto rows = tx.exec_params(
-            "SELECT p.ord, p.plan, coalesce(p.spot_x, -1), coalesce(p.spot_y, -1), coalesce(p.their_number, 0), "
-            "       coalesce(jsonb_typeof(game_class_var(game_slot_class(t.plan_class_id, d.position, d.lineup_slot, d.team_id, d.shirt), "
-            "                                            'direct_opponent', $2)) = 'string', false), "
-            "       coalesce(p.engage_m, 0)::float8, coalesce(p.line_shift_m, 0)::float8 "
-            "  FROM game_team_plan($1, $2) p JOIN game_demo_teams t ON t.name = $1 "
-            "  JOIN game_demo_players d ON d.team_id = t.id AND d.shirt = p.shirt ORDER BY p.ord",
+            "SELECT ord, plan, coalesce(spot_x, -1), coalesce(spot_y, -1), coalesce(coach, false), "
+            "       coalesce(array_to_string(man_numbers, ','), ''), coalesce(array_to_string(trigger_numbers, ','), ''), "
+            "       coalesce(array_to_string(shadow_numbers, ','), ''), coalesce(engage_m, 0)::float8, coalesce(line_shift_m, 0)::float8, "
+            "       coalesce(board, '') FROM game_team_plan($1, $2) ORDER BY ord",
             team_name, against);
         if (rows.empty()) return std::nullopt;
         TeamPlan out;
@@ -273,9 +269,19 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
             const auto ord = static_cast<std::size_t>(r[0].as<int>());
             if (out.slots.size() <= ord) out.slots.resize(ord + 1);
             out.plan = r[1].as<std::string>();
-            out.slots[ord] = PlanSlot{r[2].as<int>(), r[3].as<int>(), r[4].as<int>(), r[5].as<bool>()};
-            out.engage_m = r[6].as<double>();
-            out.line_shift_m = r[7].as<double>();
+            const auto nums = [](const std::string& csv) {
+                std::vector<int> v;
+                std::size_t at = 0;
+                while (at < csv.size()) { const auto e = csv.find(',', at); v.push_back(std::stoi(csv.substr(at, e - at))); if (e == std::string::npos) break; at = e + 1; }
+                return v;
+            };
+            PlanSlot ps;
+            ps.spot_x = r[2].as<int>(); ps.spot_y = r[3].as<int>(); ps.coach = r[4].as<bool>();
+            ps.men = nums(r[5].as<std::string>()); ps.triggers = nums(r[6].as<std::string>()); ps.shadows = nums(r[7].as<std::string>());
+            out.slots[ord] = std::move(ps);
+            out.engage_m = r[8].as<double>();
+            out.line_shift_m = r[9].as<double>();
+            out.board = r[10].as<std::string>();
         }
         return out;
     } catch (const std::exception& e) {

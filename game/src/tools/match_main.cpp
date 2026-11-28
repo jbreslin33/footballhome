@@ -265,6 +265,9 @@ int main(int argc, char** argv) {
     names.team_home = envOr("GAME_TEAM_HOME", names.team_home.c_str());
     names.team_away = envOr("GAME_TEAM_AWAY", names.team_away.c_str());
     server::loadMatchFromDb(base, db, names, true);
+    // Mig 5090: GAME_PLAN_DB = the database the teams' PLANS come from (the club DB), physics staying in POSTGRES_DB —
+    // with GAME_PARAMS=physics.plan.drive=1 the match plays its plans; without, nothing changes.
+    if (const char* pdb = std::getenv("GAME_PLAN_DB")) { persistence::DbConfig pc = db; pc.dbname = pdb; base.plan_db = pc; }
     if (const char* gp = std::getenv("GAME_PARAMS")) {
         std::string s = gp;
         std::size_t at = 0;

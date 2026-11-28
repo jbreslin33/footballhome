@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "ai/Players.hpp"
 #include "ai/concepts/CoverShadow.hpp"
 #include "ai/concepts/DirectOpponent.hpp"
@@ -42,6 +44,10 @@ struct BlockParams {
     // goal (0 = no plan: press everywhere, as before) and how much higher than its formation's generic plan its back
     // line holds (m; Klopp +8.4, a low block −6.3). "plan.t<team>.engage_m" / "plan.t<team>.line_shift_m".
     math::Fixed64 plan_engage_m[2]{}, plan_shift_m[2]{};
+    // and its methods (mig 5090), our number → a mask of their numbers: pressTrigger (their man receiving sends him,
+    // behind the line of engagement too) "plan.t<team>.trigger_<n>_<m>", angle (the presser hides that man)
+    // "plan.t<team>.shadow_<n>_<m>".
+    std::uint16_t plan_trigger[2][12]{}, plan_shadow[2][12]{};
     math::Fixed64 wide_up[kRoleCount]{};            // G5.219 (§8.325): their ball 70 m+ off our line and by a touchline — the block's spot this much higher, by role (m)
     math::Fixed64 stand_off_deep[2][3]{};           // G5.218 (§8.324): the 70+ band split — ball in the middle / by a touchline (0 = the band's row)
     math::Fixed64 switch_m{};                       // a new presser / chaser must be this much nearer
@@ -107,6 +113,10 @@ public:
     DefendingBlock() { params_.configure(core::ModelParams{}); double_team_.configure(params_.double_team); }   // the real tables, no DB needed
     void configure(const core::ModelParams& p) { params_.configure(p); double_team_.configure(params_.double_team); }
     const BlockParams& params() const { return params_; }
+    // Each slot's position number (formation_slot_roles; 0 = unknown) — set once by the Brain, read by the plan's methods.
+    void setNumber(std::size_t slot, std::int16_t n) { if (slot < 32) number_[slot] = n; }
+    int numberOf(int slot) const { return slot >= 0 && slot < 32 ? number_[slot] : 0; }
+    std::uint16_t planShadow(int team, int our_number) const { return our_number >= 1 && our_number <= 11 ? params_.plan_shadow[team & 1][our_number] : 0; }
 
     void assign(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                 const std::vector<Role>& role_of_slot, const Reads::FlightRead& fr, int restart_taker);
@@ -158,6 +168,7 @@ private:
     void assignCover(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                      const std::vector<Role>& role_of_slot);
     BlockParams params_{};
+    std::array<std::int16_t, 32> number_{};
     mutable concepts::MarkingMind mind_[32];   // by our slot (physics.mark.mind)
     mutable concepts::DirectOpponents opponents_{};
     mutable concepts::PressingDistance press_dist_{};

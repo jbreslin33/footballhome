@@ -91,11 +91,12 @@ std::optional<DemoTeam> loadDemoTeam(const DbConfig& cfg, const std::string& tea
 // 0 = none) and how much higher its back line holds than its formation's generic plan.
 struct PlanSlot {
     int spot_x = -1, spot_y = -1;
-    int their_number = 0;
-    bool coach = false;
+    bool coach = false;               // the plan names his man(s) itself
+    std::vector<int> men, triggers, shadows;   // their numbers: his man/men, who receiving sends him, whom his press hides
 };
 struct TeamPlan {
     std::string plan;
+    std::string board;                // the formation the plan is drawn on — its spots only fit a team on that shape
     double engage_m = 0, line_shift_m = 0;
     std::vector<PlanSlot> slots;   // index = lineup order, like DemoTeam::players
 };
