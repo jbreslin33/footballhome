@@ -217,7 +217,8 @@ json TacticPlans::taxonomy() {
                                                                'concept_id', concept_id, 'status', status, 'engine', engine_code)
                                              ORDER BY machine_id, sort_order, id) FROM game_machine_states),
           'plan_player_classes', (SELECT json_agg(json_build_object('id', c.id, 'kind', c.kind, 'code', c.code, 'title', c.title, 'parent_id', c.parent_id,
-                                                        'source', gs.title, 'source_kind', gs.kind, 'formation', c.formation_code, 'note', c.note) ORDER BY c.sort_order, c.id)
+                                                        'source', gs.title, 'source_kind', gs.kind, 'formation', c.formation_code, 'note', c.note,
+                                                        'plan_id', c.plan_id, 'slot', c.slot, 'number', c.number) ORDER BY c.sort_order, c.id)
                         FROM game_classes c LEFT JOIN game_sources gs ON gs.id = c.source_id),
           'class_vars', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'var', var, 'value', value, 'note', note,
                                                         'against', against, 'source', source))

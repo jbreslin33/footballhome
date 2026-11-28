@@ -129,6 +129,7 @@ class FootballTaxonomyScreen extends Screen {
         .cls-inh { margin-top:6px; } .cls-inh summary { cursor:pointer; font-size:0.74rem; opacity:0.7; }
         .cls-code { margin:8px 0 2px; padding:8px 10px; background:rgba(0,0,0,0.35); border-radius:8px; font-size:0.75rem; line-height:1.45; overflow:auto; white-space:pre; }
         .cls-kids { margin:10px 0 2px 12px; padding-left:10px; border-left:2px dashed var(--border-color); display:grid; gap:8px; }
+        .cls-slots { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; margin-top:4px; } .cls-slots .cls-box { margin:0; } .cls-slot-use > summary { font-size:0.78rem; opacity:0.7; cursor:pointer; }
         .sm-meta { display:block; font-weight:500; font-size:0.66rem; opacity:0.6; margin-top:2px; }
         .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
         .sm-pop[hidden] { display:none; }
@@ -535,6 +536,8 @@ class FootballTaxonomyScreen extends Screen {
       }
       return [...res.values()];
     };
+    // the class for one numbered position of a plan: its own, else the nearest up its plan chain (Klopp uses Generic_433_9)
+    const slotClassOf = (plan, slot) => { for (const x of chain(plan)) { const s = C.find(z => z.kind === 'slot' && z.plan_id === x.id && z.slot === slot); if (s) return s; } return null; };
     const pos = (p) => p ? `<span class="cls-pos">${esc(p.replace('#', ' ·'))}</span>` : `<span class="cls-pos all">${esc(this._t('cls_methods_team'))}</span>`;
     const val = (v) => typeof v === 'object' && v !== null ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(', ') : String(v);
     const card = (cid) => { const c = cid != null && ix.concept.get(cid); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
@@ -594,11 +597,11 @@ class FootballTaxonomyScreen extends Screen {
     const memberList = (c, vars, meths, own) => {
       const ownV = vars.filter(own), ownM = meths.filter(own), inhV = vars.filter(r => !own(r)), inhM = meths.filter(r => !own(r));
       // a plan's slots that no class in the chain moved inherit their spot from the formation board
-      const boardCode = c.kind === 'plan' ? chain(c).map(x => x.formation).find(Boolean) : null;
-      const board = boardCode ? ((d.class_boards || {})[boardCode] || []) : [];
-      const moved = new Set(vars.filter(r => r.var === 'spot').map(r => r.position));
-      const boardLines = [...board].sort((a, z) => a.slot - z.slot).filter(b => !moved.has(b.label) && !moved.has(`${b.label}#${b.slot}`))
-        .map(b => line('Spot', posP(`${b.label}#${b.slot}`) + 'spot', `(${b.x}, ${b.y})`, '', this._t('cls_the_board', { code: boardCode })));
+      const boardCode = c.kind === 'slot' ? c.formation : null;
+      const board = boardCode ? ((d.class_boards || {})[boardCode] || []).filter(b => b.slot === c.slot) : [];
+      const moved = vars.some(r => r.var === 'spot');
+      const boardLines = [...board].filter(() => !moved)
+        .map(b => line('Spot', 'spot', `(${b.x}, ${b.y})`, '', this._t('cls_the_board', { code: boardCode })));
       let h = '';
       if (ownV.length) h += `<div class="cls-t">${esc(this._t('cls_vars'))}</div>` + ownV.map(r => varLine(r)).join('');
       if (ownM.length) h += `<div class="cls-t">${esc(this._t('cls_methods'))}</div>` + ownM.map(r => methLine(r)).join('');
@@ -626,8 +629,8 @@ class FootballTaxonomyScreen extends Screen {
         const p = named[0], team = (d.class_teams || []).find(t => t.team === p.team), plan = team && byId.get(team.class_id);
         let asked = null;
         if (plan) {
-          const rv = resolve(plan, V, 'var').filter(r => r.var === 'role');
-          const hit = rv.find(r => r.position === `${p.position}#${p.slot}`) || rv.find(r => r.position === p.position);
+          const sc = slotClassOf(plan, p.slot);
+          const hit = sc && resolve(sc, V, 'var').find(r => r.var === 'role');
           asked = hit && C.find(x => x.code === hit.value);
         }
         const mine = PR.filter(r => r.team === p.team && r.shirt === p.shirt).sort((a, b) => b.proficiency - a.proficiency);
@@ -653,12 +656,22 @@ class FootballTaxonomyScreen extends Screen {
           })()
           + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
-      const kids = c._flat ? [] : C.filter(x => x.parent_id === c.id);
+      const kids = c._flat || c.kind === 'slot' ? [] : C.filter(x => x.parent_id === c.id);
+      // a plan's numbered positions: its own slot classes bright; the ones it just uses from a parent plan folded
+      let slotsHtml = '';
+      if (c.kind === 'plan' && !c._flat) {
+        const board = [...((d.class_boards || {})[c.formation] || [])].sort((a, z) => a.slot - z.slot);
+        const cells = board.map(b => slotClassOf(c, b.slot)).filter(Boolean).map(sc => sc.plan_id === c.id
+          ? box(sc)
+          : `<details class="cls-inh cls-slot-use"><summary>${esc(String(sc.number ?? sc.slot))} · ${esc(this._t('cls_uses', { cls: sc.title }))}</summary>${box(Object.assign({}, sc, { _flat: true }))}</details>`);
+        if (cells.length) slotsHtml = `<div class="cls-t">${esc(this._t('cls_slots'))}</div><div class="cls-slots">${cells.join('')}</div>`;
+      }
       return `<div class="cls-box" id="cls-${c.id}" data-kind="${c.kind}">
           <div class="cls-h">${esc(c.title)}${c.parent_id ? ` <span class="cls-ext">${esc(this._t('cls_extends'))} ${esc(byId.get(c.parent_id).title)}</span>` : ''}</div>
           ${c.source || c.kind === 'plan' || c.formation ? `<div class="sm-sub">${c.source ? esc(c.source) : c.kind === 'plan' ? esc(this._t('cls_no_source')) : ''}${c.formation ? ' · ' + esc(c.formation) : ''}</div>` : ''}
           ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
           ${memberList(c, vars, meths, own)}
+          ${slotsHtml}
           ${rolesHtml}
           ${linksHtml(c)}
           ${used.length ? `<div class="cls-used">${esc(this._t('cls_used_by'))} ${used.length > 12 ? used.length : used.map(esc).join(' · ')}</div>` : ''}
