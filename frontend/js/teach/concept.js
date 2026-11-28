@@ -214,7 +214,20 @@
   // STYLE = how his side plays (the marking scheme); POSSESSION = who has the ball AS HE READS IT (his own read,
   // not the team's — PlayerAgent::read); CONCEPTS = the tactical concepts he is in (pressing distance, cover
   // shadow, press, recover, cover …); ACTIONS = what his body does this moment (pass, carry, shoot, close down …).
-  const BOXES = ['formation', 'style', 'possession', 'concepts', 'actions'];
+  // 11/28 (owner: "keeping it all in sync"): the tactical concepts split by moment, as on the game HUD —
+  // out of possession, we lose it, in possession, we win it, set pieces (each machine by its page machine's moment).
+  const BOXES = ['formation', 'style', 'possession', 'oop', 'def', 'ip', 'att', 'set', 'actions'];
+  const SECTION_OF_MOMENT = { out_of_possession: 'oop', in_possession: 'ip', to_defend: 'def', to_attack: 'att', set_piece: 'set' };
+  const ACTION_MACHINES = new Set(['off_ball', 'ball_action']);
+  function boxOf(code, key) {
+    if (MACHINE_BOX[key] === 'style' || MACHINE_BOX[key] === 'possession' || MACHINE_BOX[key] === 'formation') return MACHINE_BOX[key];
+    if (ACTION_MACHINES.has(code)) return 'actions';
+    const M = tax.machines || [], S = tax.machine_states || [];
+    const byId = new Map(M.map((m) => [m.id, m])), sById = new Map(S.map((x) => [x.id, x]));
+    let m = M.find((x) => x.engine === code && x.parent_state_id == null) || M.find((x) => x.engine === code);
+    for (let n = 0; m && !m.moment && m.parent_state_id != null && n < 8; n++) { const ps = sById.get(m.parent_state_id); m = ps && byId.get(ps.machine_id); }
+    return (m && SECTION_OF_MOMENT[m.moment]) || 'possession';
+  }
   const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts', possread: 'possession', pressway: 'concepts', arrival: 'concepts', duel: 'concepts', shape: 'formation', lost: 'concepts', lostways: 'concepts', won: 'concepts' };
   const CONCEPT_BOX = { 'zonal-marking': 'style', 'direct-opponent': 'style', libero: 'style',
                         'pressing-distance': 'concepts', 'cover-shadow': 'concepts', recover: 'concepts', 'close-down': 'concepts', 'nearest-decides': 'concepts', 'double-team': 'concepts', cover: 'concepts' };
@@ -286,7 +299,7 @@
     const awake = (eng && eng[slot]) || [];
     for (const tm of terms.filter((x) => x.kind === 'machine' && x.wire != null)) {
       const e = awake.find((x) => x.machine === tm.wire);
-      if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: MACHINE_BOX[key] || 'concepts', m: true, idle: true, k: names.m(tm), v: '', man: '', other: NO, d: '', def: names.mDef(tm) }); continue; }
+      if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: boxOf(tm.code, key), m: true, idle: true, k: names.m(tm), v: '', man: '', other: NO, d: '', def: names.mDef(tm) }); continue; }
       const m = tm;
       const s = m ? terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
       const key = MACHINE_KEY[e.machine] || String(e.machine);
@@ -304,7 +317,7 @@
       }
       let def = s ? s.definition || '' : '';
       if (key === 'pdist' && e.state === 2) { const on = m && terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === 1); if (on) def = (on.definition || '') + ' ' + def; }
-      mrows.push({ id: 'm' + e.machine, key, wire: e.machine, box: MACHINE_BOX[key] || 'concepts', m: true, c: conceptOn(e), k: m ? names.m(m) : key, v: s ? names.s(s) : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? names.mDef(m) : '') });
+      mrows.push({ id: 'm' + e.machine, key, wire: e.machine, box: boxOf(m.code, key), m: true, c: conceptOn(e), k: m ? names.m(m) : key, v: s ? names.s(s) : '', man: key !== 'shadow' && e.other !== NO ? '#' + numOf(e.other) : '', other: e.other, d: detail, def: def || (m ? names.mDef(m) : '') });
     }
     mrows.sort((a, b) => ((order.indexOf(a.key) + 1 || 99) - (order.indexOf(b.key) + 1 || 99)) || (a.wire - b.wire));   // fixed: never by awake
     return rows.concat(mrows);
@@ -592,11 +605,11 @@
       const tbls = {};
       for (const bx of BOXES) {
         const box = add(el, 'box box-' + bx, '');
-        add(box, 'bt', say('box_' + bx));
+        add(box, 'bt', say('box_' + bx) || ((tax.moments || []).find((x) => x.code === Object.keys(SECTION_OF_MOMENT).find((k) => SECTION_OF_MOMENT[k] === bx)) || {}).title || bx);
         tbls[bx] = document.createElement('table'); box.appendChild(tbls[bx]);
       }
       for (const x of rows) {
-        const tbl = tbls[x.box] || tbls.concepts;
+        const tbl = tbls[x.box] || tbls.oop;
         const lines = x.m ? [[x.id, x.k, ''], [x.id + ':s', x.idle ? say('view_asleep') : x.v || say('view_asleep'), ' sub']] : [[x.id, x.v, '']];
         for (const [id, name, sub] of lines) {
           const tr = tbl.insertRow();
