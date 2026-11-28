@@ -164,6 +164,9 @@ public class MainActivity extends Activity {
             status.setText("⚠ Allow \"Send SMS\" so it can send your texts.\nTap \"SMS settings\" → Permissions → SMS → Allow."
                     + "\n(Greyed out? ⋮ at the top right → Allow restricted settings first.)");
             status.setTextColor(Color.parseColor("#B45309"));
+        } else if (!hasReceive()) {
+            status.setText("⚠ Allow \"Receive SMS\" so Football Home can answer members' and leads' simple texts.\nTap \"SMS settings\" → Permissions → SMS → Allow.");
+            status.setTextColor(Color.parseColor("#B45309"));
         } else if (!hasPhone()) {
             status.setText("⚠ Allow \"Phone\" too — Samsung won't send texts without it.\nTap \"SMS settings\" → Permissions → Phone → Allow.");
             status.setTextColor(Color.parseColor("#B45309"));
@@ -271,6 +274,8 @@ public class MainActivity extends Activity {
         if (!hasSms()) want.add(Manifest.permission.SEND_SMS);
         // v1.3: Samsung's SMS stack needs Phone (getGroupIdLevel1) to send.
         if (!hasPhone()) want.add(Manifest.permission.READ_PHONE_STATE);
+        // v1.8 📥: incoming texts → Football Home's text bot (mig 3100).
+        if (!hasReceive()) want.add(Manifest.permission.RECEIVE_SMS);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             want.add(Manifest.permission.POST_NOTIFICATIONS);
         if (!want.isEmpty()) requestPermissions(want.toArray(new String[0]), 1);
@@ -301,6 +306,10 @@ public class MainActivity extends Activity {
     }
 
     private boolean hasPhone() { return hasPhone(this); }
+
+    private boolean hasReceive() {
+        return checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
+    }
 
     private boolean hasSms() {
         return checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED;

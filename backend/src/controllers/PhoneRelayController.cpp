@@ -6,6 +6,7 @@
 #include "../core/Crypto.h"
 #include "../database/Database.h"
 #include "../models/MessageCopy.h"
+#include "../services/TextBotService.h"
 #include "../services/TwilioService.h"
 #include "../third_party/json.hpp"
 
@@ -106,6 +107,7 @@ void PhoneRelayController::registerRoutes(Router& router, const std::string& pre
     router.post(prefix + "/device/pair",   [this](const Request& r) { return handleDevicePair(r); });
     router.post(prefix + "/device/next",   [this](const Request& r) { return handleDeviceNext(r); });
     router.post(prefix + "/device/report", [this](const Request& r) { return handleDeviceReport(r); });
+    router.post(prefix + "/device/inbox",  [this](const Request& r) { return handleDeviceInbox(r); });
 }
 
 // Club admins only for now — the owner is the one texting from his own
@@ -601,6 +603,12 @@ Response PhoneRelayController::handleDeviceNext(const Request& request) {
         } catch (const std::exception& e) {
             std::cerr << "PhoneRelayController::handleDeviceNext lead step: " << e.what() << std::endl;   // the relay itself carries on
         }
+        // 📥 The text bot's queued replies (mig 3100): sent → done, failed → a to-do.
+        try {
+            db->query("SELECT fh_text_bot_step($1::int)", {dev});
+        } catch (const std::exception& e) {
+            std::cerr << "PhoneRelayController::handleDeviceNext text bot step: " << e.what() << std::endl;
+        }
         // ⬆ v1.5 one-tap update (mig 1619): an older app hears about the latest build.
         json update = nullptr;
         const long long have = num(body, "app_version_code");
@@ -654,5 +662,47 @@ Response PhoneRelayController::handleDeviceReport(const Request& request) {
     } catch (const std::exception& e) {
         std::cerr << "PhoneRelayController::handleDeviceReport: " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not record the report");
+    }
+}
+
+// POST /device/inbox {from, body, received_at_ms} — FH Assistant 1.8: a text
+// that arrived on the phone (mig 3100).  Kept only when it is from a current
+// member (pickup included), a member's parent or a lead the club texted —
+// anyone else's text is dropped here, unstored.  A kept text goes to the
+// text bot, which answers the simple ones and leaves the rest as a to-do.
+Response PhoneRelayController::handleDeviceInbox(const Request& request) {
+    long long deviceId = 0, devicePerson = 0;
+    if (!deviceFromRequest(request, &deviceId, &devicePerson))
+        return jsonError(HttpStatus::UNAUTHORIZED, "Not a paired phone");
+    json body;
+    Response err(HttpStatus::OK, "");
+    if (!parseBody(request, &body, &err)) return err;
+    const std::string digits = tenDigits(str(body, "from"));
+    std::string text = str(body, "body");
+    if (digits.empty() || text.empty()) return jsonOut(HttpStatus::OK, {{"ok", true}, {"kept", false}});
+    if (text.size() > 4000) text.resize(4000);
+    long long receivedMs = 0;
+    if (body.contains("received_at_ms") && body["received_at_ms"].is_number()) receivedMs = body["received_at_ms"].get<long long>();
+    try {
+        auto* db = Database::getInstance();
+        // Only the bot owner's phone, and only while the bot is on.
+        auto on = db->query("SELECT 1 FROM text_bot_policy WHERE id = 1 AND is_on AND owner_person_id = $1::int",
+                            {std::to_string(devicePerson)});
+        if (on.empty()) return jsonOut(HttpStatus::OK, {{"ok", true}, {"kept", false}});
+        auto ins = db->query(
+            "INSERT INTO phone_inbound_texts (device_id, from_digits, body, received_at, who_kind, person_id, lead_id) "
+            "SELECT $1::int, $2, $3, CASE WHEN $4::bigint > 0 THEN to_timestamp($4::bigint / 1000.0) ELSE now() END, "
+            "       m.who_kind, m.person_id, m.lead_id "
+            "  FROM fh_text_bot_match($2) m "
+            " WHERE NOT EXISTS (SELECT 1 FROM phone_inbound_texts d WHERE d.from_digits = $2 AND d.body = $3 "
+            "                     AND d.received_at > now() - interval '10 minutes') "   // the app retries; once is enough
+            "RETURNING id",
+            {std::to_string(deviceId), digits, text, std::to_string(receivedMs)});
+        if (ins.empty()) return jsonOut(HttpStatus::OK, {{"ok", true}, {"kept", false}});
+        TextBotService::getInstance().handleAsync(ins[0]["id"].as<long long>());
+        return jsonOut(HttpStatus::OK, {{"ok", true}, {"kept", true}});
+    } catch (const std::exception& e) {
+        std::cerr << "PhoneRelayController::handleDeviceInbox: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not take the text");
     }
 }

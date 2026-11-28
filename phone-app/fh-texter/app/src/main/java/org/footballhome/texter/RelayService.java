@@ -182,6 +182,8 @@ public class RelayService extends Service {
                 contactsKickedAt = System.currentTimeMillis();
                 kickContacts();
             }
+            // v1.8 📥 incoming texts that could not reach Football Home when they arrived.
+            if (r.ok() && SmsInbox.pending(this) > 0) SmsInbox.flush(this);
             JSONObject text = r.ok() ? r.body.optJSONObject("text") : null;
             if (text != null) send(text.getLong("id"), text.getString("to"), text.getString("body"));
         } catch (Exception e) {

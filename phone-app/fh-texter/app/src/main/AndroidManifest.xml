@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- FH Assistant (was FH Texter): sends the one text a coach clicked Send
-         on in Football Home, from this phone's number — nothing is ever sent
-         on its own — and keeps the club's contacts in the phone's Google
+         on in Football Home, from this phone's number (plus a new lead's first
+         text, mig 1834, and the text bot's replies, mig 3100) — and keeps the club's contacts in the phone's Google
          account.  Same package, so it installs over FH Texter. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- v1.8 📥 (mig 3100): incoming texts go to Football Home, which keeps only
+         members', parents' and texted leads' and lets the AI answer the simple ones. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- v1.3: Samsung's SMS stack reads the SIM's group id (TelephonyManager
          .getGroupIdLevel1) inside sendMultipartTextMessage and throws a
          SecurityException without this — every send failed from 11/6. -->
@@ -39,6 +42,13 @@
                  android:exported="false"
                  android:foregroundServiceType="dataSync" />
         <receiver android:name=".SmsResultReceiver" android:exported="false" />
+        <!-- Only the system may send SMS_RECEIVED (BROADCAST_SMS). -->
+        <receiver android:name=".SmsInbox" android:exported="true"
+                  android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".Updater$Result" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

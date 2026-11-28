@@ -18,6 +18,7 @@
 //   POST /device/pair     {code, name, app_version} → {token}
 //   POST /device/next     heartbeat; hands over the next due text
 //   POST /device/report   {id, status: sent|delivered|failed, error?}
+//   POST /device/inbox    {from, body, received_at_ms} — an incoming text → the text bot (mig 3100)
 class PhoneRelayController : public Controller {
 public:
     void registerRoutes(Router& router, const std::string& prefix) override;
@@ -45,4 +46,5 @@ private:
     Response handleDevicePair(const Request& request);
     Response handleDeviceNext(const Request& request);
     Response handleDeviceReport(const Request& request);
+    Response handleDeviceInbox(const Request& request);   // 📥 FH Assistant 1.8: an incoming text (mig 3100)
 };
