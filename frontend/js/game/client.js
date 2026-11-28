@@ -165,12 +165,13 @@
       stNames = machineNames(tx);
     } catch (_) { stTerms = []; }
     paintBrainSides();
+    paintStates(true);
   }
   function statesHtml(i) {   // fixed rows, every machine — same rows every frame, so nothing moves
     if (!stTerms || !stTerms.length) return '';
     const row = (k, v, on) => `<div style="display:flex;gap:6px;height:15px;line-height:15px;opacity:${on ? 1 : 0.35};">` +
-      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(k)}</span>` +
-      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${on ? '#7cfc8a' : '#fff'};">${esc(v)}</span></div>`;
+      `<span style="flex:0 0 46%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(k)}">${esc(k)}</span>` +
+      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${on ? '#7cfc8a' : '#fff'};" title="${esc(v)}">${esc(v)}</span></div>`;
     const asleep = stSay('view_asleep') || '—';
     const phases = stTerms.filter((x) => x.kind === 'phase');
     const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
@@ -183,7 +184,7 @@
       const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
       h += row(stNames.m(m), e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
     }
-    return `<div style="margin-top:3px;font-size:10px;">${h}</div>`;
+    return `<div style="margin-top:3px;font-size:11px;">${h}</div>`;
   }
   let watchPicking = false;
   const brainPick = new Set();
@@ -240,7 +241,6 @@
       let h = `<div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">` +
         `<strong style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(names[team])}</strong>` +
         `<button type="button" data-all="${team}" style="${pill()}">${all ? 'None' : 'All'}</button>` +
-        `<button type="button" data-states="1" aria-pressed="${statesShown}" title="${esc(stSay('view_states_toggle_title'))}" style="${pill()}${statesShown ? 'background:#ffcc00;color:#0b1c3d;' : ''}">🧠</button>` +
         `<button type="button" data-fold="${team}" aria-expanded="${!side.collapsed}" aria-label="${side.collapsed ? 'Show' : 'Hide'} players" style="${pill()}">${side.collapsed ? '▸' : '▾'}</button></div>`;
       if (!side.collapsed) for (const i of slots) {
         h += `<div data-row="${i}" style="padding:2px 0;border-top:1px solid rgba(255,255,255,.12);">` +
@@ -277,7 +277,7 @@
         const e = brainEntries && brainEntries[i];
         const why = e ? brainLegend[e.why] || '' : '';
         const c = e && e.concept !== 255 ? conceptLegend[e.concept] : null;
-        el.innerHTML = esc(c ? `${why} · concept ${e.concept} ${c.name}` : why) + (statesShown ? statesHtml(i) : '');
+        el.textContent = c ? `${why} · concept ${e.concept} ${c.name}` : why;
       }
     }
     renderer.setBrain({ entries: brainEntries, legend: brainLegend, concepts: conceptLegend, show: brainPick });
@@ -290,8 +290,6 @@
         const all = slots.every((i) => brainPick.has(i));
         for (const i of slots) all ? brainPick.delete(i) : brainPick.add(i);
         savePicks(); paintBrainSides();
-      } else if (t.dataset.states !== undefined) {
-        statesShown = !statesShown; localStorage.setItem('fh.game.states', statesShown ? 'on' : 'off'); paintBrainSides();
       } else if (t.dataset.fold !== undefined) {
         side.collapsed = !side.collapsed; paintBrainSides();
       } else if (t.dataset.open !== undefined) {
@@ -312,12 +310,77 @@
     brainOn = on;
     // First time on with nothing ticked: show everyone.
     if (on && brainPick.size === 0) for (const t of [0, 1]) for (const i of teamSlots(t)) brainPick.add(i);
-    net.brainWatch(on);
-    if (on) loadStateTerms();
+    net.brainWatch(on || statesShown);
     paintBrainBar();
     paintBrainSides();
     if (!on) renderer.setBrain(null);
   }
+
+  // ── 🧠 STATES panel (owner 11/28: "it should pick a player right now by default and states should show …
+  // it should stay with that player unless i change … menu should allow drop down to pick"). Bottom left,
+  // on by default: a player list (remembered on this device; the menu's Watch list picks him too), then his
+  // every machine in fixed rows. 🧠 folds it to the header (remembered). ──
+  let statesSlot = (() => { const v = localStorage.getItem('fh.game.statesSlot'); return v === null ? null : Number(v); })();
+  const statesPanel = document.createElement('div');
+  statesPanel.className = 'game-only';
+  statesPanel.style.cssText = 'position:fixed;left:max(8px, env(safe-area-inset-left, 0px));bottom:max(10px, env(safe-area-inset-bottom, 0px));' +
+    'width:min(420px, 88vw);max-height:calc(100vh - 140px);overflow:auto;background:rgba(8,12,18,.55);backdrop-filter:blur(3px);' +
+    '-webkit-backdrop-filter:blur(3px);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font:11px/1.35 system-ui,sans-serif;' +
+    'border-radius:10px;z-index:21;padding:6px;';
+  statesPanel.innerHTML = `<div style="display:flex;gap:4px;align-items:center;">` +
+    `<select data-st-pick aria-label="Player" style="flex:1;min-width:0;height:26px;border-radius:8px;border:0;padding:0 4px;font:700 11px system-ui,sans-serif;background:rgba(255,255,255,.15);color:#fff;"></select>` +
+    `<button type="button" data-st-fold style="${pill()}font-size:13px;padding:2px 8px;">🧠</button></div><div data-st-body style="margin-top:4px;"></div>`;
+  shieldKeys(statesPanel);
+  document.body.appendChild(statesPanel);
+  const stPick = statesPanel.querySelector('[data-st-pick]'), stBody = statesPanel.querySelector('[data-st-body]');
+  const stFold = statesPanel.querySelector('[data-st-fold]');
+  function defaultStatesSlot() {   // a central midfielder of the home side, else his first outfielder
+    const slots = teamSlots(0);
+    const mid = slots.find((i) => roster[i] && /^(DM|CM|LCM|RCM|CDM)$/.test(roster[i].label || ''));
+    return mid != null ? mid : slots.find((i) => !(roster[i] && /^GK$/.test(roster[i].label || ''))) ?? slots[1] ?? 0;
+  }
+  function setStatesSlot(i) {
+    statesSlot = i;
+    localStorage.setItem('fh.game.statesSlot', String(i));
+    stPick.value = String(i);
+    paintStates();
+  }
+  function paintStatesList() {
+    const names = [(teams && teams.home) || 'Home', (teams && teams.away) || 'Away'];
+    let h = '';
+    [0, 1].forEach((team) => {
+      h += `<optgroup label="${esc(names[team])}">`;
+      for (const i of teamSlots(team)) {
+        const n = roster[i] && roster[i].number;
+        h += `<option value="${i}">${esc((n ? '#' + n + ' ' : '') + slotName(i) + (roster[i] && roster[i].label ? ' (' + roster[i].label + ')' : ''))}</option>`;
+      }
+      h += '</optgroup>';
+    });
+    stPick.innerHTML = h;
+    const n = (hello && hello.slotCount) || roster.length || 0;
+    if (statesSlot === null || statesSlot >= n) { if (roster.length) setStatesSlot(defaultStatesSlot()); }
+    else stPick.value = String(statesSlot);
+  }
+  let stPaintAt = 0;
+  function paintStates(force) {
+    stFold.style.background = statesShown ? '#ffcc00' : 'rgba(255,255,255,.18)';
+    stFold.style.color = statesShown ? '#0b1c3d' : '#fff';
+    stFold.title = stSay('view_states_toggle_title');
+    stBody.hidden = !statesShown;
+    if (!statesShown || statesSlot === null) return;
+    const now = performance.now();
+    if (!force && now - stPaintAt < 200) return;   // 5 a second is plenty to read
+    stPaintAt = now;
+    stBody.innerHTML = statesHtml(statesSlot);
+  }
+  stPick.addEventListener('change', () => { setStatesSlot(Number(stPick.value)); stPick.blur(); });
+  stFold.addEventListener('click', () => {
+    statesShown = !statesShown;
+    localStorage.setItem('fh.game.states', statesShown ? 'on' : 'off');
+    net.brainWatch(brainOn || statesShown);
+    paintStates(true);
+  });
+  if (statesShown) loadStateTerms();
   paintBrainBar();
 
   // ── Matchup (G5.35, admin) — James: "i should be able to select any
@@ -547,6 +610,7 @@
       paintMatchBar();
       paintReplayBar();
       statusEl.textContent = `match ${h.matchId}`;
+      if (statesShown || brainOn) net.brainWatch(true);   // the states panel needs the brain frames
     },
     onSnapshot(s) {
       renderer.pushSnapshot(s);
@@ -566,6 +630,7 @@
       roster = r;
       applyIdentities();   // names may have changed (lineup / reload)
       paintWatchList();
+      paintStatesList();
       if (brainOn) paintBrainSides();
     },
     onBrain(entries) {
@@ -580,7 +645,7 @@
       brainLegend = names;
     },
     onStates(v) { if (!renderer.replay) stJobs = v; },
-    onMachines(v) { if (!renderer.replay) stMachines = v; },
+    onMachines(v) { if (!renderer.replay) { stMachines = v; paintStates(); } },
     onPossRead(v) { if (!renderer.replay) stPoss = v; },
     onConceptLegend(map) {
       conceptLegend = map;
@@ -593,6 +658,7 @@
       teams = t;
       paintMatchBar();
       paintWatchList();
+      paintStatesList();
       if (brainOn) paintBrainSides();
       // Names + position numbers over the players (mig 643): both teams'
       // slot numbers from the club API, names from ROSTER.
@@ -761,6 +827,7 @@
   }
   watchSel.addEventListener('change', () => {
     setWatch(watchSel.value === '' ? null : Number(watchSel.value));
+    if (watchSel.value !== '') setStatesSlot(Number(watchSel.value));
     watchSel.blur();   // or WASD and the digit keys go to the list
   });
   watchTap.addEventListener('click', () => { watchPicking = !watchPicking; paintWatchTap(); });
