@@ -99,6 +99,7 @@ class FootballTaxonomyScreen extends Screen {
         .sm-cell[data-st="engine"] { border-left:3px solid #22c55e; }
         .sm-cell[data-st="design"] { border-left:3px solid #94a3b8; opacity:0.8; }
         .sm-cell:hover { background:rgba(255,255,255,0.1); }
+        .sm-meta { display:block; font-weight:500; font-size:0.66rem; opacity:0.6; margin-top:2px; }
         .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
         .sm-pop[hidden] { display:none; }
         .sm-pop-box { position:relative; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:12px; padding:14px 16px;
@@ -395,7 +396,10 @@ class FootballTaxonomyScreen extends Screen {
         ${outside ? `<div class="sm-up">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
         <button type="button" class="sm-title" data-sm-pop="m:${m.id}">${esc(m.title)}</button><div class="sm-cells">`;
       for (const x of states) {
-        h += `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}${(subsOf.get(x.id) || []).length ? ' <span class="sm-has">▾</span>' : ''}</button>`;
+        const nc = new Set([x.concept_id, ...(cardsOf.get(x.id) || [])].filter(v => v != null)).size;
+        const na = (arrowsOf.get(m.id) || []).filter(t => t.to === x.id || t.from === x.id).length;
+        const meta = [nc ? `🃏 ${nc}` : '', na ? `↗ ${na}` : ''].filter(Boolean).join('  ');   // cards · arrows (in or out)
+        h += `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}${(subsOf.get(x.id) || []).length ? ' <span class="sm-has">▾</span>' : ''}${meta ? `<span class="sm-meta">${meta}</span>` : ''}</button>`;
       }
       h += `</div>`;
       for (const [x, k] of kids)
@@ -409,12 +413,13 @@ class FootballTaxonomyScreen extends Screen {
       if (kind === 'm') {
         const m = mById.get(id); if (!m) return '';
         const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
-        const arrows = (arrowsOf.get(m.id) || []).filter(t => t.to == null || !sById.get(t.to));
+        const arrows = arrowsOf.get(m.id) || [];   // every arrow: from → to, why, its card
         return `<h3>${esc(m.title)}</h3><div class="sm-sub">${chip(m.status)} ${esc(this._t('m_scope_' + m.scope))}${m.engine ? ` · <span class="tx-code">${esc(m.engine)}</span>` : ''}</div>`
           + (m.note ? `<p>${esc(m.note)}</p>` : '')
           + (pm ? `<p class="sm-sub">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</p>` : '')
           + (m.concept_id != null ? `<p>${card(m.concept_id)}</p>` : '')
-          + (arrows.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))}</div><ul>` + arrows.map(t => `<li>${esc(t.label)}</li>`).join('') + `</ul>` : '');
+          + (arrows.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))}</div><ul>` + arrows.map(t =>
+              `<li><strong>${t.from != null && sById.get(t.from) ? esc(sById.get(t.from).title) : esc(this._t('m_any'))} → ${t.to != null && sById.get(t.to) ? esc(sById.get(t.to).title) : esc(this._t('m_leaves'))}</strong>: ${esc(t.label)}${t.concept_id != null ? ' · ' + card(t.concept_id) : ''}</li>`).join('') + `</ul>` : '');
       }
       const x = sById.get(id); if (!x) return '';
       const m = mById.get(x.machine_id);
@@ -423,8 +428,8 @@ class FootballTaxonomyScreen extends Screen {
       const cards = [x.concept_id].concat(cardsOf.get(x.id) || []).filter(v => v != null);
       const subs = subsOf.get(x.id) || [];
       return `<h3>${esc(x.title)}</h3><div class="sm-sub">${chip(x.status)} ${m ? esc(m.title) : ''}${x.engine ? ` · <span class="tx-code">${esc(x.engine)}</span>` : ''}</div>`
-        + (into.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))}</div><ul>` + into.map(t => `<li>${t.from != null && sById.get(t.from) ? esc(sById.get(t.from).title) + ' → ' : ''}${esc(t.label)}</li>`).join('') + `</ul>` : '')
-        + (out.length ? `<ul>` + out.map(t => `<li>→ ${t.to != null && sById.get(t.to) ? esc(sById.get(t.to).title) : '…'} · ${esc(t.label)}</li>`).join('') + `</ul>` : '')
+        + (into.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))} ↘</div><ul>` + into.map(t => `<li>${t.from != null && sById.get(t.from) ? '<strong>' + esc(sById.get(t.from).title) + ' →</strong> ' : ''}${esc(t.label)}${t.concept_id != null ? ' · ' + card(t.concept_id) : ''}</li>`).join('') + `</ul>` : '')
+        + (out.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))} ↗</div><ul>` + out.map(t => `<li><strong>→ ${t.to != null && sById.get(t.to) ? esc(sById.get(t.to).title) : esc(this._t('m_leaves'))}</strong>: ${esc(t.label)}${t.concept_id != null ? ' · ' + card(t.concept_id) : ''}</li>`).join('') + `</ul>` : '')
         + (cards.length ? `<div class="sm-sub">${esc(this._t('sm_cards'))}</div><div class="sm-cards">${[...new Set(cards)].map(card).join('')}</div>` : '')
         + (subs.length ? `<div class="sm-sub">${esc(this._t('sm_col_more'))}</div>` + subs.map(sb => `<button type="button" class="sm-title" data-sm-pop="m:${sb.id}">${esc(sb.title)}</button>`).join('') : '');
     };
