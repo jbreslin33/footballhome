@@ -126,6 +126,42 @@
   // device.
   let brainOn = false, brainLegend = [], brainEntries = null, brainOpen = null;
   let conceptLegend = {};   // 2.2: game_concepts id → { name, title } (the trainer's labels, mig 1199)
+  // 🧠 States (owner 11/28: "show all states on game screen so that they are not changing spots on screen …
+  // but can be all toggled off"): the tapped player's every machine in fixed rows, asleep dimmed. Names are
+  // game_engine_terms (via /api/tactic-plans/taxonomy), words are message_templates kind 'taxonomy'.
+  let statesShown = localStorage.getItem('fh.game.states') !== 'off';
+  let stTerms = null, stCopy = new Map(), stJobs = null, stMachines = null, stPoss = null;
+  const stSay = (tier) => stCopy.get(tier) || '';
+  async function loadStateTerms() {
+    if (stTerms) return;
+    stTerms = [];
+    try {
+      const [r1, r2] = await Promise.all([fetch('/api/messages/templates/copy', { headers: authHeaders() }),
+                                          fetch('/api/tactic-plans/taxonomy', { headers: authHeaders() })]);
+      for (const t of (((await r1.json()).data || {}).templates || [])) if (t.kind === 'taxonomy' && !stCopy.has(t.tier)) stCopy.set(t.tier, t.body || '');
+      stTerms = r2.ok ? ((await r2.json()).engine || []) : [];
+    } catch (_) { stTerms = []; }
+    paintBrainSides();
+  }
+  function statesHtml(i) {   // fixed rows, every machine — same rows every frame, so nothing moves
+    if (!stTerms || !stTerms.length) return '';
+    const row = (k, v, on) => `<div style="display:flex;gap:6px;height:15px;line-height:15px;opacity:${on ? 1 : 0.35};">` +
+      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(k)}</span>` +
+      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${on ? '#7cfc8a' : '#fff'};">${esc(v)}</span></div>`;
+    const asleep = stSay('view_asleep') || '—';
+    const phases = stTerms.filter((x) => x.kind === 'phase');
+    const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
+    let h = row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' …' : '') : asleep, !!ph);
+    const code = stJobs && stJobs[i], st = code ? stTerms.find((x) => x.kind === 'state' && x.code === code) : null;
+    h += row(stSay('tbl_job') || '', st ? st.title : code || asleep, !!code);
+    const awake = (stMachines && stMachines[i]) || [];
+    for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null).sort((a, b) => a.wire - b.wire)) {
+      const e = awake.find((x) => x.machine === m.wire);
+      const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
+      h += row(m.title, e ? (s ? s.title : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
+    }
+    return `<div style="margin-top:3px;font-size:10px;">${h}</div>`;
+  }
   let watchPicking = false;
   const brainPick = new Set();
   const BRAIN_KEY = 'fh-game-brain-picks';
@@ -181,6 +217,7 @@
       let h = `<div style="display:flex;align-items:center;gap:4px;margin-bottom:4px;">` +
         `<strong style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(names[team])}</strong>` +
         `<button type="button" data-all="${team}" style="${pill()}">${all ? 'None' : 'All'}</button>` +
+        `<button type="button" data-states="1" aria-pressed="${statesShown}" title="${esc(stSay('view_states_toggle_title'))}" style="${pill()}${statesShown ? 'background:#ffcc00;color:#0b1c3d;' : ''}">🧠</button>` +
         `<button type="button" data-fold="${team}" aria-expanded="${!side.collapsed}" aria-label="${side.collapsed ? 'Show' : 'Hide'} players" style="${pill()}">${side.collapsed ? '▸' : '▾'}</button></div>`;
       if (!side.collapsed) for (const i of slots) {
         h += `<div data-row="${i}" style="padding:2px 0;border-top:1px solid rgba(255,255,255,.12);">` +
@@ -217,7 +254,7 @@
         const e = brainEntries && brainEntries[i];
         const why = e ? brainLegend[e.why] || '' : '';
         const c = e && e.concept !== 255 ? conceptLegend[e.concept] : null;
-        el.textContent = c ? `${why} · concept ${e.concept} ${c.name}` : why;
+        el.innerHTML = esc(c ? `${why} · concept ${e.concept} ${c.name}` : why) + (statesShown ? statesHtml(i) : '');
       }
     }
     renderer.setBrain({ entries: brainEntries, legend: brainLegend, concepts: conceptLegend, show: brainPick });
@@ -230,6 +267,8 @@
         const all = slots.every((i) => brainPick.has(i));
         for (const i of slots) all ? brainPick.delete(i) : brainPick.add(i);
         savePicks(); paintBrainSides();
+      } else if (t.dataset.states !== undefined) {
+        statesShown = !statesShown; localStorage.setItem('fh.game.states', statesShown ? 'on' : 'off'); paintBrainSides();
       } else if (t.dataset.fold !== undefined) {
         side.collapsed = !side.collapsed; paintBrainSides();
       } else if (t.dataset.open !== undefined) {
@@ -251,6 +290,7 @@
     // First time on with nothing ticked: show everyone.
     if (on && brainPick.size === 0) for (const t of [0, 1]) for (const i of teamSlots(t)) brainPick.add(i);
     net.brainWatch(on);
+    if (on) loadStateTerms();
     paintBrainBar();
     paintBrainSides();
     if (!on) renderer.setBrain(null);
@@ -516,6 +556,9 @@
     onBrainLegend(names) {
       brainLegend = names;
     },
+    onStates(v) { if (!renderer.replay) stJobs = v; },
+    onMachines(v) { if (!renderer.replay) stMachines = v; },
+    onPossRead(v) { if (!renderer.replay) stPoss = v; },
     onConceptLegend(map) {
       conceptLegend = map;
     },

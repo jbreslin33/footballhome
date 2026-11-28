@@ -54,6 +54,12 @@
             if (this.handlers.onTeamList) this.handlers.onTeamList(GameWire.decodeNames(view, f.payloadAt));
           } else if (f.type === T.TEAMS) {
             if (this.handlers.onTeams) this.handlers.onTeams(GameWire.decodeTeams(view, f.payloadAt, f.payloadLen));
+          } else if (f.type === T.STATES) {   // 2.9 / 2.10 / 2.12 — each man's job, machines awake, own possession read
+            if (this.handlers.onStates) this.handlers.onStates(GameWire.decodeStates(view, f.payloadAt));
+          } else if (f.type === T.MACHINES) {
+            if (this.handlers.onMachines) this.handlers.onMachines(GameWire.decodeMachines(view, f.payloadAt));
+          } else if (f.type === T.POSS_READ) {
+            if (this.handlers.onPossRead) this.handlers.onPossRead(GameWire.decodePossRead(view, f.payloadAt));
           } else if (f.type === T.EVENT) {
             this.handlers.onEvent(GameWire.decodeEvent(view, f.payloadAt));
           }
