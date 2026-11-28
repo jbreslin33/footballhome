@@ -54,7 +54,8 @@ class FootballTaxonomyScreen extends Screen {
     this.moment = '';       // '' = every moment
     this.reach = 'all';     // all | played | placed | job | named
     this.kind = '';         // '' | behaviour | style | call (game_concepts.kind, mig 5026/5029)
-    this.view = 'sections'; // sections | machines (game_machines, mig 5038)
+    this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
+    this.smStatus = 'all';  // all | engine | design
     this.search = '';
     this.plevel = 'all';    // 📜 Principles: all | general | operational | fundamental | sub | federations
     this.engine = 'all';    // ⚙️ Engine list: all | concept | unnamed | fudge | read | classes
@@ -160,7 +161,8 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'moment') this.moment = v;
       else if (k === 'reach') this.reach = v;
       else if (k === 'kind') this.kind = v;
-      else if (k === 'view') this.view = v;
+      else if (k === 'smm') this.smMoment = v;
+      else if (k === 'sms') this.smStatus = v;
       else if (k === 'engine') this.engine = v;
       this._render();
     });
@@ -267,7 +269,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -278,51 +280,70 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'techniques') body = this._techniquesHtml(esc);
     else if (this.tab === 'more') body = this._moreHtml(esc);
     else if (this.tab === 'learning') body = this._learningHtml(esc);
+    else if (this.tab === 'machines') body = this._machinesHtml(esc);
     else body = this._engineHtml(esc);
     el.innerHTML = head + this._syncHtml(esc) + `<div class="tx-pills">${tabs}</div>` + body;
     if (this.tab === 'concepts') this._renderConceptList();
     this._renderDetail();
   }
 
-  // ── 🔀 By machine: every state machine the game has and the designed ones (game_machines /
-  // _states / _transitions, mig 5038). A machine's states are exclusive; top-level machines run side by
-  // side; a state can hold sub-machines (parent_state_id); arrows carry the card a player needs to take them.
+  // ── 🔀 State machines: the design doc for how a player thinks (game_machines / _states / _transitions,
+  // migs 5038, 5041). Every behaviour concept lives in a state; ⚙️ Built = the game runs it, ✏️ Proposal =
+  // designed, built into the engine from here one machine at a time. Grouped by moment (a sub-machine
+  // without its own moment takes its parent's); none = every moment.
   _machinesHtml(esc) {
     const d = this.data, ix = this._index();
     const M = d.machines || [], S = d.machine_states || [], T = d.machine_transitions || [];
-    const statesOf = new Map(), subsOf = new Map(), arrowsOf = new Map(), stateById = new Map(S.map(x => [x.id, x]));
+    const mById = new Map(M.map(m => [m.id, m])), sById = new Map(S.map(x => [x.id, x]));
+    const statesOf = new Map(), subsOf = new Map(), arrowsOf = new Map();
     for (const x of S) { if (!statesOf.has(x.machine_id)) statesOf.set(x.machine_id, []); statesOf.get(x.machine_id).push(x); }
     for (const m of M) if (m.parent_state_id != null) { if (!subsOf.has(m.parent_state_id)) subsOf.set(m.parent_state_id, []); subsOf.get(m.parent_state_id).push(m); }
     for (const t of T) { if (!arrowsOf.has(t.machine_id)) arrowsOf.set(t.machine_id, []); arrowsOf.get(t.machine_id).push(t); }
-    const chip = (st) => `<span class="tx-chip ${st === 'engine' ? 'on' : 'off'}" style="font-size:0.72rem;">${esc(this._t(st === 'engine' ? 'm_engine' : 'm_design'))}</span>`;
+    const momentOf = (m) => { for (let x = m, n = 0; x && n < 8; n++) { if (x.moment) return x.moment; const p = sById.get(x.parent_state_id); x = p && mById.get(p.machine_id); } return ''; };
+    const chip = (st) => `<span class="tx-chip ${st === 'engine' ? 'on' : 'off'}" style="font-size:0.72rem;">${esc(this._t(st === 'engine' ? 'sm_built' : 'sm_proposal'))}</span>`;
     const card = (id) => { const c = id != null && ix.concept.get(id); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
-    const name = (id) => { const x = id != null && stateById.get(id); return x ? esc(x.title) : null; };
-    const machine = (m, depth) => {
+    const stName = (id) => { const x = id != null && sById.get(id); return x ? esc(x.title) : null; };
+    const behaviours = (d.concepts || []).filter(c => (c.kind || 'behaviour') === 'behaviour');
+    const used = new Set([...M.map(m => m.concept_id), ...S.map(x => x.concept_id), ...T.map(t => t.concept_id)].filter(v => v != null));
+    const homeless = behaviours.filter(c => !used.has(c.id));
+    const nb = M.filter(m => m.status === 'engine').length;
+    let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 6px; max-width:80ch;">${esc(this._t('sm_intro'))}</div>
+      <div style="font-weight:700; margin:0 0 8px;">${esc(this._t('sm_cover', { h: behaviours.length - homeless.length, n: behaviours.length, b: nb, p: M.length - nb }))}</div>`;
+    const moments = [['', this._t('sm_all')]].concat((d.moments || []).map(m => [m.code, m.title]), [['every', this._t('sm_every')]]);
+    const cnt = (k) => M.filter(m => !k || (k === 'every' ? !momentOf(m) : momentOf(m) === k)).filter(m => this.smStatus === 'all' || m.status === this.smStatus).length;
+    html += `<div class="tx-pills">` + moments.map(([k, l]) => `<button type="button" class="tx-pill ${this.smMoment === k ? 'on' : ''}" data-tx="smm" data-v="${k}">${esc(l)}<span class="n">${cnt(k)}</span></button>`).join('') + `</div>`;
+    html += `<div class="tx-pills">` + [['all', 'sm_all'], ['engine', 'sm_f_engine'], ['design', 'sm_f_design']]
+      .map(([k, l]) => `<button type="button" class="tx-pill ${this.smStatus === k ? 'on' : ''}" data-tx="sms" data-v="${k}">${esc(this._t(l))}</button>`).join('') + `</div>`;
+    const machine = (m) => {
       const states = statesOf.get(m.id) || [], arrows = arrowsOf.get(m.id) || [];
-      let h = `<div style="margin:${depth ? '6px 0 4px' : '0 0 14px'}; padding-left:10px; border-left:3px solid ${m.status === 'engine' ? '#22c55e' : '#94a3b8'};">
-        <div><strong>${esc(m.title)}</strong> ${chip(m.status)}${card(m.concept_id)}${m.engine ? ` <span class="tx-dim tx-code">${esc(m.engine)}</span>` : ''}</div>
+      const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
+      let h = `<div id="sm-${m.id}" style="margin:0 0 14px; padding-left:10px; border-left:3px solid ${m.status === 'engine' ? '#22c55e' : '#94a3b8'};">
+        <div><strong>${esc(m.title)}</strong> ${chip(m.status)}${card(m.concept_id)}${m.engine ? ` <span class="tx-dim tx-code">${esc(m.engine)}</span>` : ''}
+          <span class="tx-dim" style="font-size:0.75rem;">· ${esc(this._t('m_scope_' + m.scope))}</span></div>
+        ${pm ? `<div class="tx-dim" style="font-size:0.78rem;">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
         ${m.note ? `<div class="tx-dim" style="font-size:0.78rem; max-width:80ch;">${esc(m.note)}</div>` : ''}<ul class="tx-list" style="margin:4px 0;">`;
       for (const x of states) {
         const xc = x.concept_id != null && ix.concept.get(x.concept_id);
-        h += `<li>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title) + card(x.concept_id)}${x.status !== m.status ? ' ' + chip(x.status) : ''}`;
-        for (const sub of subsOf.get(x.id) || []) h += machine(sub, depth + 1);
-        h += `</li>`;
+        const subs = (subsOf.get(x.id) || []).map(s => `<span class="tx-dim" style="font-size:0.78rem;">→ ${esc(this._t('sm_opens'))} <strong>${esc(s.title)}</strong></span>`).join(' ');
+        h += `<li>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title) + card(x.concept_id)}${x.status !== m.status ? ' ' + chip(x.status) : ''}${subs ? ' ' + subs : ''}</li>`;
       }
       h += `</ul>`;
       if (arrows.length) h += `<div class="tx-dim" style="font-size:0.8rem;">${esc(this._t('m_arrows'))}</div><ul class="tx-list" style="margin:2px 0 4px;">` + arrows.map(t =>
-        `<li>${name(t.from) || `<em>${esc(this._t('m_any'))}</em>`} → ${name(t.to) || `<em>${esc(this._t('m_leaves'))}</em>`} <span class="tx-dim">· ${esc(t.label)}</span>${card(t.concept_id)}</li>`).join('') + `</ul>`;
+        `<li>${stName(t.from) || `<em>${esc(this._t('m_any'))}</em>`} → ${stName(t.to) || `<em>${esc(this._t('m_leaves'))}</em>`} <span class="tx-dim">· ${esc(t.label)}</span>${t.status !== m.status ? ' ' + chip(t.status) : ''}${card(t.concept_id)}</li>`).join('') + `</ul>`;
       return h + `</div>`;
     };
-    let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0 12px; max-width:80ch;">${esc(this._t('m_intro'))}</div>`;
-    for (const scope of ['team', 'player']) {
-      const top = M.filter(m => m.parent_state_id == null && m.scope === scope);
-      if (!top.length) continue;
-      html += `<div class="tx-moment">${esc(this._t('m_scope_' + scope))}</div>` + top.map(m => machine(m, 0)).join('');
+    for (const [k, l] of moments.slice(1)) {
+      if (this.smMoment && this.smMoment !== k) continue;
+      const list = M.filter(m => (k === 'every' ? !momentOf(m) : momentOf(m) === k) && (this.smStatus === 'all' || m.status === this.smStatus));
+      if (!list.length) continue;
+      html += `<div class="tx-moment">${esc(l)}</div>` + list.map(machine).join('');
     }
-    const used = new Set([...M.map(m => m.concept_id), ...S.map(x => x.concept_id), ...T.map(t => t.concept_id)].filter(v => v != null));
-    const loose = (d.concepts || []).filter(c => !used.has(c.id));
-    html += `<details style="margin-top:12px;"><summary class="tx-principle" style="cursor:pointer;">${esc(this._t('m_not_placed', { n: loose.length }))}</summary>
-      <div style="font-size:0.85rem; line-height:1.8;">${loose.map(c => this._conceptLink(c, esc)).join(' · ')}</div></details>`;
+    html += homeless.length
+      ? `<details open style="margin-top:12px;"><summary class="tx-principle" style="cursor:pointer;">${esc(this._t('sm_homeless', { n: homeless.length }))}</summary>
+          <div style="font-size:0.85rem; line-height:1.8;">${homeless.map(c => this._conceptLink(c, esc)).join(' · ')}</div></details>`
+      : `<div class="tx-dim" style="margin-top:12px;">${esc(this._t('sm_homeless_none'))}</div>`;
+    const all = d.concepts || [];
+    html += `<div class="tx-dim" style="font-size:0.8rem; margin-top:6px; max-width:80ch;">${esc(this._t('sm_not_machines', { s: all.filter(c => c.kind === 'style').length, c: all.filter(c => c.kind === 'call').length }))}</div>`;
     return html;
   }
 
@@ -353,9 +374,7 @@ class FootballTaxonomyScreen extends Screen {
     const kinds = ['', 'behaviour', 'style', 'call']
       .map(k => `<button type="button" class="tx-pill ${this.kind === k ? 'on' : ''}" data-tx="kind" data-v="${k}">${esc(this._t(k ? 'kind_' + k : 'kind_all'))}<span class="n">${inMoment.filter(c => !k || c.kind === k).length}</span></button>`).join('');
     const legend = this._t('legend'), where = this._t('where_legend');
-    const views = ['sections', 'machines'].map(v => `<button type="button" class="tx-pill ${this.view === v ? 'on' : ''}" data-tx="view" data-v="${v}">${esc(this._t('view_' + v))}</button>`).join('');
-    if (this.view === 'machines') return `<div class="tx-pills">${views}</div><div id="tx-concepts"></div>`;
-    return `<div class="tx-pills">${views}</div><div class="tx-pills">${moments}</div><div class="tx-pills">${kinds}</div>${legend ? `<div class="tx-legend">${esc(legend)}</div>` : ''}<div class="tx-pills">${reaches}</div>
+    return `<div class="tx-pills">${moments}</div><div class="tx-pills">${kinds}</div>${legend ? `<div class="tx-legend">${esc(legend)}</div>` : ''}<div class="tx-pills">${reaches}</div>
       ${where ? `<div class="tx-legend" style="margin:0 0 8px;">${esc(where)}</div>` : ''}
       <input type="search" class="tx-search" data-tx-search placeholder="${esc(this._t('search'))}" value="${esc(this.search)}">
       <div id="tx-concepts"></div>`;
@@ -369,7 +388,6 @@ class FootballTaxonomyScreen extends Screen {
     const d = this.data, q = this.search.trim().toLowerCase();
     const rules = {};
     for (const r of d.rules || []) rules[r.code] = r.label;
-    if (this.view === 'machines') { el.innerHTML = this._machinesHtml(esc); return; }
     if (this.reach === 'dups') { el.innerHTML = this._dupsHtml(esc); return; }
     const shown = (d.concepts || []).filter(c => (!this.moment || c.moment === this.moment) && (!this.kind || c.kind === this.kind)
       && this.reach !== 'engine' && (this.reach === 'all' || this._reach(c) === this.reach)

@@ -210,7 +210,7 @@ json TacticPlans::taxonomy() {
           'engine',     (SELECT json_agg(json_build_object('kind', kind, 'code', code, 'title', title, 'note', note, 'definition', definition, 'wire', wire_index, 'parent', parent) ORDER BY kind, sort_order)
                            FROM game_engine_terms),
           'links',      (SELECT json_agg(json_build_object('from', concept_id, 'to', other_id, 'kind', kind)) FROM game_concept_links),
-          'machines',   (SELECT json_agg(json_build_object('id', id, 'code', code, 'title', title, 'scope', scope, 'parent_state_id', parent_state_id,
+          'machines',   (SELECT json_agg(json_build_object('id', id, 'code', code, 'title', title, 'scope', scope, 'moment', moment, 'parent_state_id', parent_state_id,
                                                            'concept_id', concept_id, 'status', status, 'engine', engine_code, 'note', note)
                                          ORDER BY sort_order, id) FROM game_machines),
           'machine_states', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'code', code, 'title', title,
