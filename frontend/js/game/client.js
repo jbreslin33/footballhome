@@ -375,13 +375,21 @@
   let statesSlot = (() => { const v = localStorage.getItem('fh.game.statesSlot'); return v === null ? null : Number(v); })();
   const statesPanel = document.createElement('div');
   statesPanel.className = 'game-only';
+  statesPanel.dataset.hud = 'follow';   // lives in ☰ Menu: nothing top-centre or bottom-centre over the pitch (owner 11/28)
   const HUD_BOX = 'position:fixed;overflow:auto;background:rgba(8,12,18,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);' +
     'color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.9);font:11px/1.35 system-ui,sans-serif;border-radius:10px;z-index:21;padding:6px;';
   statesPanel.style.cssText = HUD_BOX + 'left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(380px, 60vw);';
   const hudBox = (css) => { const el = document.createElement('div'); el.className = 'game-only'; el.style.cssText = HUD_BOX + css; document.body.appendChild(el); return el; };
-  const hudL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(290px, 30vw);max-height:calc(100vh - 170px);');
-  const hudR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(290px, 30vw);max-height:calc(100vh - 170px);');
-  const hudB = hudBox('left:50%;transform:translateX(-50%);bottom:max(10px, env(safe-area-inset-bottom, 0px));width:min(560px, 70vw);');
+  // Four corners, the middle clear (owner 11/28: "clear middle … own goal top left transition to defense then right
+  // under def. top right trans to off then right under offense. then bottom right and bot left whatever"): the top
+  // corner on the side of the goal HIS team defends = we lose it → out of possession; the other top corner = we win
+  // it → in possession; the bottom corners = his reads + plan, his actions + set pieces. Team 0 defends −x (screen left).
+  const TOP = 'top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(270px, 26vw);max-height:calc(56vh - 50px);';
+  const BOT = 'bottom:max(10px, env(safe-area-inset-bottom, 0px));width:min(270px, 26vw);max-height:calc(42vh - 20px);';
+  const hudTL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));' + TOP);
+  const hudTR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));' + TOP);
+  const hudBL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));' + BOT);
+  const hudBR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));' + BOT);
   statesPanel.innerHTML = `<div style="display:flex;gap:4px;align-items:center;">` +
     `<select data-st-pick aria-label="Player" style="flex:1;min-width:0;height:26px;border-radius:8px;border:0;padding:0 4px;font:700 11px system-ui,sans-serif;background:rgba(255,255,255,.15);color:#fff;"></select>` +
     `<button type="button" data-st-fold style="${pill()}font-size:13px;padding:2px 8px;">🧠</button></div><div data-st-body style="margin-top:4px;"></div>`;
@@ -423,7 +431,7 @@
     stFold.style.color = statesShown ? '#0b1c3d' : '#fff';
     stFold.title = stSay('view_states_toggle_title');
     stBody.hidden = !statesShown;
-    for (const el of [hudL, hudR, hudB]) el.hidden = !statesShown;
+    for (const el of [hudTL, hudTR, hudBL, hudBR]) el.hidden = !statesShown;
     if (!statesShown || statesSlot === null) return;
     const now = performance.now();
     if (!force && now - stPaintAt < 200) return;   // 5 a second is plenty to read
@@ -431,10 +439,15 @@
     const sec = statesSections(statesSlot);
     const momentTitle = (code) => ((stTx.moments || []).find((m) => m.code === code) || {}).title || code;
     const head = (t) => `<div style="font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:4px 0 2px;">${esc(t)}</div>`;
-    stBody.innerHTML = planHtml(statesSlot) + head(stSay('hud_reads')) + sec.reads;
-    hudL.innerHTML = head(momentTitle('out_of_possession')) + sec.oop + head(momentTitle('to_defend')) + sec.def;
-    hudR.innerHTML = head(momentTitle('in_possession')) + sec.ip + head(momentTitle('to_attack')) + sec.att + head(momentTitle('set_piece')) + sec.set;
-    hudB.innerHTML = head(stSay('hud_actions')) + `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px;">${sec.act}</div>`;
+    stBody.innerHTML = '';   // the middle stays clear: only the picker
+    const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
+    const ownLeft = statesSlot < half;   // his team's goal: team 0 defends the left (−x), team 1 the right
+    const defend = head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;
+    const attack = head(momentTitle('to_attack')) + sec.att + head(momentTitle('in_possession')) + sec.ip;
+    (ownLeft ? hudTL : hudTR).innerHTML = defend;
+    (ownLeft ? hudTR : hudTL).innerHTML = attack;
+    hudBL.innerHTML = planHtml(statesSlot) + head(stSay('hud_reads')) + sec.reads;
+    hudBR.innerHTML = head(stSay('hud_actions')) + sec.act + head(momentTitle('set_piece')) + sec.set;
   }
   stPick.addEventListener('change', () => { setStatesSlot(Number(stPick.value)); stPick.blur(); });
   stFold.addEventListener('click', () => {

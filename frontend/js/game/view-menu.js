@@ -28,7 +28,7 @@
   // On-screen controls that may float over the pitch (elements carry data-hud="<key>"); every other
   // data-hud control lives inside the panel (CONTAIN) and is always shown there.
   const SHOW = [];   // nothing floats over the pitch: the game is a sim to watch (James 11/24), no play buttons
-  const CONTAIN = ['status', 'camera', 'brain', 'match', 'speed', 'replay', 'watch'];
+  const CONTAIN = ['status', 'camera', 'brain', 'match', 'speed', 'replay', 'watch', 'follow'];   // follow = the player the HUD reads (11/28: "player to follow should be set in menu hamburger")
   const ALL = [...DRAW, ...QUALITY, ...SHOW].map((o) => o.k);
   const ESSENTIAL = { sharp: true };   // everything else off: field, ball, players, refs only
 
@@ -84,7 +84,7 @@
           top: auto !important; bottom: auto !important; transform: none !important; margin: 0 !important; z-index: auto !important;
           max-width: 100%; box-sizing: border-box; }
         #view-controls > #status, #view-controls > [data-hud="match"], #view-controls > [data-hud="speed"],
-        #view-controls > [data-hud="replay"], #view-controls > [data-hud="watch"] { flex-basis: 100%; width: 100% !important; }
+        #view-controls > [data-hud="replay"], #view-controls > [data-hud="watch"], #view-controls > [data-hud="follow"] { flex-basis: 100%; width: 100% !important; }
         #view-controls > #back { color: #ffcc00; font: 700 12px system-ui, sans-serif; text-decoration: none; padding: 4px 0; }
         #view-btn { position: fixed; top: env(safe-area-inset-top, 8px); left: 8px; z-index: 30;
           margin-top: 4px; border: 1px solid rgba(255,204,0,.55); border-radius: 16px; padding: 5px 12px;
