@@ -537,7 +537,18 @@ class FootballTaxonomyScreen extends Screen {
       return [...res.values()];
     };
     // the class for one numbered position of a plan: its own, else the nearest up its plan chain (Klopp uses Generic_433_9)
-    const slotClassOf = (plan, slot) => { for (const x of chain(plan)) { const s = C.find(z => z.kind === 'slot' && z.plan_id === x.id && z.slot === slot); if (s) return s; } return null; };
+    const slotClassOf = (plan, slot) => { for (const x of chain(plan)) { const s = C.find(z => z.kind === 'slot' && z.plan_id === x.id && z.slot === slot && !z.variant); if (s) return s; } return null; };
+    const variantsOf = (sc) => sc ? C.filter(z => z.kind === 'slot' && z.plan_id === sc.plan_id && z.slot === sc.slot && z.variant).sort((a, b) => a.sort_order - b.sort_order) : [];
+    // the board slot a man stands in: his label first (a sheet numbered like another shape), then his number (= game_plan_board_slot)
+    const boardSlot = (plan, label, slot) => { const b = (d.class_boards || {})[plan.formation] || []; const h = b.filter(x => x.label === label); return (h.find(x => x.slot === slot) || h[0] || {}).slot ?? slot; };
+    const roleOf = (cls) => { const r = resolve(cls, V, 'var').find(x => x.var === 'role' && !x.against); return r ? C.find(z => z.code === r.value) : null; };
+    // which variant a man plays (= game_slot_class): the one whose role he rates best in, else the first
+    const variantFor = (sc, team, shirt) => {
+      const vs = variantsOf(sc); if (!vs.length) return sc;
+      const PRx = d.class_player_roles || [];
+      const score = (v) => { const rc = roleOf(v); const r = rc && PRx.find(q => q.team === team && q.shirt === shirt && q.role_id === rc.id); return r ? r.proficiency : -1; };
+      return vs.reduce((best, v) => score(v) > score(best) ? v : best, vs[0]);
+    };
     const pos = (p) => p ? `<span class="cls-pos">${esc(p.replace('#', ' ·'))}</span>` : `<span class="cls-pos all">${esc(this._t('cls_methods_team'))}</span>`;
     const val = (v) => typeof v === 'object' && v !== null ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(', ') : String(v);
     const card = (cid) => { const c = cid != null && ix.concept.get(cid); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
@@ -629,8 +640,8 @@ class FootballTaxonomyScreen extends Screen {
         const p = named[0], team = (d.class_teams || []).find(t => t.team === p.team), plan = team && byId.get(team.class_id);
         let asked = null;
         if (plan) {
-          const sc = slotClassOf(plan, p.slot);
-          const hit = sc && resolve(sc, V, 'var').find(r => r.var === 'role');
+          const sc0 = slotClassOf(plan, boardSlot(plan, p.position, p.slot)), sc = variantFor(sc0, p.team, p.shirt);
+          const hit = sc && resolve(sc, V, 'var').find(r => r.var === 'role' && !r.against);
           asked = hit && C.find(x => x.code === hit.value);
         }
         const mine = PR.filter(r => r.team === p.team && r.shirt === p.shirt).sort((a, b) => b.proficiency - a.proficiency);
@@ -657,6 +668,24 @@ class FootballTaxonomyScreen extends Screen {
           + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
       const kids = c._flat || c.kind === 'slot' ? [] : C.filter(x => x.parent_id === c.id);
+      // a position's variants (Klopp's 9: Firmino / Origi) sit inside it, each with the men who would play it
+      let variantsHtml = '';
+      if (c.kind === 'slot' && !c.variant && !c._flat) {
+        const vs = variantsOf(c);
+        if (vs.length) {
+          const plan = byId.get(c.plan_id), teams = (d.class_teams || []).filter(t => chain(byId.get(t.class_id) || {}).some(x => x.id === plan.id));
+          const men = (d.class_players || []).filter(p => teams.some(t => t.team === p.team) && p.class_id);
+          variantsHtml = `<div class="cls-t">${esc(this._t('cls_variants'))}</div><div class="cls-kids">` + vs.map(v => {
+            const rate = (p) => { const rc = roleOf(v), r = rc && (d.class_player_roles || []).find(q => q.team === p.team && q.shirt === p.shirt && q.role_id === rc.id); return r ? r.proficiency : 0; };
+            const who = men.filter(p => { const tp = byId.get((teams.find(t => t.team === p.team) || {}).class_id); if (!tp) return false;
+              if (!p.slot) return rate(p) >= 60 && variantFor(c, p.team, p.shirt).id === v.id;   // the bench: a man who really plays that role
+              const s0 = slotClassOf(tp, boardSlot(tp, p.position, p.slot)); return s0 && s0.id === c.id && variantFor(s0, p.team, p.shirt).id === v.id; })
+              .map(p => Object.assign({}, p, { name: `${p.name}${p.slot ? '' : ' (bench)'} ${rate(p)}` }));
+            return box(Object.assign({}, v, { _flat: true }))
+              .replace(/<\/div>\s*$/, (who.length ? `<div class="cls-used">${esc(this._t('cls_picked_by'))} ${who.map(p => esc(p.name)).join(' · ')}</div>` : '') + '</div>');
+          }).join('') + `</div>`;
+        }
+      }
       // a plan's numbered positions: its own slot classes bright; the ones it just uses from a parent plan folded
       let slotsHtml = '';
       if (c.kind === 'plan' && !c._flat) {
@@ -672,6 +701,7 @@ class FootballTaxonomyScreen extends Screen {
           ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
           ${memberList(c, vars, meths, own)}
           ${slotsHtml}
+          ${variantsHtml}
           ${rolesHtml}
           ${linksHtml(c)}
           ${used.length ? `<div class="cls-used">${esc(this._t('cls_used_by'))} ${used.length > 12 ? used.length : used.map(esc).join(' · ')}</div>` : ''}
