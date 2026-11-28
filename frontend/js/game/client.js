@@ -196,10 +196,23 @@
     const be = brainEntries && brainEntries[i], dec = be ? stTerms.find((x) => x.kind === 'decision' && x.wire === be.why) : null;
     out.act += row(stSay('tbl_doing') || '', dec ? dec.title : asleep, !!dec);
     const awake = (stMachines && stMachines[i]) || [];
-    for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null).sort((a, b) => a.wire - b.wire)) {
+    // the formation's "which version?" machines fold into the Formation row (owner 11/28): one row, always there
+    const isVersion = (c) => c.startsWith('formation_');
+    const versionOf = () => {
+      for (const x of awake) {
+        const t = stTerms.find((q) => q.kind === 'machine' && q.wire === x.machine);
+        if (!t || !isVersion(t.code)) continue;
+        const vs = stTerms.find((q) => q.kind === 'machine_state' && q.parent === t.code && q.wire === x.state);
+        if (vs) return stNames.s(vs);
+      }
+      return '';
+    };
+    for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null && !isVersion(x.code)).sort((a, b) => a.wire - b.wire)) {
       const e = awake.find((x) => x.machine === m.wire);
       const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
-      out[sectionOf(m.code)] += row(stNames.m(m), e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep, !!e);
+      let v = e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep;
+      if (m.code === 'formation' && e) { const ver = versionOf(); if (ver) v += ' — ' + ver; }
+      out[sectionOf(m.code)] += row(stNames.m(m), v, !!e);
     }
     return out;
   }

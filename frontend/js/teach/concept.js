@@ -297,11 +297,19 @@
     const order = (copy.get('machine_order') || '').split(',').map((x) => x.trim());
     const mrows = [];
     const awake = (eng && eng[slot]) || [];
-    for (const tm of terms.filter((x) => x.kind === 'machine' && x.wire != null)) {
+    const isVersion = (c) => (c || '').startsWith('formation_');   // folded into the Formation row (owner 11/28)
+    for (const tm of terms.filter((x) => x.kind === 'machine' && x.wire != null && !isVersion(x.code))) {
       const e = awake.find((x) => x.machine === tm.wire);
       if (!e) { const key = MACHINE_KEY[tm.wire] || String(tm.wire); mrows.push({ id: 'm' + tm.wire, key, wire: tm.wire, box: boxOf(tm.code, key), m: true, idle: true, k: names.m(tm), v: '', man: '', other: NO, d: '', def: names.mDef(tm) }); continue; }
       const m = tm;
-      const s = m ? terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
+      let s = m ? terms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
+      if (m.code === 'formation' && s) {
+        for (const x of awake) {
+          const vt = terms.find((q) => q.kind === 'machine' && q.wire === x.machine && isVersion(q.code));
+          const vs = vt && terms.find((q) => q.kind === 'machine_state' && q.parent === vt.code && q.wire === x.state);
+          if (vs) { s = Object.assign({}, s, { title: names.s(s) + ' — ' + names.s(vs), code: '' }); break; }
+        }
+      }
       const key = MACHINE_KEY[e.machine] || String(e.machine);
       let detail = '';
       if (key === 'pdist') {
