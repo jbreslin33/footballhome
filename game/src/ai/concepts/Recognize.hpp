@@ -22,6 +22,7 @@
 #include "core/World.hpp"
 
 #include <array>
+#include <string>
 #include <cstdint>
 #include <vector>
 
@@ -33,6 +34,8 @@ public:
     // A generated machine's state for one man (id = its wire number, gen::kFirst … gen::kLast).
     const MachineState& of(core::SlotIndex slot, int id) const { return st_[slot & 31][static_cast<std::size_t>(id - gen::kFirst)]; }
     void reset() { *this = Recognizer{}; }
+    // Each side's board layout (FormationSpec::code, e.g. "4-1-4-1") → its Formation state + version (gen::kFormations).
+    void setFormations(const std::string& home, const std::string& away) { board_[0] = home; board_[1] = away; }
 
 private:
     void set(core::SlotIndex s, int id, std::uint8_t state, std::int16_t other, std::uint64_t tick, std::uint64_t hold = 0);
@@ -44,6 +47,7 @@ private:
     std::array<int, 32> got_from_{};               // the mate who passed to him last (-1 none)
     std::array<int, 32> passed_to_{};              // the mate he last passed to
     bool init_ = false;
+    std::string board_[2];
 };
 
 }  // namespace fh::game::ai::concepts

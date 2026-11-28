@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 38;
+inline constexpr int kLast = 45;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -35,6 +35,13 @@ inline constexpr int SetTheirs = 35;   // Their set piece: what is his part?
 inline constexpr int OffBall = 36;   // Off the ball: what is he doing?
 inline constexpr int BallAction = 37;   // Striking the ball: which kick?
 inline constexpr int Role = 38;   // Role
+inline constexpr int Formation442 = 39;   // 4-4-2: which version?
+inline constexpr int Formation433 = 40;   // 4-3-3: which version?
+inline constexpr int Formation352 = 41;   // 3-5-2: which version?
+inline constexpr int Formation343 = 42;   // 3-4-3: which version?
+inline constexpr int Formation325 = 43;   // 3-2-5 (in possession): which version?
+inline constexpr int Formation235Ip = 44;   // 2-3-5 (in possession): which version?
+inline constexpr int Formation = 45;   // Formation
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -80,5 +87,49 @@ namespace off_ball { inline constexpr std::uint8_t Asleep = 0, Hold = 1, Press =
 namespace ball_action { inline constexpr std::uint8_t Asleep = 0, ShortPass = 1, GroundKick = 2, LoftedKick = 3, Shot = 4, Tackle = 5, Dive = 6; }
 // 38 Role
 namespace role { inline constexpr std::uint8_t Asleep = 0, FirstDefender = 1, SecondDefender = 2, ThirdDefender = 3, Recovering = 4, FirstAttacker = 5, SecondAttacker = 6, ThirdAttacker = 7, Keeper = 8; }
+// 39 4-4-2: which version?
+namespace formation_4_4_2 { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F4411 = 2, F41212 = 3, F4222 = 4, F4312 = 5; }
+// 40 4-3-3: which version?
+namespace formation_4_3_3 { inline constexpr std::uint8_t Asleep = 0, F433 = 1, F4141 = 2, F4321 = 3, F460 = 4; }
+// 41 3-5-2: which version?
+namespace formation_3_5_2 { inline constexpr std::uint8_t Asleep = 0, F352 = 1, F3412 = 2, F3511 = 3; }
+// 42 3-4-3: which version?
+namespace formation_3_4_3 { inline constexpr std::uint8_t Asleep = 0, F343 = 1, F3421 = 2, F3313 = 3; }
+// 43 3-2-5 (in possession): which version?
+namespace formation_3_2_5 { inline constexpr std::uint8_t Asleep = 0, F325 = 1, F2323 = 2, F334 = 3; }
+// 44 2-3-5 (in possession): which version?
+namespace formation_2_3_5_ip { inline constexpr std::uint8_t Asleep = 0, F235Ip = 1, F2413 = 2, F244 = 3; }
+// 45 Formation
+namespace formation { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F433 = 2, F4231 = 3, F451 = 4, F352 = 5, F343 = 6, F532 = 7, F541 = 8, F424 = 9, F3223 = 10, F235 = 11, F325 = 12, F235Ip = 13, F3232 = 14; }
+
+// A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
+struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };
+inline constexpr FormationRow kFormations[] = {
+    {"2-3-2-3", 12, 43, 2},
+    {"2-4-1-3", 13, 44, 2},
+    {"2-4-4", 13, 44, 3},
+    {"3-3-4", 12, 43, 3},
+    {"3-4-3 (1-1-3)", 6, 42, 3},
+    {"3-4-3 (2-2-1)", 6, 42, 2},
+    {"3-4-3 (2-3)", 6, 42, 1},
+    {"3-4-3 (4-1)", 6, 42, 1},
+    {"3-5-2 (1-2-2)", 5, 41, 1},
+    {"3-5-2 (1-2-L2)", 5, 41, 1},
+    {"3-5-2 (1-2-R2)", 5, 41, 1},
+    {"3-5-2 (2-1-2)", 5, 41, 1},
+    {"3-5-2 (2-1-L2)", 5, 41, 1},
+    {"3-5-2 (2-1-R2)", 5, 41, 1},
+    {"3-5-2 (3-2)", 5, 41, 1},
+    {"3-5-2 (3-L2)", 5, 41, 1},
+    {"3-5-2 (3-R2)", 5, 41, 1},
+    {"4-1-4-1", 2, 40, 2},
+    {"4-2-3-1", 3, 0, 0},
+    {"4-2-3-1 narrow", 3, 0, 0},
+    {"4-2-3-1 wide", 3, 0, 0},
+    {"4-3-3", 2, 40, 1},
+    {"4-4-2", 1, 39, 1},
+    {"5-3-2", 7, 0, 0},
+    {"5-4-1", 8, 0, 0},
+};
 
 }  // namespace fh::game::ai::concepts::gen

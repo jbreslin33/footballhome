@@ -64,6 +64,7 @@ void GameServer::startMatch() {
     world_.setBallFlight(core::BallFlight(cfg_.model_params));   // G4.87
     brain_.setModelParams(cfg_.model_params);
     recognizer_.reset();
+    recognizer_.setFormations(cfg_.formation_home.code, cfg_.formation_away.code);   // the Formation machines (labels)
     world_.setMatchSeed(cfg_.match_seed);
     brain_.setMatchSeed(cfg_.match_seed);
     {   // G5.23: every player's skill, league-wide (physics.skill.*)

@@ -88,6 +88,24 @@ def main():
     for wire, ec, title, _, sts in machines:
         h.append(f'// {wire} {title}')
         h.append(f'namespace {ec} {{ inline constexpr std::uint8_t Asleep = 0, ' + ', '.join(f'{camel(s)} = {n}' for n, s, _, _ in sts) + '; }')
+    # the formation lookup (mig 5062): a team's board layout (formations.code, what FormationSpec::code carries) →
+    # its top-level family's state in gen::Formation, and — when that family has versions — the version machine + state
+    wires = {ec: wire for wire, ec, _, _, _ in machines}
+    stnum = {(ec, sc): n for wire, ec, _, _, sts in machines for n, sc, _, _ in sts}
+    rows = psql("""SELECT f.code, coalesce(p.code, g.code), g.code, (p.id IS NOT NULL OR EXISTS (SELECT 1 FROM game_formation_families c WHERE c.parent_id = g.id))
+                    FROM formations f JOIN game_formation_families g ON g.id = f.family_id
+                    LEFT JOIN game_formation_families p ON p.id = g.parent_id ORDER BY f.code""")
+    if 'formation' in wires:
+        h += ['', '// A team\'s board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).',
+              'struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };',
+              'inline constexpr FormationRow kFormations[] = {']
+        for board, top, fam, has in rows:
+            fs = stnum.get(('formation', 'f_' + snake(top)), 0)
+            vec = 'formation_' + snake(top)
+            vm = wires.get(vec, 0) if has == 't' else 0
+            vs = stnum.get((vec, 'f_' + snake(fam)), 0) if vm else 0
+            h.append(f'    {{"{board}", {fs}, {vm}, {vs}}},')
+        h += ['};']
     h += ['', '}  // namespace fh::game::ai::concepts::gen', '']
     open(HPP, 'w').write('\n'.join(h))
     print(f'wrote {os.path.relpath(HPP, ROOT)}: {len(machines)} machines ({FIRST}–{last}), {sum(len(m[4]) for m in machines)} states')

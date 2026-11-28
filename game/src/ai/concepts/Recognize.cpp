@@ -229,6 +229,19 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             }
             set(s, gen::BoxDefence, st, -1, tick);
         }
+        // [Formation] his side's formation (one state per catalogue family) and, when it has versions, which version —
+        //      from the board layout the side plays (gen::kFormations, generated from the catalogue). The engine plays one
+        //      per side today; Structure / Game plan will choose between several.
+        {
+            std::uint8_t fam = kAsleep;
+            int vm = 0; std::uint8_t vs = kAsleep;
+            for (const auto& r : gen::kFormations)
+                if (board_[t & 1] == r.board) { fam = r.family; vm = r.version_machine; vs = r.version; break; }
+            set(s, gen::Formation, fam, -1, tick);
+            for (int id = gen::kFirst; id <= gen::kLast; ++id)
+                for (const auto& r : gen::kFormations)
+                    if (r.version_machine == id) { set(s, id, id == vm ? vs : kAsleep, -1, tick); break; }
+        }
         // [38] ROLE — what he is in the play, from what HE is doing (owner 11/28: each player decides; two can both be the
         //      1st defender — a feature). Their ball: the presser / loose-ball man = 1st; the second man in the trap or the
         //      cover behind the presser = 2nd; ahead of the ball and getting back = recovering; anyone else = 3rd.
