@@ -580,7 +580,7 @@ class FootballTaxonomyScreen extends Screen {
       const kids = c._flat ? [] : C.filter(x => x.parent_id === c.id);
       return `<div class="cls-box" id="cls-${c.id}" data-kind="${c.kind}">
           <div class="cls-h">${esc(c.title)}${c.parent_id ? ` <span class="cls-ext">${esc(this._t('cls_extends'))} ${esc(byId.get(c.parent_id).title)}</span>` : ''}</div>
-          <div class="sm-sub">${c.source ? esc(c.source) : esc(this._t('cls_no_source'))}${c.formation ? ' · ' + esc(c.formation) : ''}</div>
+          ${c.source || c.kind === 'plan' || c.formation ? `<div class="sm-sub">${c.source ? esc(c.source) : c.kind === 'plan' ? esc(this._t('cls_no_source')) : ''}${c.formation ? ' · ' + esc(c.formation) : ''}</div>` : ''}
           ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
           ${vars.length ? `<div class="cls-t">${esc(this._t('cls_vars'))}</div><table class="cls-tbl">${vars.sort((a, b) => own(b) - own(a)).map(vRow).join('')}</table>` : ''}
           ${meths.length ? `<div class="cls-t">${esc(this._t('cls_methods'))}</div><table class="cls-tbl">${meths.sort((a, b) => own(b) - own(a)).map(mRow).join('')}</table>` : ''}
