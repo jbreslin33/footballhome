@@ -50,6 +50,9 @@ public:
         // Match-day squad (mig 760): teams.matchday_squad_size, NULL =
         // field_size + 9 (20 for 11v11). 0 = unknown format.
         int         matchdaySquad = 0;
+        // teams.board_row (mig 3107): which row of the #teams board the
+        // column sits on (1 = top; NULL reads as 1).
+        int         boardRow = 1;
     };
 
     // domain param scopes every query.  Default 'mens' keeps existing

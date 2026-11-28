@@ -395,11 +395,26 @@ class MensRosterScreen extends RosterScreenBase {
 
       ${teamCards}
       ${teamCards ? '' : `<div style="padding: 0 var(--space-2) var(--space-2);">
-        <div style="${this.gridStyleFor(visibleCols.length)}">
-          ${visibleCols.map(c => this.renderColumn(c, data)).join('')}
-        </div>
+        ${this.boardRows(visibleCols).map(row => `
+        <div style="${this.gridStyleFor(row.length)} margin-bottom:var(--space-3);">
+          ${row.map(c => this.renderColumn(c, data)).join('')}
+        </div>`).join('')}
       </div>`}
     `;
+  }
+
+  // Board rows (mig 3107): teams.board_row puts a column on its own row of
+  // the board (1 = top, Unassigned always there), so e.g. the three Temple
+  // 7v7 teams line up straight across.  Rows in number order; columns keep
+  // the server's board_sort_order inside a row.
+  boardRows(cols) {
+    const byRow = new Map();
+    for (const c of cols) {
+      const r = c.isUnassigned ? 1 : (c.boardRow || 1);
+      if (!byRow.has(r)) byRow.set(r, []);
+      byRow.get(r).push(c);
+    }
+    return [...byRow.keys()].sort((a, b) => a - b).map(r => byRow.get(r));
   }
 
   // 🌐 auto-pull, pill clicks and the ✅/📄/🩹/⭐ machinery live in

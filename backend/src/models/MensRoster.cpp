@@ -1289,6 +1289,7 @@ MensRoster::Result MensRoster::run(bool includeAll,
         col["leagueId"]      = c.leagueId ? json(c.leagueId) : json(nullptr);
         col["leagueName"]    = c.leagueName.empty() ? json(nullptr) : json(c.leagueName);
         col["sortOrder"]     = c.sortOrder;
+        col["boardRow"]      = c.boardRow;
         col["count"]         = static_cast<int>(list.size());
         col["onRosterCount"] = onRosterCount;
         columnsArr.push_back(std::move(col));
