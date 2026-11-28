@@ -212,11 +212,50 @@ bool TaxonomySync::run() {
         std::set_difference(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(out));
         return out;
     };
+    // ── machines (owner 11/28: "is this in sync with engine?" · "it always needs to be"): the engine's machine
+    // numbers (Machines.hpp MachineId + the generated Machines.gen.hpp) ⇄ game_engine_terms ⇄ the 🔀 State machines
+    // tab — the rule of scripts/taxonomy/check_machine_sync.py (docs/machine-sync-plan.md §11), on every read.
+    std::set<std::string> engineNums, termNums;
+    {
+        static const std::regex enumRe(R"(enum\s+class\s+MachineId[^{]*\{([^}]*)\})"), numRe(R"((\w+)\s*=\s*(\d+))"),
+                                genRe(R"(inline constexpr int (\w+) = (\d+);)");
+        std::smatch m;
+        const auto hand = files.find("game/src/ai/concepts/Machines.hpp");
+        if (hand != files.end() && std::regex_search(hand->second, m, enumRe)) {
+            const std::string body = m[1];
+            for (std::sregex_iterator it(body.begin(), body.end(), numRe), end; it != end; ++it) engineNums.insert((*it)[2]);
+        }
+        const auto gen = files.find("game/src/ai/concepts/Machines.gen.hpp");
+        if (gen != files.end())
+            for (std::sregex_iterator it(gen->second.begin(), gen->second.end(), genRe), end; it != end; ++it)
+                if ((*it)[1].str()[0] != 'k') engineNums.insert((*it)[2]);
+    }
+    for (const auto& r : db->query("SELECT wire_index::text FROM game_engine_terms WHERE kind = 'machine' AND wire_index IS NOT NULL"))
+        termNums.insert(r[0].as<std::string>());
+    const auto list = [&](const char* sql) {
+        std::vector<std::string> out;
+        for (const auto& r : db->query(sql)) out.push_back(r[0].as<std::string>());
+        return out;
+    };
+    std::vector<std::string> engineNoRow, rowNoEngine;
+    for (const auto& n : engineNums) if (!termNums.count(n)) engineNoRow.push_back(n);
+    for (const auto& n : termNums) if (!engineNums.count(n)) rowNoEngine.push_back(n);
     const nlohmann::json diff = {
         {"tag_not_listed", minus(tagged, listed)},      // in the code, not in behaviours.list
         {"listed_not_tagged", minus(listed, tagged)},   // in the list, tagged nowhere
         {"code_not_db", minus(listed, rows)},           // in the engine, no database row
         {"db_not_code", minus(rows, listed)},           // a database row for nothing in the engine
+        {"machine_engine_no_row", engineNoRow},         // a machine number in the C++ with no engine-name row
+        {"machine_row_no_engine", rowNoEngine},         // an engine-name machine number the C++ does not have
+        {"machine_no_code", list("SELECT code FROM game_machines WHERE engine_code IS NULL ORDER BY code")},
+        {"state_no_code", list("SELECT m.code || '/' || s.code FROM game_machine_states s JOIN game_machines m ON m.id = s.machine_id "
+                               "WHERE s.engine_code IS NULL ORDER BY 1")},
+        {"machine_off_shape", list("SELECT m.code FROM game_machines m WHERE m.engine_code IS NOT NULL AND NOT EXISTS "
+                                   "(SELECT 1 FROM game_engine_terms t WHERE t.kind = 'machine' AND t.code = m.engine_code) ORDER BY 1")},
+        {"state_off_shape", list("SELECT m.code || '/' || s.code FROM game_machine_states s JOIN game_machines m ON m.id = s.machine_id "
+                                 "WHERE s.engine_code IS NOT NULL AND NOT (s.engine_code LIKE m.engine_code || '.%' AND "
+                                 "(s.engine_code = m.engine_code || '.asleep' OR EXISTS (SELECT 1 FROM game_engine_terms t "
+                                 "WHERE t.kind = 'machine_state' AND t.code = s.engine_code))) ORDER BY 1")},
     };
     bool inSync = true;
     for (const auto& [_, v] : diff.items()) inSync = inSync && v.empty();
