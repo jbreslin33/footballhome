@@ -172,7 +172,7 @@
   // every engine machine goes in the section of its page machine's moment (a sub-machine takes its parent's);
   // no moment = what he reads, the action machines = what he is doing. Rows never move.
   const SECTION_OF_MOMENT = { out_of_possession: 'oop', in_possession: 'ip', to_defend: 'def', to_attack: 'att', set_piece: 'set' };
-  const ACTION_MACHINES = new Set(['off_ball', 'ball_action']);
+  const ACTION_MACHINES = new Set(['role', 'off_ball', 'ball_action']);
   function sectionOf(code) {
     const M = stTx.machines || [], S = stTx.machine_states || [];
     const byId = new Map(M.map((m) => [m.id, m])), sById = new Map(S.map((x) => [x.id, x]));

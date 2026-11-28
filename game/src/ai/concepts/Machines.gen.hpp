@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 37;
+inline constexpr int kLast = 38;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -34,6 +34,7 @@ inline constexpr int SetOurs = 34;   // Our set piece: what is his part?
 inline constexpr int SetTheirs = 35;   // Their set piece: what is his part?
 inline constexpr int OffBall = 36;   // Off the ball: what is he doing?
 inline constexpr int BallAction = 37;   // Striking the ball: which kick?
+inline constexpr int Role = 38;   // Role
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -77,5 +78,7 @@ namespace set_theirs { inline constexpr std::uint8_t Asleep = 0, Ring = 1, Edge 
 namespace off_ball { inline constexpr std::uint8_t Asleep = 0, Hold = 1, Press = 2, Chase = 3, MeetPass = 4, Mark = 5, AttackBox = 6, RunLine = 7, LawDistance = 8; }
 // 37 Striking the ball: which kick?
 namespace ball_action { inline constexpr std::uint8_t Asleep = 0, ShortPass = 1, GroundKick = 2, LoftedKick = 3, Shot = 4, Tackle = 5, Dive = 6; }
+// 38 Role
+namespace role { inline constexpr std::uint8_t Asleep = 0, FirstDefender = 1, SecondDefender = 2, ThirdDefender = 3, Recovering = 4, FirstAttacker = 5, SecondAttacker = 6, ThirdAttacker = 7, Keeper = 8; }
 
 }  // namespace fh::game::ai::concepts::gen

@@ -218,7 +218,7 @@
   // out of possession, we lose it, in possession, we win it, set pieces (each machine by its page machine's moment).
   const BOXES = ['formation', 'style', 'possession', 'oop', 'def', 'ip', 'att', 'set', 'actions'];
   const SECTION_OF_MOMENT = { out_of_possession: 'oop', in_possession: 'ip', to_defend: 'def', to_attack: 'att', set_piece: 'set' };
-  const ACTION_MACHINES = new Set(['off_ball', 'ball_action']);
+  const ACTION_MACHINES = new Set(['role', 'off_ball', 'ball_action']);
   function boxOf(code, key) {
     if (MACHINE_BOX[key] === 'style' || MACHINE_BOX[key] === 'possession' || MACHINE_BOX[key] === 'formation') return MACHINE_BOX[key];
     if (ACTION_MACHINES.has(code)) return 'actions';

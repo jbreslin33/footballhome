@@ -229,6 +229,28 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             }
             set(s, gen::BoxDefence, st, -1, tick);
         }
+        // [38] ROLE — what he is in the play, from what HE is doing (owner 11/28: each player decides; two can both be the
+        //      1st defender — a feature). Their ball: the presser / loose-ball man = 1st; the second man in the trap or the
+        //      cover behind the presser = 2nd; ahead of the ball and getting back = recovering; anyone else = 3rd.
+        //      Our ball: on it = 1st attacker; a mate has it and he is within 20 m = 2nd; further = 3rd. The keeper = keeper.
+        {
+            std::uint8_t st = kAsleep;
+            const PlayerState* job = b.stateOf(s);
+            if (keeper) st = gen::role::Keeper;
+            else if (our_ball) {
+                if (mine) st = gen::role::FirstAttacker;
+                else {
+                    const V ref = owner >= 0 && team[owner] == t ? v2(w.player(static_cast<core::SlotIndex>(owner)).pos) : bp;
+                    st = dist(me, ref) <= 20 ? gen::role::SecondAttacker : gen::role::ThirdAttacker;
+                }
+            } else {
+                if (job == DefendingBlock::pressBall() || job == DefendingBlock::chaseBall()) st = gen::role::FirstDefender;
+                else if (job == DefendingBlock::doubleTeamBall() || b.machineOf(s, MachineId::Cover).state != kAsleep) st = gen::role::SecondDefender;
+                else if (depth > 2 && (fwd <= -1 || b.machineOf(s, MachineId::Recover).state != kAsleep)) st = gen::role::Recovering;
+                else st = gen::role::ThirdDefender;
+            }
+            set(s, gen::Role, st, -1, tick);
+        }
         // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),
         //      free kicks (ours = the routine; theirs within 12 m of the ball = the wall), throw-ins.
         {
