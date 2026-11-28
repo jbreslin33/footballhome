@@ -67,6 +67,21 @@ json GameRoster::team(const std::string& name) {
             {"players", players}};
 }
 
+json GameRoster::plan(const std::string& team, const std::string& against) {
+    json out = json::array();
+    for (const auto& r : Database::getInstance()->query(
+             "SELECT ord, shirt, name, plan, slot_class, coalesce(variant, '') AS variant, coalesce(role, '') AS role, "
+             "       coalesce(their_man, '') AS their_man, coalesce(engage_m, 0)::float8 AS engage_m, "
+             "       coalesce(defensive_line_m, 0)::float8 AS line_m, coalesce(line_shift_m, 0)::float8 AS shift_m "
+             "  FROM game_team_plan($1, $2)", {team, against}))
+        out.push_back({{"ord", r["ord"].as<int>()}, {"shirt", r["shirt"].as<int>()}, {"name", r["name"].as<std::string>()},
+                       {"plan", r["plan"].as<std::string>()}, {"slot", r["slot_class"].as<std::string>()},
+                       {"variant", r["variant"].as<std::string>()}, {"role", r["role"].as<std::string>()},
+                       {"man", r["their_man"].as<std::string>()}, {"engage_m", r["engage_m"].as<double>()},
+                       {"line_m", r["line_m"].as<double>()}, {"shift_m", r["shift_m"].as<double>()}});
+    return out;
+}
+
 bool GameRoster::savePlayer(const std::string& team, int shirt, const json& attrs,
                             const json& description) {
     auto* db = Database::getInstance();

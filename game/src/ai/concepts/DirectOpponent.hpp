@@ -75,7 +75,9 @@ public:
     int watcherOf(core::SlotIndex their) const { return their < 32 ? watcher_[their] : -1; }
     int spare(std::uint8_t team) const { return spare_[team & 1]; }       // ours with nobody, nearest our goal
     int freeMan(std::uint8_t team) const { return free_[team & 1]; }      // theirs left alone, furthest from our goal
-    bool partners(int our_number, int their_number) const;               // the matchup table
+    // the matchup table; with `team`, that side's PLAN first (mig 5088: a coach's directOpponent for one of our numbers,
+    // "concept.direct.t<team>.pair_<n>_<m>" — Klopp's false 9 on their 6), else the shared numbers
+    bool partners(int our_number, int their_number, int team = -1) const;
     void clear(std::uint8_t team, const std::vector<std::uint8_t>& team_of_slot);
     void reset();
 
@@ -84,6 +86,7 @@ public:
 private:
     DirectOpponentParams p_{};
     std::array<std::uint16_t, 12> pair_{};   // pair_[n] bit m: our n takes their m (numbers 1 … 11)
+    std::array<std::uint16_t, 12> plan_[2]{};   // a team's plan: plan_[t][n] bit m (0 = his number follows pair_)
     std::array<int, 32> opp_ = filled();
     std::array<int, 32> watcher_ = filled();
     std::array<PairHow, 32> how_{};

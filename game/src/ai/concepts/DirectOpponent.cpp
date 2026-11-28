@@ -32,10 +32,19 @@ void DirectOpponents::configure(const core::ModelParams& p) {
                 any = true;
             }
     if (any) pair_ = got;
+    // [behaviour: do_plan_matchup]
+    for (int t = 0; t < 2; ++t) {
+        plan_[t].fill(0);
+        for (int n = 1; n <= 11; ++n)
+            for (int m = 1; m <= 11; ++m)
+                if (p.fixed("concept.direct.t" + std::to_string(t) + ".pair_" + std::to_string(n) + "_" + std::to_string(m), 0).raw > 0)
+                    plan_[t][n] |= static_cast<std::uint16_t>(1u << m);
+    }
 }
 
-bool DirectOpponents::partners(int a, int b) const {
+bool DirectOpponents::partners(int a, int b, int team) const {
     if (a < 1 || a > 11 || b < 1 || b > 11) return false;
+    if (team >= 0 && plan_[team & 1][a]) return (plan_[team & 1][a] & (1u << b)) != 0;   // his plan names his man
     if (pair_[a] & (1u << b)) return true;
     // [behaviour: do_wide_by_touchline]
     const int ta = twin(a), tb = twin(b);
@@ -79,7 +88,11 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
         if (math::fx_abs(a) < p_.wide_y || math::fx_abs(b) < p_.wide_y) return true;
         return (a.raw > 0) == (b.raw > 0);
     };
-    const auto matched = [&](int u, int t) { return partners(num(u), num(t)) && same_side(u, t); };
+    const auto matched = [&](int u, int t) {
+        const int a = num(u);
+        if (a >= 1 && a <= 11 && plan_[team & 1][a]) return partners(a, num(t), team);   // a coach's pick: no touchline rule
+        return partners(a, num(t), team) && same_side(u, t);
+    };
 
     struct Pair { Fixed64 cost; int us, them; };
     // Closest first, nobody twice; ties to the lower slots, so the same world gives the same pairs.

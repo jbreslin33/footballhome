@@ -38,6 +38,10 @@ struct BlockParams {
     math::Fixed64 stand_off[5][3]{};
     // G5.221 (§8.327): and it squeezes — while their ball stays there the spot climbs this many m a second, by role, for squeeze_max_s
     math::Fixed64 squeeze[kRoleCount]{}, squeeze_max_s{};
+    // Mig 5088 — the team's PLAN (game_team_plan, MatchSetup/GameServer): its line of engagement in metres from their
+    // goal (0 = no plan: press everywhere, as before) and how much higher than its formation's generic plan its back
+    // line holds (m; Klopp +8.4, a low block −6.3). "plan.t<team>.engage_m" / "plan.t<team>.line_shift_m".
+    math::Fixed64 plan_engage_m[2]{}, plan_shift_m[2]{};
     math::Fixed64 wide_up[kRoleCount]{};            // G5.219 (§8.325): their ball 70 m+ off our line and by a touchline — the block's spot this much higher, by role (m)
     math::Fixed64 stand_off_deep[2][3]{};           // G5.218 (§8.324): the 70+ band split — ball in the middle / by a touchline (0 = the band's row)
     math::Fixed64 switch_m{};                       // a new presser / chaser must be this much nearer

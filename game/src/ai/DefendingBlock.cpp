@@ -255,6 +255,10 @@ void BlockParams::configure(const core::ModelParams& p) {
     static const int kLine[5] = {-5600, -3500, -800, 2400, 5400};   // G5.52, DFL spell offsets (m x1000)
     static const char* const kLq[5] = {"p10", "p25", "p50", "p75", "p90"};
     for (int k = 0; k < 5; ++k) line_q[k] = p.fixed(("physics.block.line_" + std::string(kLq[k])).c_str(), kLine[k]);
+    for (int t = 0; t < 2; ++t) {
+        plan_engage_m[t] = p.fixed("plan.t" + std::to_string(t) + ".engage_m", 0);
+        plan_shift_m[t] = p.fixed("plan.t" + std::to_string(t) + ".line_shift_m", 0);
+    }
     // G5.70 (§8.171): each FORWARD's own offset off his role's spot, one roll a spell of theirs —
     // DFL (benchmarks_tracking_blockspread.py), net of the block's own offset (line_q), m x1000;
     // with the ball 20 m+ out (man_*) and inside 20 m of our goal (man_near_*), where one stays up
@@ -433,6 +437,11 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         pr = best; press_at_[team & 1] = at; press_flight_[team & 1] = best >= 0;
     // [behaviour: press_pick_one_nearest]
     } else if (!live || !ball.owner || team_of_slot[*ball.owner] == team) pr = -1;
+    // [behaviour: press_plan_line_of_engagement]
+    // Mig 5088: the plan's line of engagement — their man on the ball nearer his own goal than it, and nobody
+    // goes: the block holds and lets him have it (a mid block lets their centre-backs play; Klopp's goes from their box).
+    else if (params_.plan_engage_m[team & 1].raw > 0 &&
+             world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1]) pr = -1;
     else pr = nearest(pr);
     assignCover(team, world, team_of_slot, role_of_slot);
 }
@@ -568,6 +577,10 @@ Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
         const Fixed64 far = roll(params_.man_q[ri], um), near = roll(params_.man_near_q[ri], um);
         const Fixed64 n15 = Fixed64::fromInt(15), n25 = Fixed64::fromInt(25);
         x += off_line <= n15 ? near : off_line >= n25 ? far : near + (far - near) * (off_line - n15) / (n25 - n15);
+        // [behaviour: block_plan_defensive_line]
+        // Mig 5088: the plan's defensive line — the whole block that much higher (Klopp) or deeper (a low block)
+        // than its formation's generic plan.
+        x += params_.plan_shift_m[v.team & 1];
         if (x < Fixed64::one()) x = Fixed64::one();
     }
     // [behaviour: block_step_up_deep_wide]

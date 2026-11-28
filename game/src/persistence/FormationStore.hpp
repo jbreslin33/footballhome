@@ -85,6 +85,21 @@ struct DemoTeam {
     std::vector<DemoPlayer> players;  // lineup order (1-11 the formation slots), then the bench
 };
 std::optional<DemoTeam> loadDemoTeam(const DbConfig& cfg, const std::string& team_name);
+// Mig 5088 — a team's PLAN against one formation (game_team_plan): per starter (lineup order) his position class,
+// its spot (club board %, -1 = the formation's own), and his man's number in their shape (0 = the shared numbers;
+// coach = the plan names him itself rather than computing him); the team's line of engagement (m from their goal,
+// 0 = none) and how much higher its back line holds than its formation's generic plan.
+struct PlanSlot {
+    int spot_x = -1, spot_y = -1;
+    int their_number = 0;
+    bool coach = false;
+};
+struct TeamPlan {
+    std::string plan;
+    double engage_m = 0, line_shift_m = 0;
+    std::vector<PlanSlot> slots;   // index = lineup order, like DemoTeam::players
+};
+std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& team_name, const std::string& against);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —
 // code → law_m (metres opponents keep from the ball), the one statement the club app
 // and the game share. Empty when the table is absent (the scratch DB): defaults stand.

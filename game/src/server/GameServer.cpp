@@ -8,6 +8,8 @@
 // phases of play (RUN_PHASE) and the corner / phase shapes.
 
 #include "server/GameServer.hpp"
+
+#include <cmath>
 #include "server/Kits.hpp"
 
 #include "net/Wire.hpp"
@@ -52,17 +54,50 @@ GameServer::GameServer(Config cfg, INetworkTransport& transport)
 
 // G5.35: the match from cfg_ — a fresh World and Brain on its formations
 // and rosters, everyone on the spawn lines. The constructor and NEW_MATCH.
+// Mig 5088 — the teams' PLANS drive their players (owner 11/28: "build it all"), when the club DB says so
+// (physics.plan.drive; the harness DB has no row, so its goldens never move): each starter's position class moves
+// his formation spot (Klopp's false 9 drops to (50, 60)), a coach's directOpponent becomes that side's matchup
+// (concept.direct.t<team>.pair_<our>_<their>), and the plan's line of engagement / defensive line go to the block.
+// Loaded at kickoff, between ticks — config, not sim-loop DB access; a failed load plays the team as before.
+void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, core::ModelParams& mp) {
+    if (!cfg_.db || cfg_.model_params.fixed("physics.plan.drive", 0).raw <= 0) return;
+    ai::FormationSpec* spec[2] = {&home, &away};
+    const persistence::DemoTeam* team[2] = {&cfg_.roster_home, &cfg_.roster_away};
+    for (int t = 0; t < 2; ++t) {
+        if (team[t]->name.empty()) continue;
+        const auto plan = persistence::loadTeamPlan(*cfg_.db, team[t]->name, spec[1 - t]->code);
+        if (!plan) continue;
+        int moved = 0, named = 0;
+        for (std::size_t i = 0; i < plan->slots.size() && i < spec[t]->positions.size(); ++i) {
+            const auto& ps = plan->slots[i];
+            auto& pos = spec[t]->positions[i];
+            if (ps.spot_x >= 0 && ps.spot_y >= 0) { pos.base = persistence::mapClubPosition(ps.spot_x, ps.spot_y, pos.keeper).base; ++moved; }
+            if (ps.coach && ps.their_number > 0 && pos.number > 0) {
+                mp.setMilli("concept.direct.t" + std::to_string(t) + ".pair_" + std::to_string(pos.number) + "_" + std::to_string(ps.their_number), 1000);
+                ++named;
+            }
+        }
+        mp.setMilli("plan.t" + std::to_string(t) + ".engage_m", std::llround(plan->engage_m * 1000));
+        mp.setMilli("plan.t" + std::to_string(t) + ".line_shift_m", std::llround(plan->line_shift_m * 1000));
+        std::printf("fh-game: %s plays %s vs %s — %d spot(s) moved, %d man/men named, engages %.1f m out, line %+.1f m\n",
+                    team[t]->name.c_str(), plan->plan.c_str(), spec[1 - t]->code.c_str(), moved, named, plan->engage_m, plan->line_shift_m);
+    }
+}
+
 void GameServer::startMatch() {
+    ai::FormationSpec form_home = cfg_.formation_home, form_away = cfg_.formation_away;
+    core::ModelParams brain_params = cfg_.model_params;
+    applyPlans(form_home, form_away, brain_params);
     world_ = core::World{cfg_.slot_count, Fixed64::fromInt(cfg_.max_speed_mps),
                          Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
                          cfg_.half_length_ticks};
     brain_ = ai::Brain{ai::TeamSetup::splitHalves(cfg_.slot_count),
                        Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
-                       cfg_.formation_home, cfg_.formation_away};
+                       form_home, form_away};
     world_.setLocomotion(core::Locomotion(cfg_.model_params));   // G4.51
     world_.setFootsteps(core::Footsteps(cfg_.model_params));     // G5.77
     world_.setBallFlight(core::BallFlight(cfg_.model_params));   // G4.87
-    brain_.setModelParams(cfg_.model_params);
+    brain_.setModelParams(brain_params);
     recognizer_.reset();
     recognizer_.setFormations(cfg_.formation_home.code, cfg_.formation_away.code);   // the Formation machines (labels)
     world_.setMatchSeed(cfg_.match_seed);

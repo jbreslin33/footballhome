@@ -15,6 +15,7 @@ public:
     //   players: [{ shirt, name, position, description, attrs: {code: n} }] }
     // null when no such team.
     nlohmann::json team(const std::string& name);
+    nlohmann::json plan(const std::string& team, const std::string& against);   // mig 5088: game_team_plan
 
     // attrs: { code: 0-100 | null (null = unrated, row removed) }.
     // False when the team / shirt doesn't exist.

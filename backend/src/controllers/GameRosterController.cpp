@@ -32,6 +32,8 @@ GameRosterController::~GameRosterController() = default;
 
 void GameRosterController::registerRoutes(Router& router, const std::string& prefix) {
     router.get(prefix + "/roster", [this](const Request& r) { return handleRoster(r); });
+    router.get(prefix + "/plan", [this](const Request& r) { return handlePlan(r); });
+    router.put(prefix + "/slot-variant", [this](const Request& r) { return handleSlotVariant(r); });
     router.put(prefix + "/player", [this](const Request& r) { return handleSavePlayer(r); });
     router.put(prefix + "/lineup", [this](const Request& r) { return handleSaveLineup(r); });
     router.get(prefix + "/game-center-lineups", [this](const Request& r) { return handleGameCenterLineups(r); });
@@ -50,6 +52,53 @@ Response GameRosterController::handleRoster(const Request& request) {
         return jsonOut(HttpStatus::OK, out);
     } catch (const std::exception& e) {
         std::cerr << "GameRosterController::handleRoster: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
+    }
+}
+
+// GET /plan?team=Liverpool&against=4-2-3-1 — signed-in members (mig 5088): each starter's plan, position class,
+// variant, role, his man and the team's lines — what the engine plays from (game_team_plan), for the HUD.
+Response GameRosterController::handlePlan(const Request& request) {
+    if (!requireBearer(request)) return jsonError(HttpStatus::UNAUTHORIZED, "Sign in to see the game plans.");
+    const std::string team = request.getQueryParam("team"), against = request.getQueryParam("against");
+    if (team.empty() || team.size() > 80 || against.size() > 40) return jsonError(HttpStatus::BAD_REQUEST, "team required");
+    try {
+        return jsonOut(HttpStatus::OK, model_->plan(team, against));
+    } catch (const std::exception& e) {
+        std::cerr << "GameRosterController::handlePlan: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
+    }
+}
+
+// PUT /slot-variant { team, shirt, slot_class_id | null } — admins (mig 5088): the team sheet's call on which variant
+// of his position a man plays (Klopp's 9: false 9 or running 9); null = auto, the role he rates best in.
+Response GameRosterController::handleSlotVariant(const Request& request) {
+    Response err;
+    if (!requireAdmin(request, &err)) return err;
+    json body;
+    try { body = json::parse(request.getBody()); } catch (const std::exception& e) {
+        return jsonError(HttpStatus::BAD_REQUEST, std::string("Invalid JSON: ") + e.what());
+    }
+    if (!body.contains("team") || !body["team"].is_string() || !body.contains("shirt") || !body["shirt"].is_number_integer())
+        return jsonError(HttpStatus::BAD_REQUEST, "team and shirt required");
+    const json& sc = body.value("slot_class_id", json(nullptr));
+    if (!sc.is_null() && !sc.is_number_integer()) return jsonError(HttpStatus::BAD_REQUEST, "slot_class_id: a number or null");
+    try {
+        auto* db = Database::getInstance();
+        const std::string team = body["team"].get<std::string>(), shirt = std::to_string(body["shirt"].get<int>());
+        if (!sc.is_null() && db->query("SELECT 1 FROM game_classes WHERE id = $1::int AND kind = 'slot' AND variant <> ''",
+                                       {std::to_string(sc.get<int>())}).empty())
+            return jsonError(HttpStatus::BAD_REQUEST, "Not a position variant.");
+        const auto r = sc.is_null()
+            ? db->query("UPDATE game_demo_players p SET slot_class_id = NULL FROM game_demo_teams t "
+                        " WHERE t.id = p.team_id AND t.name = $1 AND p.shirt = $2::int RETURNING p.shirt", {team, shirt})
+            : db->query("UPDATE game_demo_players p SET slot_class_id = $3::int FROM game_demo_teams t "
+                        " WHERE t.id = p.team_id AND t.name = $1 AND p.shirt = $2::int RETURNING p.shirt",
+                        {team, shirt, std::to_string(sc.get<int>())});
+        if (r.empty()) return jsonError(HttpStatus::NOT_FOUND, "No such player.");
+        return jsonOut(HttpStatus::OK, {{"ok", true}});
+    } catch (const std::exception& e) {
+        std::cerr << "GameRosterController::handleSlotVariant: " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
     }
 }

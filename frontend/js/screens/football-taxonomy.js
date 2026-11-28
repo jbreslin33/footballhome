@@ -225,6 +225,15 @@ class FootballTaxonomyScreen extends Screen {
       <div class="tx-wrap" id="tx-body"></div>
       <div id="tx-detail"></div>`;
     this.element = div;
+    div.addEventListener('change', async (e) => {   // the team sheet: which variant of his position a man plays (mig 5088)
+      const sel = e.target.closest('select.cls-sheet'); if (!sel) return;
+      try {
+        const res = await this.auth.fetch('/api/game/slot-variant', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ team: sel.dataset.team, shirt: Number(sel.dataset.shirt), slot_class_id: sel.value ? Number(sel.value) : null }) });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        await this._load(); this._render();
+      } catch (_) { sel.disabled = true; }
+    });
     div.addEventListener('click', (e) => {
       const open = e.target.closest('[data-tx-open]');
       if (open) { e.stopPropagation(); this._open(open.dataset.txOpen, open.dataset.k, open.dataset.sec); return; }
@@ -543,8 +552,10 @@ class FootballTaxonomyScreen extends Screen {
     const boardSlot = (plan, label, slot) => { const b = (d.class_boards || {})[plan.formation] || []; const h = b.filter(x => x.label === label); return (h.find(x => x.slot === slot) || h[0] || {}).slot ?? slot; };
     const roleOf = (cls) => { const r = resolve(cls, V, 'var').find(x => x.var === 'role' && !x.against); return r ? C.find(z => z.code === r.value) : null; };
     // which variant a man plays (= game_slot_class): the one whose role he rates best in, else the first
-    const variantFor = (sc, team, shirt) => {
+    const variantFor = (sc, team, shirt, auto) => {
       const vs = variantsOf(sc); if (!vs.length) return sc;
+      const sheet = (d.class_players || []).find(q => q.team === team && q.shirt === shirt);   // the team sheet's call wins (mig 5088)
+      if (!auto && sheet && sheet.slot_class_id) { const v = vs.find(x => x.id === sheet.slot_class_id); if (v) return v; }
       const PRx = d.class_player_roles || [];
       const score = (v) => { const rc = roleOf(v); const r = rc && PRx.find(q => q.team === team && q.shirt === shirt && q.role_id === rc.id); return r ? r.proficiency : -1; };
       return vs.reduce((best, v) => score(v) > score(best) ? v : best, vs[0]);
@@ -638,9 +649,9 @@ class FootballTaxonomyScreen extends Screen {
       const named = c.kind === 'player' ? players.filter(p => p.class_id === c.id) : [];
       if (named.length === 1) {
         const p = named[0], team = (d.class_teams || []).find(t => t.team === p.team), plan = team && byId.get(team.class_id);
-        let asked = null;
+        let asked = null, sc0 = null, sc = null;
         if (plan) {
-          const sc0 = slotClassOf(plan, boardSlot(plan, p.position, p.slot)), sc = variantFor(sc0, p.team, p.shirt);
+          sc0 = slotClassOf(plan, boardSlot(plan, p.position, p.slot)); sc = variantFor(sc0, p.team, p.shirt);
           const hit = sc && resolve(sc, V, 'var').find(r => r.var === 'role' && !r.against);
           asked = hit && C.find(x => x.code === hit.value);
         }
@@ -665,6 +676,10 @@ class FootballTaxonomyScreen extends Screen {
               return `<span class="cls-role${own ? ' cur' : ''}" title="${esc(this._t('cls_weakest', { card: wk ? wk.title : '', pct: u.weakest_pct }))}">${esc(pl ? pl.title : '')} <b>${u.understanding}</b>${own ? ' · ' + esc(this._t('cls_his_plan')) : ''}</span>`;
             }).join('') + `</div>`;
           })()
+          + (variantsOf(sc0).length ? `<div class="cls-used">${esc(this._t('cls_sheet'))} <select class="cls-sheet" data-team="${esc(p.team)}" data-shirt="${p.shirt}">`
+              + `<option value="">${esc(this._t('cls_sheet_auto', { v: variantFor(sc0, p.team, p.shirt, true).title }))}</option>`
+              + variantsOf(sc0).map(v => `<option value="${v.id}"${p.slot_class_id === v.id ? ' selected' : ''}>${esc(v.title)}</option>`).join('')
+              + `</select></div>` : '')
           + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
       const kids = c._flat || c.kind === 'slot' ? [] : C.filter(x => x.parent_id === c.id);

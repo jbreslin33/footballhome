@@ -89,6 +89,28 @@
     return Object.assign({ 'Content-Type': 'application/json' }, t ? { Authorization: 'Bearer ' + t } : {});
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Mig 5088: what each side's PLAN says for every starter (plan · position class · variant · role · his man ·
+  // the team's lines) — what the engine plays from, against the other side's formation. /api/game/plan = game_team_plan.
+  let plans = [[], []];
+  async function loadPlans(home, away, h, a) {
+    const one = async (team, against) => {
+      try {
+        const r = await fetch('/api/game/plan?team=' + encodeURIComponent(team) + '&against=' + encodeURIComponent(against || ''), { headers: authHeaders() });
+        return r.ok ? await r.json() : [];
+      } catch (e) { return []; }
+    };
+    plans = await Promise.all([one(home, a && a.formation), one(away, h && h.formation)]);
+    paintStates(true);
+  }
+  function planHtml(slot) {
+    const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
+    const team = slot < half ? 0 : 1, p = (plans[team] || []).find((x) => x.ord === (team ? slot - half : slot));
+    if (!p) return '';
+    const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+    const top = fill(stSay('hud_plan'), { plan: p.plan, slot: p.slot });
+    const bits = fill(stSay('hud_plan_detail'), { role: p.role || '—', man: p.man || '—', engage: Math.round(p.engage_m), line: Math.round(p.line_m) });
+    return `<div style="font-size:11px;margin:2px 0 6px;line-height:1.35;"><b>${esc(top)}</b><br><span style="opacity:.8">${esc(bits)}</span></div>`;
+  }
   async function loadTeam(name, fresh) {
     if (!fresh && teamCache[name]) return teamCache[name];
     const r = await fetch('/api/game/roster?team=' + encodeURIComponent(name), { headers: authHeaders() });
@@ -409,7 +431,7 @@
     const sec = statesSections(statesSlot);
     const momentTitle = (code) => ((stTx.moments || []).find((m) => m.code === code) || {}).title || code;
     const head = (t) => `<div style="font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:4px 0 2px;">${esc(t)}</div>`;
-    stBody.innerHTML = head(stSay('hud_reads')) + sec.reads;
+    stBody.innerHTML = planHtml(statesSlot) + head(stSay('hud_reads')) + sec.reads;
     hudL.innerHTML = head(momentTitle('out_of_possession')) + sec.oop + head(momentTitle('to_defend')) + sec.def;
     hudR.innerHTML = head(momentTitle('in_possession')) + sec.ip + head(momentTitle('to_attack')) + sec.att + head(momentTitle('set_piece')) + sec.set;
     hudB.innerHTML = head(stSay('hud_actions')) + `<div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px;">${sec.act}</div>`;
@@ -706,7 +728,7 @@
       // slot numbers from the club API, names from ROSTER.
       for (const k of Object.keys(teamCache)) delete teamCache[k];
       Promise.all([loadTeam(t.home, true), loadTeam(t.away, true)])
-        .then(([h, a]) => { idTeams = [h, a]; applyIdentities(); paintWatchList(); })
+        .then(([h, a]) => { idTeams = [h, a]; applyIdentities(); paintWatchList(); loadPlans(t.home, t.away, h, a); })
         .catch(() => { idTeams = null; applyIdentities(); });
       // The teams' own kits (mig 639): recolour and rebuild the figures.
       if (t.kits && (t.kits[0] || t.kits[1])) {

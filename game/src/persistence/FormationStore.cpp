@@ -251,6 +251,39 @@ std::optional<DemoTeam> loadDemoTeam(const DbConfig& cfg, const std::string& tea
     }
 }
 
+std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& team_name, const std::string& against) {
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_proc WHERE proname = 'game_team_plan'").empty()) return std::nullopt;   // a DB without plans
+        // coach = the plan WROTE his man (a string, "their 6"); a computed one is an object {their, m} and leaves the
+        // shared numbers to decide (they are the owner's table: 9 on 4 or 5 …)
+        const auto rows = tx.exec_params(
+            "SELECT p.ord, p.plan, coalesce(p.spot_x, -1), coalesce(p.spot_y, -1), coalesce(p.their_number, 0), "
+            "       coalesce(jsonb_typeof(game_class_var(game_slot_class(t.plan_class_id, d.position, d.lineup_slot, d.team_id, d.shirt), "
+            "                                            'direct_opponent', $2)) = 'string', false), "
+            "       coalesce(p.engage_m, 0)::float8, coalesce(p.line_shift_m, 0)::float8 "
+            "  FROM game_team_plan($1, $2) p JOIN game_demo_teams t ON t.name = $1 "
+            "  JOIN game_demo_players d ON d.team_id = t.id AND d.shirt = p.shirt ORDER BY p.ord",
+            team_name, against);
+        if (rows.empty()) return std::nullopt;
+        TeamPlan out;
+        for (const auto& r : rows) {
+            const auto ord = static_cast<std::size_t>(r[0].as<int>());
+            if (out.slots.size() <= ord) out.slots.resize(ord + 1);
+            out.plan = r[1].as<std::string>();
+            out.slots[ord] = PlanSlot{r[2].as<int>(), r[3].as<int>(), r[4].as<int>(), r[5].as<bool>()};
+            out.engage_m = r[6].as<double>();
+            out.line_shift_m = r[7].as<double>();
+        }
+        return out;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: plan for '%s' load failed: %s\n", team_name.c_str(), e.what());
+        return std::nullopt;
+    }
+}
+
 core::ModelParams loadModelParams(const DbConfig& cfg) {
     core::ModelParams out;
     try {

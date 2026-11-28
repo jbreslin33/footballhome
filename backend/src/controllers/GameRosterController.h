@@ -16,6 +16,8 @@ public:
 private:
     std::unique_ptr<GameRoster> model_;
     Response handleRoster(const Request& request);
+    Response handlePlan(const Request& request);   // mig 5088: GET /plan?team=&against=
+    Response handleSlotVariant(const Request& request);   // mig 5088: PUT /slot-variant (team sheet: which variant he plays)
     Response handleSavePlayer(const Request& request);
     Response handleSaveLineup(const Request& request);
     Response handleGameCenterLineups(const Request& request);
