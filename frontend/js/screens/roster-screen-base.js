@@ -1291,6 +1291,19 @@ class RosterScreenBase extends Screen {
       return esc(copy('tc_tally', { ok: n[0], rsvp: n[1], dues: n[2], both: n[3] },
         `✅ ${n[0]} · RSVP ${n[1]} · $ ${n[2]} · both ${n[3]}`));
     };
+    // 🧪 trials attended · 📊 practices in the last 3 weeks on every youth box
+    // (mig 3112/3114, owner 11/28 "show on card attendance figures this is
+    // super important"); coloured by the 3-week rate.
+    const figuresLine = (p) => {
+      if (!this.alwaysShowsFigures()) return '';
+      const f = this.selectionFigures(p);
+      if (!f) return '';
+      const tok = { trials: f.trials, trials_held: f.trialsHeld, recent: f.recent, recent_of: f.recentOf, weeks: f.weeks };
+      const v = f.recentOf > 0 ? f.recent / f.recentOf : null;
+      const color = v == null ? '#cbd5e1' : v >= 0.75 ? '#86efac' : v >= 0.5 ? '#fde047' : '#fca5a5';
+      const tip = copy('board_chip_figures_tip', tok, `T = total trials made: ${f.trials} of ${f.trialsHeld} · A3 = practices attended in the last ${f.weeks} weeks: ${f.recent} of ${f.recentOf}`);
+      return `<div data-tc-figures="${esc(p.personId)}" title="${esc(tip)}" style="font-size:11px; font-weight:800; line-height:1.25; color:${color}; white-space:nowrap;">${esc(copy('tc_box_figures', tok, `T: ${f.trials} · A3: ${f.recent}`))}</div>`;
+    };
     const box = (p, col, listTeamIds, groupColor = null) => {
       const pid = Number(p.personId);
       ids.add(pid);
@@ -1313,6 +1326,7 @@ class RosterScreenBase extends Screen {
           ${p.ageGroup ? `<span data-tc-age="${pid}" title="${esc(copy('tc_age_tip', {}, 'Age group this season'))}" style="position:absolute; bottom:-8px; right:4px; font-size:10px; line-height:13px; padding:0 5px; border-radius:6px; font-weight:800; letter-spacing:0.02em;
                background:${p.gender === 'Female' ? '#db2777' : '#1e3a8a'}; color:${p.gender === 'Female' ? '#fce7f3' : '#dbeafe'}; border:1px solid rgba(255,255,255,0.55);">${esc(p.ageGroup)}</span>` : ''}
           <div data-tc-info="${pid}" data-tc-paid="${esc(p.lastPaidAt || '')}" data-tc-paid-amount="${esc(p.lastPaidAmount == null ? '' : p.lastPaidAmount)}" style="font-size:10px; font-weight:700; line-height:1.25;">${window.PersonStanding && PersonStanding.boxLine ? PersonStanding.boxLine(pid, { paidAt: p.lastPaidAt, paidAmount: p.lastPaidAmount }) : ''}</div>
+          ${figuresLine(p)}
         </div>`;
     };
     // ⭐ Starters / 🪑 Bench / 🔄 Reserve (owner 11/27 "for each team lets
@@ -2598,8 +2612,8 @@ class RosterScreenBase extends Screen {
       const f = this.selectionFigures(p);
       if (!f) return '';
       const tok = { trials: f.trials, trials_held: f.trialsHeld, recent: f.recent, recent_of: f.recentOf, weeks: f.weeks };
-      const txt = copy('board_chip_figures', tok, `🧪 ${f.trials} trials · 📊 ${f.recent}/${f.recentOf} last ${f.weeks} wks`);
-      const tip = copy('board_chip_figures_tip', tok, `Trials attended: ${f.trials} of ${f.trialsHeld} · Practices in the last ${f.weeks} weeks: ${f.recent} of ${f.recentOf}`);
+      const txt = copy('board_chip_figures', tok, `T: ${f.trials} · A3: ${f.recent}`);
+      const tip = copy('board_chip_figures_tip', tok, `T = total trials made: ${f.trials} of ${f.trialsHeld} · A3 = practices attended in the last ${f.weeks} weeks: ${f.recent} of ${f.recentOf}`);
       const v = f.recentOf > 0 ? f.recent / f.recentOf : null;
       const color = v == null ? '#94a3b8' : v >= 0.75 ? '#86efac' : v >= 0.5 ? '#fde68a' : '#fca5a5';
       return `<span title="${esc(tip)}" style="font-size:0.62rem; line-height:1.3; font-weight:800; padding:0 5px; border-radius:8px; background:rgba(148,163,184,0.15); color:${color}; white-space:nowrap;">${esc(txt)}</span>`;
