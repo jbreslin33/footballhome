@@ -113,6 +113,8 @@ class FootballTaxonomyScreen extends Screen {
         .cls-box[data-kind="role"] { border-left-color:#a78bfa; }
         .cls-roles { display:flex; flex-wrap:wrap; gap:4px; } .cls-role { font-size:0.74rem; border:1px solid var(--border-color); border-radius:999px; padding:1px 8px; }
         .cls-role.cur { background:var(--primary-color); color:#fff; border-color:transparent; }
+        .cls-role.curated { font-weight:800; } .cls-role.derived { font-style:italic; opacity:0.75; }
+        .cls-more summary { cursor:pointer; font-size:0.74rem; opacity:0.7; } .cls-more { flex-basis:100%; }
         .cls-links { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; margin-top:6px; font-size:0.76rem; }
         .cls-tag { all:unset; cursor:pointer; font-weight:800; font-size:0.72rem; padding:0 7px; border-radius:6px; background:rgba(167,139,250,0.25); }
         .cls-link a { color:#fbbf24; text-decoration:none; }
@@ -553,11 +555,18 @@ class FootballTaxonomyScreen extends Screen {
           asked = hit && C.find(x => x.code === hit.value);
         }
         const mine = PR.filter(r => r.team === p.team && r.shirt === p.shirt).sort((a, b) => b.proficiency - a.proficiency);
-        rolesHtml = `<div class="cls-t">${esc(this._t('cls_roles'))}</div><div class="cls-roles">` + mine.map(r => {
-            const rc = byId.get(r.role_id); if (!rc) return '';
-            const cur = asked && asked.id === rc.id;
-            return `<span class="cls-role${cur ? ' cur' : ''}">${esc(rc.title)} <b>${r.proficiency}</b>${cur ? ' · ' + esc(this._t('cls_current')) : ''}</span>`;
-          }).join('') + `</div>` + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
+        // every role is pointed at (mig 5073): curated + experienced always shown, then his best derived; the rest folded
+        const chip = (r) => {
+          const rc = byId.get(r.role_id); if (!rc) return '';
+          const cur = asked && asked.id === rc.id;
+          return `<span class="cls-role ${r.source || ''}${cur ? ' cur' : ''}" title="${esc(this._t('cls_src_' + (r.source || 'curated')))}">${esc(rc.title)} <b>${r.proficiency}</b>${cur ? ' · ' + esc(this._t('cls_current')) : ''}</span>`;
+        };
+        const known = mine.filter(r => r.source !== 'derived'), der = mine.filter(r => r.source === 'derived');
+        const curDer = asked ? der.filter(r => r.role_id === asked.id) : [];
+        const shown = [...known, ...der.slice(0, 5), ...curDer.filter(r => !der.slice(0, 5).includes(r))];
+        const rest = mine.filter(r => !shown.includes(r));
+        rolesHtml = `<div class="cls-t">${esc(this._t('cls_roles'))}</div><div class="cls-roles">` + shown.map(chip).join('')
+          + (rest.length ? `<details class="cls-more"><summary>+${rest.length}</summary><div class="cls-roles">${rest.map(chip).join('')}</div></details>` : '') + `</div>` + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
       const kids = c._flat ? [] : C.filter(x => x.parent_id === c.id);
       return `<div class="cls-box" id="cls-${c.id}" data-kind="${c.kind}">
