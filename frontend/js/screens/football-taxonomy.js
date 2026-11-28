@@ -72,6 +72,21 @@ class FootballTaxonomyScreen extends Screen {
     div.innerHTML = `
       <style>
         .tx-wrap { padding: var(--space-4); max-width: 1100px; margin: 0 auto; }
+        .tx-wrap.wide { max-width: none; }
+        /* 🔀 State machines: one box per machine, as many across as the screen allows */
+        .sm-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items:start; }
+        .sm-box { border:1px solid var(--border-color); border-top-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:8px 10px; }
+        .sm-box[data-st="engine"] { border-top-color:#22c55e; }
+        .sm-box[data-st="design"] { border-top-color:#94a3b8; }
+        .sm-box .sm-h { font-weight:800; font-size:0.92rem; }
+        .sm-box .sm-sub { font-size:0.74rem; opacity:0.75; margin-top:2px; }
+        .sm-tbl { width:100%; border-collapse:collapse; margin-top:6px; font-size:0.82rem; }
+        .sm-tbl th { text-align:left; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.05em; opacity:0.65; padding:2px 4px; border-bottom:1px solid var(--border-color); }
+        .sm-tbl td { padding:3px 4px; border-bottom:1px solid var(--border-color); vertical-align:top; }
+        .sm-tbl tr:last-child td { border-bottom:none; }
+        .sm-tbl td.sm-more { font-size:0.74rem; opacity:0.85; }
+        .sm-tbl .tx-link { text-align:left; }
+        .sm-tbl a[data-sm-jump] { color:#fbbf24; text-decoration:none; }
         .tx-pills { display:flex; flex-wrap:wrap; gap:6px; margin: 8px 0; }
         .tx-pill { padding:5px 12px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.8rem; min-height:0; min-width:0;
                    border:1px solid var(--border-color); background:transparent; color:var(--text-primary); }
@@ -148,6 +163,8 @@ class FootballTaxonomyScreen extends Screen {
     div.addEventListener('click', (e) => {
       const open = e.target.closest('[data-tx-open]');
       if (open) { e.stopPropagation(); this._open(open.dataset.txOpen, open.dataset.k, open.dataset.sec); return; }
+      const jump = e.target.closest('[data-sm-jump]');
+      if (jump) { e.preventDefault(); let box = this.find('#sm-' + jump.dataset.smJump); if (!box) { this.smMoment = ''; this.smStatus = 'all'; this._render(); box = this.find('#sm-' + jump.dataset.smJump); } if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.animate([{ outline: '3px solid #f59e0b' }, { outline: '3px solid transparent' }], 1600); } return; }
       const b = e.target.closest('[data-tx]');
       if (!b) return;
       const [k, v] = [b.dataset.tx, b.dataset.v];
@@ -257,6 +274,7 @@ class FootballTaxonomyScreen extends Screen {
 
   _render() {
     const el = this.find('#tx-body');
+    if (el) el.classList.toggle('wide', this.tab === 'machines');
     if (!el) return;
     const esc = (v) => this.escapeHtml(String(v == null ? '' : v));
     const head = `<h2 style="margin:0;">${esc(this._t('title'))}</h2>
@@ -317,26 +335,28 @@ class FootballTaxonomyScreen extends Screen {
     const machine = (m) => {
       const states = statesOf.get(m.id) || [], arrows = arrowsOf.get(m.id) || [];
       const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
-      let h = `<div id="sm-${m.id}" style="margin:0 0 14px; padding-left:10px; border-left:3px solid ${m.status === 'engine' ? '#22c55e' : '#94a3b8'};">
-        <div><strong>${esc(m.title)}</strong> ${chip(m.status)}${card(m.concept_id)}${m.engine ? ` <span class="tx-dim tx-code">${esc(m.engine)}</span>` : ''}
-          <span class="tx-dim" style="font-size:0.75rem;">· ${esc(this._t('m_scope_' + m.scope))}</span></div>
-        ${pm ? `<div class="tx-dim" style="font-size:0.78rem;">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
-        ${m.note ? `<div class="tx-dim" style="font-size:0.78rem; max-width:80ch;">${esc(m.note)}</div>` : ''}<ul class="tx-list" style="margin:4px 0;">`;
+      let h = `<div class="sm-box" id="sm-${m.id}" data-st="${m.status}">
+        <div class="sm-h">${esc(m.title)}</div>
+        <div class="sm-sub">${chip(m.status)} ${esc(this._t('m_scope_' + m.scope))}${m.engine ? ` · <span class="tx-code">${esc(m.engine)}</span>` : ''}${card(m.concept_id)}</div>
+        ${pm ? `<div class="sm-sub">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
+        ${m.note ? `<div class="sm-sub">${esc(m.note)}</div>` : ''}
+        <table class="sm-tbl"><thead><tr><th>${esc(this._t('sm_col_state'))}</th><th>${esc(this._t('sm_col_more'))}</th></tr></thead><tbody>`;
       for (const x of states) {
         const xc = x.concept_id != null && ix.concept.get(x.concept_id);
-        const subs = (subsOf.get(x.id) || []).map(s => `<span class="tx-dim" style="font-size:0.78rem;">→ ${esc(this._t('sm_opens'))} <strong>${esc(s.title)}</strong></span>`).join(' ');
-        h += `<li>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title) + card(x.concept_id)}${x.status !== m.status ? ' ' + chip(x.status) : ''}${subs ? ' ' + subs : ''}</li>`;
+        const more = [x.status !== m.status ? chip(x.status) : '', xc && xc.title !== x.title ? this._conceptLink(xc, esc) : '']
+          .concat((subsOf.get(x.id) || []).map(sub => `→ ${esc(this._t('sm_opens'))} <a href="#" data-sm-jump="${sub.id}"><strong>${esc(sub.title)}</strong></a>`)).filter(Boolean).join(' · ');
+        h += `<tr><td>${xc && xc.title === x.title ? this._conceptLink(xc, esc) : esc(x.title)}</td><td class="sm-more">${more}</td></tr>`;
       }
-      h += `</ul>`;
-      if (arrows.length) h += `<div class="tx-dim" style="font-size:0.8rem;">${esc(this._t('m_arrows'))}</div><ul class="tx-list" style="margin:2px 0 4px;">` + arrows.map(t =>
-        `<li>${stName(t.from) || `<em>${esc(this._t('m_any'))}</em>`} → ${stName(t.to) || `<em>${esc(this._t('m_leaves'))}</em>`} <span class="tx-dim">· ${esc(t.label)}</span>${t.status !== m.status ? ' ' + chip(t.status) : ''}${card(t.concept_id)}</li>`).join('') + `</ul>`;
+      h += `</tbody></table>`;
+      if (arrows.length) h += `<table class="sm-tbl"><thead><tr><th colspan="2">${esc(this._t('m_arrows'))}</th></tr></thead><tbody>` + arrows.map(t =>
+        `<tr><td>${stName(t.from) || `<em>${esc(this._t('m_any'))}</em>`} → ${stName(t.to) || `<em>${esc(this._t('m_leaves'))}</em>`}</td><td class="sm-more">${esc(t.label)}${t.status !== m.status ? ' ' + chip(t.status) : ''}${card(t.concept_id)}</td></tr>`).join('') + `</tbody></table>`;
       return h + `</div>`;
     };
     for (const [k, l] of moments.slice(1)) {
       if (this.smMoment && this.smMoment !== k) continue;
       const list = M.filter(m => (k === 'every' ? !momentOf(m) : momentOf(m) === k) && (this.smStatus === 'all' || m.status === this.smStatus));
       if (!list.length) continue;
-      html += `<div class="tx-moment">${esc(l)}</div>` + list.map(machine).join('');
+      html += `<div class="tx-moment">${esc(l)}</div><div class="sm-grid">` + list.map(machine).join('') + `</div>`;
     }
     html += homeless.length
       ? `<details open style="margin-top:12px;"><summary class="tx-principle" style="cursor:pointer;">${esc(this._t('sm_homeless', { n: homeless.length }))}</summary>
