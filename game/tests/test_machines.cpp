@@ -192,3 +192,61 @@ FH_TEST(press_approach_arrival_way_and_duel) {
     FH_EXPECT_EQ(m.of(0, co::MachineId::Press).state, co::press::Asleep);
     FH_EXPECT_EQ(m.of(0, co::MachineId::Duel).state, co::duel::Asleep);
 }
+
+// 11/28 Pass 1 — Shape follows his own read in every phase and never sleeps once he has one; the
+// transition machines wake only in their window (just lost / just won) and say what he is doing.
+FH_TEST(shape_follows_his_read_every_phase) {
+    co::PlayerMachines m;
+    co::MachineSense s; s.job = co::Job::Hold;
+    const std::uint8_t want[6] = {co::shape::InOurShape, co::shape::Spreading, co::shape::InBlock,
+                                  co::shape::GettingBack, co::shape::OurRestart, co::shape::TheirRestart};
+    for (std::uint8_t ph = 0; ph < 6; ++ph) { s.phase = ph; m.update(0, s, ph); FH_EXPECT_EQ(m.of(0, co::MachineId::Shape).state, want[ph]); }
+    s.job = co::Job::Press; s.phase = 2;    // another job drives him: Shape still says where he belongs
+    m.update(0, s, 10);
+    FH_EXPECT_EQ(m.of(0, co::MachineId::Shape).state, co::shape::InBlock);
+    s.phase = 0xFF;                         // no read yet (before the kick-off)
+    m.update(0, s, 11);
+    FH_EXPECT_EQ(m.of(0, co::MachineId::Shape).state, co::shape::Asleep);
+}
+
+FH_TEST(just_lost_win_it_back_counter_press_recover_delay) {
+    co::PlayerMachines m;
+    co::MachineSense s = defending(co::Job::Other);
+    s.phase = 3; s.sg = Fixed64::one(); s.ball = v(0, 0); s.carrier = 20; s.carrier_pos = v(0, 0);
+    s.me = v(5, 0); s.d_ball = Fixed64::fromInt(5); s.ball_rank = 1;        // nearest, 5 m: win it straight back
+    m.update(0, s, 0);
+    FH_EXPECT_EQ(m.of(0, co::MachineId::JustLost).state, co::lost::WinItBack);
+    s.me = v(-10, 0); s.d_ball = Fixed64::fromInt(10); s.ball_rank = 2; s.my_vel = v(4, 0);   // second, going at it
+    m.update(1, s, 0);
+    FH_EXPECT_EQ(m.of(1, co::MachineId::JustLost).state, co::lost::CounterPress);
+    s.me = v(20, 5); s.d_ball = Fixed64::fromInt(21); s.ball_rank = 6; s.my_vel = v(-5, 0);   // ahead of it, running back
+    m.update(2, s, 0);
+    FH_EXPECT_EQ(m.of(2, co::MachineId::JustLost).state, co::lost::RecoverFromAhead);
+    s.me = v(-4, 0); s.my_vel = v(-1, 0);   // goal-side of the carrier, 4 m, backing off: delay
+    m.update(3, s, 0);
+    FH_EXPECT_EQ(m.of(3, co::MachineId::JustLostWays).state, co::lostways::Delay);
+    FH_EXPECT_EQ(m.of(3, co::MachineId::JustLostWays).other, 20);
+    s.phase = 2;                            // the window has gone: asleep at once
+    m.update(0, s, 1);
+    FH_EXPECT_EQ(m.of(0, co::MachineId::JustLost).state, co::lost::Asleep);
+}
+
+FH_TEST(just_won_strike_flank_push_up_spread) {
+    co::PlayerMachines m;
+    co::MachineSense s; s.job = co::Job::Other; s.phase = 1; s.sg = Fixed64::one(); s.ball = v(0, 0);
+    s.me = v(10, 5); s.my_vel = v(6, 0);    // ahead, sprinting forward, central: strike
+    m.update(0, s, 0);
+    FH_EXPECT_EQ(m.of(0, co::MachineId::JustWon).state, co::won::Strike);
+    s.me = v(10, 25);                       // the same, out wide: into the empty flank
+    m.update(1, s, 0);
+    FH_EXPECT_EQ(m.of(1, co::MachineId::JustWon).state, co::won::EmptyFlank);
+    s.me = v(-15, 0); s.my_vel = v(3, 0);   // behind it, moving up: escape, then push up
+    m.update(2, s, 0);
+    FH_EXPECT_EQ(m.of(2, co::MachineId::JustWon).state, co::won::EscapePushUp);
+    s.me = v(-1, 10); s.my_vel = v(0, 3);   // spreading away sideways: make the pitch big
+    m.update(3, s, 0);
+    FH_EXPECT_EQ(m.of(3, co::MachineId::JustWon).state, co::won::MakeBig);
+    s.job = co::Job::Keeper; s.me = v(10, 5); s.my_vel = v(6, 0);   // never the keeper
+    m.update(4, s, 0);
+    FH_EXPECT_EQ(m.of(4, co::MachineId::JustWon).state, co::won::Asleep);
+}

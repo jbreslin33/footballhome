@@ -54,8 +54,9 @@ namespace fh::game::ai::concepts {
 // The machines, by wire number (game_engine_terms kind 'machine', wire_index).
 enum class MachineId : std::uint8_t { Marking = 1, CoverShadow = 2, PressingDistance = 3,
                                       Recover = 4, Press = 5, LooseBall = 6, DoubleTeam = 7, Cover = 8,
-                                      PossessionRead = 9, PressWay = 10, PressArrival = 11, Duel = 12 };
-inline constexpr int kMachineCount = 12;
+                                      PossessionRead = 9, PressWay = 10, PressArrival = 11, Duel = 12,
+                                      Shape = 13, JustLost = 14, JustLostWays = 15, JustWon = 16 };
+inline constexpr int kMachineCount = 16;
 inline constexpr std::uint8_t kAsleep = 0;
 
 namespace marking { enum : std::uint8_t { Asleep = 0, Watching = 1, Zonal = 2, Free = 3 }; }
@@ -82,6 +83,23 @@ namespace pressway { enum : std::uint8_t { Asleep = 0, Straight = 1, Curved = 2,
 namespace arrival { enum : std::uint8_t { Asleep = 0, StopShort = 1, FollowThrough = 2 }; }
 // DUEL — on the man with the ball (within duel_m): contain him, or run with him when he goes.
 namespace duel { enum : std::uint8_t { Asleep = 0, Contain = 1, RunWithHim = 2 }; }
+// 11/28 (owner: "build it with your best judgment and then i can critique") — the State machines tab's
+// proposals, Pass 1: RECOGNITIONS ONLY (they label; nothing in the sim reads them; goldens unchanged).
+// SHAPE — the default layer (owner 11/28: "when a player just slots into the formation … on offense and
+// defense … can be over ridden"): which of his side's shapes he is in, from his own read. Never asleep once
+// he has a read: when another job drives him it still says where his spot is.
+namespace shape { enum : std::uint8_t { Asleep = 0, InOurShape = 1, InBlock = 2, Spreading = 3, GettingBack = 4,
+                                        OurRestart = 5, TheirRestart = 6 }; }
+// JUST LOST IT — counter-press or drop (his read: we have just lost it). Win it straight back = the nearest
+// man, on the ball; counter-press = the second man in, going at it; recover from ahead = ahead of the ball,
+// running back. Collapse the centre / block the lanes: not recognised yet.
+namespace lost { enum : std::uint8_t { Asleep = 0, WinItBack = 1, CounterPress = 2, RecoverFromAhead = 3 }; }
+// JUST LOST IT — what he does: delay (goal-side of the carrier, near, not diving in) or find his man (going
+// to his direct opponent). Screen / stop at source / survive 1v2 / slide out: not recognised yet.
+namespace lostways { enum : std::uint8_t { Asleep = 0, Delay = 1, FindYourMan = 2 }; }
+// JUST WON IT — strike or keep: ahead of the ball sprinting forward (strike; wide = into the empty flank),
+// behind it pushing up (escape, then push up), or spreading away from it (make the pitch big).
+namespace won { enum : std::uint8_t { Asleep = 0, Strike = 1, EmptyFlank = 2, EscapePushUp = 3, MakeBig = 4 }; }
 namespace looseball { enum : std::uint8_t { Asleep = 0, Going = 1 }; }
 namespace doubleteam { enum : std::uint8_t { Asleep = 0, SecondMan = 1 }; }
 namespace cover { enum : std::uint8_t { Asleep = 0, Behind = 1 }; }
@@ -110,6 +128,12 @@ struct MachineSense {
     math::Vec2 me{}, my_vel{};       // where he is and how he moves
     math::Vec2 carrier_pos{}, carrier_face{}, carrier_vel{};   // the carrier's spot, facing and velocity (carrier >= 0)
     bool tackled = false;            // on the ground from a tackle he made
+    // 11/28 — what Pass 1's recognitions read.
+    math::Fixed64 sg{};              // +1 his side attacks +x, -1 attacks -x
+    math::Vec2 ball{};               // the ball, on the ground
+    math::Fixed64 d_ball{};          // his distance to it
+    std::uint8_t ball_rank = 0;      // 1 = his side's nearest to the ball, 2 = second nearest … (0 unknown)
+    math::Vec2 direct_pos{};         // his direct opponent's spot (direct >= 0)
 };
 
 struct MachineState {
@@ -126,6 +150,16 @@ struct MachineParams {
     math::Fixed64 duel_m = math::Fixed64::fromFraction(5, 2);         // on the man with the ball: a duel
     math::Fixed64 run_with_mps = math::Fixed64::fromInt(4);           // the carrier going this fast: run with him
     math::Fixed64 loose_margin_m = math::Fixed64::fromInt(2);         // nearest man this much closer = his side's loose ball
+    // 11/28 Pass 1 recognitions (labels only, [FH] first cuts — owner critiques them on the screens):
+    math::Fixed64 win_back_m = math::Fixed64::fromInt(8);             // the nearest man this close to the ball: win it straight back
+    math::Fixed64 counter_m = math::Fixed64::fromInt(15);             // the second man this close, going at it: counter-press
+    math::Fixed64 back_mps = math::Fixed64::fromInt(2);               // running toward his own goal this fast: getting back
+    math::Fixed64 delay_m = math::Fixed64::fromInt(6);                // goal-side of the carrier this close, not diving in: delay
+    math::Fixed64 find_m = math::Fixed64::fromInt(5);                 // further than this from his man and going to him: find your man
+    math::Fixed64 forward_mps = math::Fixed64::fromInt(3);            // sprinting forward this fast after the regain: strike
+    math::Fixed64 push_mps = math::Fixed64::fromInt(2);               // behind the ball moving up this fast: escape, then push up
+    math::Fixed64 spread_mps = math::Fixed64::fromInt(2);             // moving away from the ball sideways this fast: make it big
+    math::Fixed64 wide_m = math::Fixed64::fromInt(20);                // this far from the middle: the flank
 };
 
 class PlayerMachines {

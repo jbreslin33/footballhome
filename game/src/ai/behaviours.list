@@ -74,6 +74,9 @@ machine_commit
 machine_cover
 machine_cover_shadow
 machine_duel
+machine_just_lost
+machine_just_lost_ways
+machine_just_won
 machine_marking_scheme
 machine_possession_read
 machine_press_approach_arrival
@@ -82,6 +85,7 @@ machine_press_chase_double
 machine_press_way
 machine_pressing_distance
 machine_recover
+machine_shape
 machine_tick
 mark_contain
 mark_follow_dropper
@@ -189,6 +193,7 @@ press_tight_wide_loose_central
 race_arrive_on_time
 read_att_transition
 read_ball_destination
+read_ball_rank
 read_chance_quality
 read_def_transition
 read_get_in_line

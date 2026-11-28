@@ -207,7 +207,7 @@
   }
 
   // ── his states as lines: team phase, his job, every machine that is on ──
-  const MACHINE_KEY = { 1: 'scheme', 2: 'shadow', 3: 'pdist', 4: 'recover', 5: 'press', 6: 'chase', 7: 'double', 8: 'cover', 9: 'possread', 10: 'pressway', 11: 'arrival', 12: 'duel' };
+  const MACHINE_KEY = { 1: 'scheme', 2: 'shadow', 3: 'pdist', 4: 'recover', 5: 'press', 6: 'chase', 7: 'double', 8: 'cover', 9: 'possread', 10: 'pressway', 11: 'arrival', 12: 'duel', 13: 'shape', 14: 'lost', 15: 'lostways', 16: 'won' };
   // The boxes down the left (owner 11/25: "formation is one box … playing style is another box. who has ball
   // is another box … then … a box for main tactical concepts, last box actions right like kick, dribble"):
   // FORMATION = his side's shape out of and in possession (the one he is in green, the other red) and his place;
@@ -215,7 +215,7 @@
   // not the team's — PlayerAgent::read); CONCEPTS = the tactical concepts he is in (pressing distance, cover
   // shadow, press, recover, cover …); ACTIONS = what his body does this moment (pass, carry, shoot, close down …).
   const BOXES = ['formation', 'style', 'possession', 'concepts', 'actions'];
-  const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts', possread: 'possession', pressway: 'concepts', arrival: 'concepts', duel: 'concepts' };
+  const MACHINE_BOX = { scheme: 'style', shadow: 'concepts', pdist: 'concepts', recover: 'concepts', press: 'concepts', chase: 'concepts', double: 'concepts', cover: 'concepts', possread: 'possession', pressway: 'concepts', arrival: 'concepts', duel: 'concepts', shape: 'formation', lost: 'concepts', lostways: 'concepts', won: 'concepts' };
   const CONCEPT_BOX = { 'zonal-marking': 'style', 'direct-opponent': 'style', libero: 'style',
                         'pressing-distance': 'concepts', 'cover-shadow': 'concepts', recover: 'concepts', 'close-down': 'concepts', 'nearest-decides': 'concepts', 'double-team': 'concepts', cover: 'concepts' };
   // ONE source of names (owner 11/28: "align the names"): the 🔀 State machines tab (game_machines /

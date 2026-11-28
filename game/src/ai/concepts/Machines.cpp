@@ -37,6 +37,62 @@ void PlayerMachines::update(core::SlotIndex slot, const MachineSense& s, std::ui
         else if (s.phase == 3) st = possread::TheirsWon;
         set(m, st, -1, tick, true);
     }
+    // ── 11/28 Pass 1: the State machines tab's proposals, as recognitions (labels only) ──
+    const Fixed64 fwd = s.my_vel.x * s.sg;                       // his speed toward their goal (negative = toward ours)
+    const bool ahead = (s.me.x - s.ball.x) * s.sg > Fixed64::zero();   // nearer their goal than the ball is
+    {   // SHAPE — which shape he is in, from his own read; never asleep once he has one
+        // [behaviour: machine_shape]
+        auto& m = me[static_cast<int>(MachineId::Shape) - 1];
+        static constexpr std::uint8_t kOf[6] = {shape::InOurShape, shape::Spreading, shape::InBlock, shape::GettingBack,
+                                                shape::OurRestart, shape::TheirRestart};
+        set(m, s.phase < 6 ? kOf[s.phase] : shape::Asleep, -1, tick, true);
+    }
+    {   // JUST LOST IT — counter-press or drop
+        // [behaviour: machine_just_lost]
+        auto& m = me[static_cast<int>(MachineId::JustLost) - 1];
+        const bool on = s.phase == 3 && !keeper;
+        std::uint8_t st = lost::Asleep;
+        if (on) {
+            const Vec2 to{s.ball.x - s.me.x, s.ball.y - s.me.y};
+            const bool going_at = (s.my_vel.x * to.x + s.my_vel.y * to.y).raw > 0;
+            if (s.ball_rank == 1 && s.d_ball <= p_.win_back_m) st = lost::WinItBack;
+            else if (s.ball_rank == 2 && s.d_ball <= p_.counter_m && going_at) st = lost::CounterPress;
+            else if (ahead && fwd <= -p_.back_mps) st = lost::RecoverFromAhead;
+        }
+        set(m, st, st == lost::WinItBack || st == lost::CounterPress ? static_cast<std::int16_t>(s.carrier) : -1, tick, !on);
+    }
+    {   // JUST LOST IT — what he does: delay, find his man
+        // [behaviour: machine_just_lost_ways]
+        auto& m = me[static_cast<int>(MachineId::JustLostWays) - 1];
+        const bool on = s.phase == 3 && !keeper;
+        std::uint8_t st = lostways::Asleep;
+        std::int16_t who = -1;
+        if (on && s.carrier >= 0) {
+            const Fixed64 dc = math::length(Vec2{s.carrier_pos.x - s.me.x, s.carrier_pos.y - s.me.y});
+            const bool goal_side = (s.carrier_pos.x - s.me.x) * s.sg > Fixed64::zero();   // between him and our goal
+            if (dc <= p_.delay_m && goal_side && fwd <= Fixed64::zero()) { st = lostways::Delay; who = static_cast<std::int16_t>(s.carrier); }
+        }
+        if (on && st == lostways::Asleep && s.direct >= 0) {
+            const Vec2 to{s.direct_pos.x - s.me.x, s.direct_pos.y - s.me.y};
+            const Fixed64 d = math::length(to);
+            if (d > p_.find_m && (s.my_vel.x * to.x + s.my_vel.y * to.y) > d) { st = lostways::FindYourMan; who = static_cast<std::int16_t>(s.direct); }   // > 1 m/s toward him
+        }
+        set(m, st, who, tick, !on);
+    }
+    {   // JUST WON IT — strike or keep
+        // [behaviour: machine_just_won]
+        auto& m = me[static_cast<int>(MachineId::JustWon) - 1];
+        const bool on = s.phase == 1 && !keeper;
+        std::uint8_t st = won::Asleep;
+        if (on) {
+            const Fixed64 away_y = s.me.y >= s.ball.y ? s.my_vel.y : -s.my_vel.y;   // sideways, away from the ball
+            const Fixed64 ay = s.me.y.raw < 0 ? -s.me.y : s.me.y;
+            if (ahead && fwd >= p_.forward_mps) st = ay >= p_.wide_m ? won::EmptyFlank : won::Strike;
+            else if (!ahead && fwd >= p_.push_mps) st = won::EscapePushUp;
+            else if (away_y >= p_.spread_mps) st = won::MakeBig;
+        }
+        set(m, st, -1, tick, !on);
+    }
     {   // MARKING SCHEME
         // [behaviour: machine_marking_scheme]
         auto& m = me[static_cast<int>(MachineId::Marking) - 1];
