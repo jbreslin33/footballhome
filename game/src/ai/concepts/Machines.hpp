@@ -78,11 +78,11 @@ namespace press { enum : std::uint8_t { Asleep = 0, Closing = 1, Arriving = 2 };
 namespace possread { enum : std::uint8_t { Asleep = 0, Ours = 1, OursWon = 2, Theirs = 3, TheirsWon = 4,
                                            LooseOurs = 5, Loose5050 = 6, LooseTheirs = 7, DeadOurs = 8, DeadTheirs = 9 }; }
 // PRESS WAY — how the presser approaches: straight, curved onto a lane (the cover shadow), from his blind side.
-namespace pressway { enum : std::uint8_t { Asleep = 0, Straight = 1, Curved = 2, BlindSide = 3 }; }
+namespace pressway { enum : std::uint8_t { Asleep = 0, Straight = 1, Curved = 2, BlindSide = 3, SprintSlow = 4 }; }   // 11/28: SprintSlow on the page, no rule yet
 // PRESS ARRIVAL — how he finishes the run: stops short (slows into his stand-off) or follows through.
-namespace arrival { enum : std::uint8_t { Asleep = 0, StopShort = 1, FollowThrough = 2 }; }
+namespace arrival { enum : std::uint8_t { Asleep = 0, StopShort = 1, FollowThrough = 2, SideOn = 3, StepToShot = 4 }; }   // 11/28: SideOn, StepToShot on the page, no rule yet
 // DUEL — on the man with the ball (within duel_m): contain him, or run with him when he goes.
-namespace duel { enum : std::uint8_t { Asleep = 0, Contain = 1, RunWithHim = 2 }; }
+namespace duel { enum : std::uint8_t { Asleep = 0, Contain = 1, RunWithHim = 2, OnFeet = 3, Tackle = 4, Shoulder = 5, BlockPath = 6 }; }   // 11/28: 3–6 on the page, no rule yet
 // 11/28 (owner: "build it with your best judgment and then i can critique") — the State machines tab's
 // proposals, Pass 1: RECOGNITIONS ONLY (they label; nothing in the sim reads them; goldens unchanged).
 // SHAPE — the default layer (owner 11/28: "when a player just slots into the formation … on offense and

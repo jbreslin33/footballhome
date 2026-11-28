@@ -125,11 +125,49 @@ def main():
     print(f'\nengine machines with no page row: {len(orphan_m)}' + ''.join(f'\n  {c}' for c in orphan_m))
     print(f'engine machine-states with no page row: {len(orphan_s)}' + ''.join(f'\n  {c}' for c in orphan_s))
 
+    # ── every state is IN THE C++ (owner 11/28: "is the c++ in there too for all etc?"): its leaf is a value of the
+    # engine's own enum for that machine — the MachineId state namespaces (Machines.hpp + Machines.gen.hpp) and, for the
+    # layers sent on their own frames, ai::Phase, ai::Why, concepts::Eyes / MarkStep and the job states.
+    def camel(x):
+        return ''.join(p.capitalize() for p in re.split(r'[^a-zA-Z0-9]+', x) if p)
+    def enum_vals(path, name):
+        with open(os.path.join(ROOT, path), encoding='utf-8') as f:
+            m = re.search(r'enum\s+class\s+' + name + r'\b[^{]*\{(.*?)\}', strip_comments(f.read()), re.S)
+        return {v.split('=')[0].strip() for v in m.group(1).split(',') if v.strip()} if m else set()
+    NS = {'marking_scheme': 'marking', 'cover_shadow': 'shadow', 'pressing_distance': 'pdist', 'loose_ball': 'looseball',
+          'double_team': 'doubleteam', 'possession_read': 'possread', 'press_way': 'pressway', 'press_arrival': 'arrival',
+          'just_lost': 'lost', 'just_lost_ways': 'lostways', 'just_won': 'won'}
+    ALIAS = {'double_team.second': 'SecondMan', 'keeper.punt': 'KeeperPunt', 'keeper.position': 'KeeperPosition',
+             'keeper.dive': 'KeeperDive', 'on_ball.restart': 'TakeRestart', 'on_ball.corner': 'CornerKick'}
+    LAYER = {'phase': enum_vals('game/src/ai/TeamPhase.hpp', 'Phase'), 'on_ball': enum_vals('game/src/ai/Orders.hpp', 'Why'),
+             'keeper': enum_vals('game/src/ai/Orders.hpp', 'Why'), 'eyes': enum_vals('game/src/ai/concepts/Marking.hpp', 'Eyes'),
+             'mark_step': enum_vals('game/src/ai/concepts/Marking.hpp', 'MarkStep')}
+    job_states = {r[0] for r in psql("SELECT code FROM game_engine_terms WHERE kind = 'state'")}
+    not_in_cpp = []
+    for mcode, scode, secode in srows:
+        if not secode or '.' not in secode:
+            continue
+        mec, leaf = secode.split('.', 1)
+        if leaf == 'asleep':
+            continue
+        want = ALIAS.get(secode, camel(leaf))
+        if mec == 'job':
+            ok = leaf in job_states
+        elif mec in LAYER:
+            ok = want in LAYER[mec]
+        else:
+            ok = want in states.get(NS.get(mec, mec), [])
+        if not ok:
+            not_in_cpp.append((mcode, scode, secode))
+    print(f'\nstates NOT in the C++ enums: {len(not_in_cpp)}')
+    for row in not_in_cpp:
+        print(f'  {row[0]}/{row[1]}: {row[2]!r}')
+
     refs = [r for r in srows if re.fullmatch(r'c\d+', r[1])]
     print(f'\nstates still coded as catalogue concepts (cNNN): {len(refs)} '
           f'({sum(1 for r in refs if r[2])} of them already carry a real engine name in engine_code)')
 
-    ok = not (no_name or no_id or unwired_m or unwired_s or bad_m or bad_s or orphan_m or orphan_s)
+    ok = not (no_name or no_id or unwired_m or unwired_s or bad_m or bad_s or orphan_m or orphan_s or not_in_cpp)
     print('\ncheck_machine_sync: ' + ('OK' if ok else 'OUT OF SYNC (report only)'))
     return 1 if (STRICT and not ok) else 0
 
