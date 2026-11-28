@@ -186,8 +186,11 @@ class RostersScreen extends Screen {
 
   // Boys / Girls open in Rank order — the coach's ranking, set by RSVPs for
   // the winter teams (owner 11/4: "not alpha order"); Men / Women A–Z.
+  // Youth boards open on 🧪 Trials — trials made, then practices present in
+  // the last 3 weeks (owner 11/28 "order by trials, present at reg practice";
+  // mig 3112).  Was 🔢 coach rank.
   _defaultSort() {
-    return (this.teamsPill === 'boys' || this.teamsPill === 'girls') ? 'rank' : 'alpha';
+    return (this.teamsPill === 'boys' || this.teamsPill === 'girls') ? 'trials' : 'alpha';
   }
 
   // Men's Team view: 🤝 Committed and 🧪 Trials only (owner 11/19 "get rid
