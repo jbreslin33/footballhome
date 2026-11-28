@@ -566,7 +566,16 @@ class FootballTaxonomyScreen extends Screen {
         const shown = [...known, ...der.slice(0, 5), ...curDer.filter(r => !der.slice(0, 5).includes(r))];
         const rest = mine.filter(r => !shown.includes(r));
         rolesHtml = `<div class="cls-t">${esc(this._t('cls_roles'))}</div><div class="cls-roles">` + shown.map(chip).join('')
-          + (rest.length ? `<details class="cls-more"><summary>+${rest.length}</summary><div class="cls-roles">${rest.map(chip).join('')}</div></details>` : '') + `</div>` + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
+          + (rest.length ? `<details class="cls-more"><summary>+${rest.length}</summary><div class="cls-roles">${rest.map(chip).join('')}</div></details>` : '') + `</div>` + (() => {   // his understanding of his slot in every plan (mig 5075): the slot's cards × what he knows × familiarity
+            const U = (d.class_understanding || []).filter(u => u.team === p.team && u.shirt === p.shirt).sort((a, b) => b.understanding - a.understanding);
+            if (!U.length) return '';
+            return `<div class="cls-t">${esc(this._t('cls_understands'))}</div><div class="cls-roles">` + U.map(u => {
+              const pl = byId.get(u.plan_id), wk = u.weakest != null && ix.concept.get(u.weakest);
+              const own = plan && pl && pl.id === plan.id;
+              return `<span class="cls-role${own ? ' cur' : ''}" title="${esc(this._t('cls_weakest', { card: wk ? wk.title : '', pct: u.weakest_pct }))}">${esc(pl ? pl.title : '')} <b>${u.understanding}</b>${own ? ' · ' + esc(this._t('cls_his_plan')) : ''}</span>`;
+            }).join('') + `</div>`;
+          })()
+          + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
       const kids = c._flat ? [] : C.filter(x => x.parent_id === c.id);
       return `<div class="cls-box" id="cls-${c.id}" data-kind="${c.kind}">
