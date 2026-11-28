@@ -79,6 +79,21 @@ class FootballTaxonomyScreen extends Screen {
         .sm-box[data-st="engine"] { border-top-color:#22c55e; }
         .sm-box[data-st="design"] { border-top-color:#94a3b8; }
         .sm-box .sm-h { font-weight:800; font-size:0.92rem; }
+        .sm-title { all:unset; cursor:pointer; display:block; font-weight:800; font-size:0.92rem; margin-bottom:6px; }
+        .sm-title:hover { text-decoration:underline; }
+        .sm-cells { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; }
+        .sm-cell { cursor:pointer; text-align:left; font:600 0.78rem/1.25 inherit; padding:5px 7px; border-radius:6px; min-height:0; min-width:0;
+                   border:1px solid var(--border-color); background:rgba(255,255,255,0.04); color:var(--text-primary); }
+        .sm-cell[data-st="engine"] { border-left:3px solid #22c55e; }
+        .sm-cell[data-st="design"] { border-left:3px solid #94a3b8; opacity:0.8; }
+        .sm-cell:hover { background:rgba(255,255,255,0.1); }
+        .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
+        .sm-pop[hidden] { display:none; }
+        .sm-pop-box { position:relative; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:12px; padding:14px 16px;
+                      max-width:560px; width:100%; max-height:80vh; overflow:auto; font-size:0.86rem; }
+        .sm-pop-box h3 { margin:0 26px 4px 0; font-size:1rem; }
+        .sm-pop-box ul { margin:4px 0 8px 18px; padding:0; }
+        .sm-pop-x { all:unset; position:absolute; top:6px; right:8px; cursor:pointer; font-size:1.3rem; line-height:1; padding:2px 8px; }
         .sm-box .sm-sub { font-size:0.74rem; opacity:0.75; margin-top:2px; }
         .sm-tbl { width:100%; border-collapse:collapse; margin-top:6px; font-size:0.82rem; }
         .sm-tbl th { text-align:left; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.05em; opacity:0.65; padding:2px 4px; border-bottom:1px solid var(--border-color); }
@@ -169,6 +184,17 @@ class FootballTaxonomyScreen extends Screen {
     div.addEventListener('click', (e) => {
       const open = e.target.closest('[data-tx-open]');
       if (open) { e.stopPropagation(); this._open(open.dataset.txOpen, open.dataset.k, open.dataset.sec); return; }
+      const pop = e.target.closest('[data-sm-pop]');
+      if (pop) {
+        e.preventDefault();
+        const box = this.find('.sm-pop');
+        if (!box) return;
+        if (pop.dataset.smPop === 'x' || !this._smPopHtml) { box.hidden = true; return; }
+        box.querySelector('.sm-pop-body').innerHTML = this._smPopHtml(pop.dataset.smPop);
+        box.hidden = false;
+        return;
+      }
+      if (e.target.classList && e.target.classList.contains('sm-pop')) { e.target.hidden = true; return; }
       const jump = e.target.closest('[data-sm-jump]');
       if (jump) { e.preventDefault(); let box = this.find('#sm-' + jump.dataset.smJump); if (!box) { this.smMoment = ''; this.smStatus = 'all'; this._render(); box = this.find('#sm-' + jump.dataset.smJump); } if (box) { box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.animate([{ outline: '3px solid #f59e0b' }, { outline: '3px solid transparent' }], 1600); } return; }
       const b = e.target.closest('[data-tx]');
@@ -341,33 +367,45 @@ class FootballTaxonomyScreen extends Screen {
     html += `<div class="tx-pills">` + moments.map(([k, l]) => `<button type="button" class="tx-pill ${this.smMoment === k ? 'on' : ''}" data-tx="smm" data-v="${k}">${esc(l)}<span class="n">${cnt(k)}</span></button>`).join('') + `</div>`;
     html += `<div class="tx-pills">` + [['all', 'sm_all'], ['engine', 'sm_f_engine'], ['design', 'sm_f_design']]
       .map(([k, l]) => `<button type="button" class="tx-pill ${this.smStatus === k ? 'on' : ''}" data-tx="sms" data-v="${k}">${esc(this._t(l))}</button>`).join('') + `</div>`;
+    // Owner 11/28: "box with title of state machine. then cells in box with each state. lets just have the states and
+    // leave out the details of the states but allow for hyper link popup." The box is the title + one cell per state;
+    // tap the title or a state for everything else (sm-pop).
     const machine = (m) => {
-      const states = statesOf.get(m.id) || [], arrows = arrowsOf.get(m.id) || [];
-      const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
+      const states = (statesOf.get(m.id) || []).filter(x => x.code !== 'asleep');   // every machine rests asleep: not a cell
       let h = `<div class="sm-box" id="sm-${m.id}" data-st="${m.status}">
-        <div class="sm-h">${esc(m.title)}</div>
-        <div class="sm-sub">${chip(m.status)} ${esc(this._t('m_scope_' + m.scope))}${m.engine ? ` · <span class="tx-code">${esc(m.engine)}</span>` : ''}${card(m.concept_id)}</div>
-        ${pm ? `<div class="sm-sub">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</div>` : ''}
-        ${m.note ? `<div class="sm-sub">${esc(m.note)}</div>` : ''}
-        <table class="sm-tbl"><thead><tr><th>${esc(this._t('sm_col_state'))}</th><th>${esc(this._t('sm_col_more'))}</th></tr></thead><tbody>`;
-      let num = 0;
+        <button type="button" class="sm-title" data-sm-pop="m:${m.id}">${esc(m.title)}</button><div class="sm-cells">`;
       for (const x of states) {
-        const xc = x.concept_id != null && ix.concept.get(x.concept_id);
-        const more = [x.status !== m.status ? chip(x.status) : '']
-          .concat((subsOf.get(x.id) || []).map(sub => `→ ${esc(this._t('sm_opens'))} <a href="#" data-sm-jump="${sub.id}"><strong>${esc(sub.title)}</strong></a>`)).filter(Boolean).join(' · ');
-        // its own card first (bold) when it has a different name, then the cards that hang under it (mig 5047)
-        const own = xc || null;   // owner 11/28 "very confusing … i see 6 states": a state's own card is a chip like the others
-        const cards = (own ? [own] : []).concat((cardsOf.get(x.id) || []).map(id => ix.concept.get(id)).filter(c => c && c !== own));
-        num += 1;
-        h += `<tr><td><span class="sm-state"><span class="sm-n">${num}</span>${esc(x.title)}</span>`
-          + (cards.length ? `<div class="sm-cards"><span class="sm-cards-k">${esc(this._t('sm_cards'))}:</span>${cards.map(c => c === own ? `<strong>${this._conceptLink(c, esc)}</strong>` : this._conceptLink(c, esc)).join('')}</div>` : '')
-          + `</td><td class="sm-more">${more}</td></tr>`;
+        h += `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`;
       }
-      h += `</tbody></table>`;
-      if (arrows.length) h += `<table class="sm-tbl"><thead><tr><th colspan="2">${esc(this._t('m_arrows'))}</th></tr></thead><tbody>` + arrows.map(t =>
-        `<tr><td>${stName(t.from) || `<em>${esc(this._t('m_any'))}</em>`} → ${stName(t.to) || `<em>${esc(this._t('m_leaves'))}</em>`}</td><td class="sm-more">${esc(t.label)}${t.status !== m.status ? ' ' + chip(t.status) : ''}${card(t.concept_id)}</td></tr>`).join('') + `</tbody></table>`;
-      return h + `</div>`;
+      return h + `</div></div>`;
     };
+    // the popup's body for a machine or a state — every detail the box no longer shows
+    this._smPopHtml = (key) => {
+      const [kind, idStr] = key.split(':'), id = Number(idStr);
+      const card = (cid) => { const c = cid != null && ix.concept.get(cid); return c ? this._conceptLink(c, esc) : ''; };
+      if (kind === 'm') {
+        const m = mById.get(id); if (!m) return '';
+        const ps = sById.get(m.parent_state_id), pm = ps && mById.get(ps.machine_id);
+        const arrows = (arrowsOf.get(m.id) || []).filter(t => t.to == null || !sById.get(t.to));
+        return `<h3>${esc(m.title)}</h3><div class="sm-sub">${chip(m.status)} ${esc(this._t('m_scope_' + m.scope))}${m.engine ? ` · <span class="tx-code">${esc(m.engine)}</span>` : ''}</div>`
+          + (m.note ? `<p>${esc(m.note)}</p>` : '')
+          + (pm ? `<p class="sm-sub">${esc(this._t('sm_inside', { m: pm.title, s: ps.title }))}</p>` : '')
+          + (m.concept_id != null ? `<p>${card(m.concept_id)}</p>` : '')
+          + (arrows.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))}</div><ul>` + arrows.map(t => `<li>${esc(t.label)}</li>`).join('') + `</ul>` : '');
+      }
+      const x = sById.get(id); if (!x) return '';
+      const m = mById.get(x.machine_id);
+      const into = (arrowsOf.get(x.machine_id) || []).filter(t => t.to === x.id);
+      const out = (arrowsOf.get(x.machine_id) || []).filter(t => t.from === x.id);
+      const cards = [x.concept_id].concat(cardsOf.get(x.id) || []).filter(v => v != null);
+      const subs = subsOf.get(x.id) || [];
+      return `<h3>${esc(x.title)}</h3><div class="sm-sub">${chip(x.status)} ${m ? esc(m.title) : ''}${x.engine ? ` · <span class="tx-code">${esc(x.engine)}</span>` : ''}</div>`
+        + (into.length ? `<div class="sm-sub">${esc(this._t('m_arrows'))}</div><ul>` + into.map(t => `<li>${t.from != null && sById.get(t.from) ? esc(sById.get(t.from).title) + ' → ' : ''}${esc(t.label)}</li>`).join('') + `</ul>` : '')
+        + (out.length ? `<ul>` + out.map(t => `<li>→ ${t.to != null && sById.get(t.to) ? esc(sById.get(t.to).title) : '…'} · ${esc(t.label)}</li>`).join('') + `</ul>` : '')
+        + (cards.length ? `<div class="sm-sub">${esc(this._t('sm_cards'))}</div><div class="sm-cards">${[...new Set(cards)].map(card).join('')}</div>` : '')
+        + (subs.length ? `<div class="sm-sub">${esc(this._t('sm_col_more'))}</div>` + subs.map(sb => `<button type="button" class="sm-title" data-sm-pop="m:${sb.id}">${esc(sb.title)}</button>`).join('') : '');
+    };
+    html += `<div class="sm-pop" hidden><div class="sm-pop-box"><button type="button" class="sm-pop-x" data-sm-pop="x">×</button><div class="sm-pop-body"></div></div></div>`;
     for (const [k, l] of moments.slice(1)) {
       if (this.smMoment && this.smMoment !== k) continue;
       const list = M.filter(m => (k === 'every' ? !momentOf(m) : momentOf(m) === k) && (this.smStatus === 'all' || m.status === this.smStatus));
