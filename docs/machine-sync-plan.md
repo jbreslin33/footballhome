@@ -302,3 +302,24 @@ states off the shape; 19 machines and 207 states with no engine_code. Still `STR
   player list), out of possession + we lose it (left), in possession + we win it + set pieces (right), what he is
   doing (bottom: job, decision, off the ball, kick).
 - Brain.cpp / behaviours.list / index.html untouched in this step (the other session's WIP still uncommitted).
+
+## 13. Classes drive the engine — pass 2, first cut (11/28, migs 5080–5089)
+
+Owner: "build it all". What a plan class says now reaches the match, at kickoff, when the club DB has
+`physics.plan.drive = 1` (the harness's scratch DB has no row, so its goldens never move).
+
+- **Classes** (🧱 Classes tab, game_classes): `pitch` (static lines, all measured from THEIR goal — theirBox 16.5 m,
+  halfwayLine = length / 2 …), `plan` (team-wide: shape, lineOfEngagement → a Pitch line, defensiveLine, freeMen),
+  `slot` (one class per numbered position: root plans all 11, a child plan only where it changes the job, extending the
+  nearest up its chain — Klopp_433_9 extends Generic_433_9), slot **variants** (Klopp_false_9 / Klopp_running_9: the
+  team sheet's pick, game_demo_players.slot_class_id, else the role the man rates best in), `role`, `player`.
+- Any variable can be set **against** one formation (game_class_vars.against). directOpponent is computed for every root
+  slot × every formation (same lane, facing line — game_refresh_direct_opponents) and a coach's value wins.
+- **game_team_plan(team, against)** is the one read: per starter his position class, spot, his man's number; the team's
+  line of engagement and line shift. The engine (GameServer::applyPlans) and the HUD (/api/game/plan) both read it.
+- **What it drives** (behaviours.list + game_engine_behaviours): `block_plan_defensive_line` (the block that much higher /
+  deeper than its formation's generic plan), `press_plan_line_of_engagement` (no presser while their man on the ball is
+  nearer his own goal than the line), `do_plan_matchup` (a coach's directOpponent beats the shared numbers for that man);
+  plus the spot override on the formation base.
+- **Not yet**: realism measured with plans on (fh-game-match against the club DB); methods (pressTrigger, angle, runs)
+  driving behaviour; generic slots' roles beyond the wingers / 9; the 🎯 Tactics plans (tactic_plans) feeding classes.
