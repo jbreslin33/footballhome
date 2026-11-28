@@ -57,6 +57,7 @@ class FootballTaxonomyScreen extends Screen {
     this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
     this.smStatus = 'all';  // all | engine | design
     this.clsTag = '';       // 🧱 Classes: '' = the tree, else a tag (e.g. '9')
+    this.clsVs = '';        // 🧱 Classes: the formation we face ('' = any) — vars set against it win (mig 5083)
     this.search = '';
     this.plevel = 'all';    // 📜 Principles: all | general | operational | fundamental | sub | federations
     this.engine = 'all';    // ⚙️ Engine list: all | concept | unnamed | fudge | read | classes
@@ -257,6 +258,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'reach') this.reach = v;
       else if (k === 'kind') this.kind = v;
       else if (k === 'clstag') this.clsTag = v;
+      else if (k === 'clsvs') this.clsVs = v;
       else if (k === 'smm') this.smMoment = v;
       else if (k === 'sms') this.smStatus = v;
       else if (k === 'engine') this.engine = v;
@@ -524,9 +526,13 @@ class FootballTaxonomyScreen extends Screen {
     const V = d.class_vars || [], Mt = d.class_methods || [];
     const chain = (c) => { const out = []; for (let x = c, n = 0; x && n < 12; n++) { out.push(x); x = byId.get(x.parent_id); } return out; };
     const key = (r, k) => (r.position || '') + '|' + r[k];
-    const resolve = (c, rows, k) => {   // most specific wins: walk from the root down, children overwrite
-      const res = new Map();
-      for (const x of chain(c).reverse()) for (const r of rows.filter(r => r.class_id === x.id)) res.set(key(r, k), Object.assign({ from: x }, r));
+    const vs = this.clsVs || '';
+    const resolve = (c, rows, k) => {   // most specific wins: walk from the root down, children overwrite; in each class
+      const res = new Map();            // its any-formation rows, then its rows against the formation we face (mig 5083)
+      for (const x of chain(c).reverse()) {
+        const mine = rows.filter(r => r.class_id === x.id && (!r.against || r.against === vs));
+        for (const r of mine.filter(r => !r.against).concat(mine.filter(r => r.against))) res.set(key(r, k), Object.assign({ from: x }, r));
+      }
       return [...res.values()];
     };
     const pos = (p) => p ? `<span class="cls-pos">${esc(p.replace('#', ' ·'))}</span>` : `<span class="cls-pos all">${esc(this._t('cls_methods_team'))}</span>`;
@@ -562,6 +568,11 @@ class FootballTaxonomyScreen extends Screen {
         const ex = /^[\d.]+$/.test(r.value.expr) ? `${r.value.expr} m` : r.value.expr;
         return line(t.type, posP(r.position) + esc(name), esc(ex), [r.value.m != null && r.var !== 'length' ? fromGoal(r.value.m) : '', r.note].filter(Boolean).join(' — '), fromTitle);
       }
+      // a man (or men) of theirs: directOpponent = their LB (derived from the boards, or the coach's call)
+      if (r.value && typeof r.value === 'object' && 'their' in r.value) {
+        const who = Array.isArray(r.value.their) ? (r.value.their.length ? r.value.their.map(x => 'their ' + x).join(', ') : '—') : 'their ' + r.value.their;
+        return line(t.type, posP(r.position) + esc(name), esc(who), [r.value.m != null ? this._t('cls_m_apart', { m: r.value.m }) : '', r.note, r.source === 'derived' ? 'derived' : '', r.against ? 'vs ' + r.against : ''].filter(Boolean).join(' — '), fromTitle);
+      }
       // a pointer at another class's member: lineOfEngagement = Pitch.halfwayLine
       if (r.value && typeof r.value === 'object' && r.value.ref) {
         const rc = C.find(z => z.code === r.value.ref), tv = V.find(z => rc && z.class_id === rc.id && z.var === r.value.var);
@@ -570,7 +581,7 @@ class FootballTaxonomyScreen extends Screen {
           [tv && tv.value && tv.value.m != null ? fromGoal(tv.value.m) : '', r.note].filter(Boolean).join(' — '), fromTitle);
       }
       const unit = t.unit && r.var === 'line_depth' ? `${t.unit} (≈${Math.round(Number(r.value) * 1.05)} m)` : '';
-      return line(t.type, posP(r.position) + esc(name), esc(value), [unit, r.note].filter(Boolean).join(' — '), fromTitle);
+      return line(t.type, posP(r.position) + esc(name), esc(value), [unit, r.note, r.against ? 'vs ' + r.against : ''].filter(Boolean).join(' — '), fromTitle);
     };
     const methLine = (r, fromTitle) => {
       const t = sig('method', r.method), cd = r.concept_id != null && ix.concept.get(r.concept_id);
@@ -659,6 +670,10 @@ class FootballTaxonomyScreen extends Screen {
     html += `<div class="tx-pills"><button type="button" class="tx-pill ${!this.clsTag ? 'on' : ''}" data-tx="clstag" data-v="">${esc(this._t('cls_tree'))}</button>`
       + `<span class="tx-dim" style="font-size:0.75rem; align-self:center;">${esc(this._t('cls_by_number'))}:</span>`
       + allTags.map(t => `<button type="button" class="tx-pill ${this.clsTag === t ? 'on' : ''}" data-tx="clstag" data-v="${esc(t)}">${esc(t.replace('ar:', '🇦🇷 '))}<span class="n">${TG.filter(x => x.tag === t).length}</span></button>`).join('') + `</div>`;
+    // the formation we face: plans show what they do against it (owner 11/28: "they always have diff defense depending on opponent formation")
+    html += `<div class="tx-pills"><span class="tx-dim" style="font-size:0.75rem; align-self:center;">${esc(this._t('cls_vs'))}:</span>`
+      + ['', ...(d.class_against || [])].map(f => `<button type="button" class="tx-pill ${vs === f ? 'on' : ''}" data-tx="clsvs" data-v="${esc(f)}">${esc(f || this._t('cls_vs_any'))}</button>`).join('')
+      + `</div><div class="tx-dim" style="font-size:0.78rem; margin:-4px 0 10px;">${esc(this._t('cls_vs_note'))}</div>`;
     if (this.clsTag) {   // every class with this tag, wherever it sits in the tree (one parent, many tags)
       const hit = C.filter(c => tagsOf(c).includes(this.clsTag));
       return html + `<div class="tx-dim" style="font-size:0.82rem; margin:4px 0 10px;">${esc(this._t('cls_tag_intro', { tag: this.clsTag }))}</div><div class="cls-grid">`

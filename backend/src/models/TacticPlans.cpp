@@ -219,8 +219,10 @@ json TacticPlans::taxonomy() {
           'plan_player_classes', (SELECT json_agg(json_build_object('id', c.id, 'kind', c.kind, 'code', c.code, 'title', c.title, 'parent_id', c.parent_id,
                                                         'source', gs.title, 'source_kind', gs.kind, 'formation', c.formation_code, 'note', c.note) ORDER BY c.sort_order, c.id)
                         FROM game_classes c LEFT JOIN game_sources gs ON gs.id = c.source_id),
-          'class_vars', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'var', var, 'value', value, 'note', note))
+          'class_vars', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'var', var, 'value', value, 'note', note,
+                                                        'against', against, 'source', source))
                            FROM game_class_vars),
+          'class_against', (SELECT json_agg(code ORDER BY sort_order, id) FROM formations),
           'class_methods', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'method', method, 'machine', machine_code,
                                                               'state', state_code, 'concept_id', concept_id, 'how', how)) FROM game_class_methods),
           'class_teams', (SELECT json_agg(json_build_object('team', name, 'class_id', plan_class_id)) FROM game_demo_teams WHERE plan_class_id IS NOT NULL),
