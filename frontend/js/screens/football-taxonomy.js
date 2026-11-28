@@ -90,6 +90,8 @@ class FootballTaxonomyScreen extends Screen {
         .sm-root { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; font-size:0.85rem; }
         .sm-root .sm-title { display:inline; margin:0; }
         .sm-root .sm-cell { display:inline-block; }
+        .sm-root .sm-cell.on { background:var(--primary-color); color:#fff; border-color:transparent; }
+        .sm-root .sm-cell.off { opacity:0.45; }
         .sm-has { opacity:0.6; font-size:0.7rem; }
         .sm-cells { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; }
         .sm-cell { cursor:pointer; text-align:left; font:600 0.78rem/1.25 inherit; padding:5px 7px; border-radius:6px; min-height:0; min-width:0;
@@ -431,7 +433,7 @@ class FootballTaxonomyScreen extends Screen {
     // his possession read, alone at the top; each of its states leads into the moment it opens.
     const ROOT = { out_of_possession: ['theirs'], to_defend: ['theirs-won'], in_possession: ['ours'], to_attack: ['ours-won'], set_piece: ['dead-ours', 'dead-theirs'] };
     const pr = M.find(x => x.code === 'possession-read');
-    if (pr && !this.smMoment) {
+    if (pr) {   // owner 11/28: "why not show all states on whose ball is it? dont hide stuff" — always, every view
       const secOf = (code) => Object.keys(ROOT).find(k => ROOT[k].includes(code));
       html += `<div class="sm-box sm-rootbox" data-st="${pr.status}"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button><div class="sm-cells">`
         + (statesOf.get(pr.id) || []).filter(x => x.code !== 'asleep').map(x => {
@@ -445,12 +447,23 @@ class FootballTaxonomyScreen extends Screen {
       if (!list.length) continue;
       // top of the tree: a machine whose parent machine is not in this group; the rest nest inside
       const inGroup = new Set(list.map(m => m.id));
-      const top = list.filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); });
+      // nothing hidden (owner 11/28): the machines this moment's machines run INSIDE are drawn too (all their states),
+      // up the chain, so the tree reads from the top — e.g. What is his job right now? → Press → approach → run in
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const id of [...inGroup]) {
+          const ps = sById.get((mById.get(id) || {}).parent_state_id);
+          if (ps && ps.machine_id !== pr?.id && !inGroup.has(ps.machine_id)) { inGroup.add(ps.machine_id); grew = true; }
+        }
+      }
+      const top = M.filter(m => inGroup.has(m.id)).filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); });
       // the root (owner 11/28: "on out of possession technically we need to know we don't have ball right so that
       // would be at top?" · "same with in possession?"): each moment IS a state of his possession read
-      const roots = pr ? (ROOT[k] || []).map(c => S.find(x => x.machine_id === pr.id && x.code === c)).filter(Boolean) : [];
-      const rootHtml = roots.length ? `<div class="sm-root"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button> → `
-        + roots.map(x => `<button type="button" class="sm-cell" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`).join(' ') + `</div>` : '';
+      // every state of his possession read, this moment's highlighted, the rest dimmed — nothing hidden
+      const mine = new Set(ROOT[k] || []);
+      const rootHtml = pr && mine.size ? `<div class="sm-root"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button> → `
+        + (statesOf.get(pr.id) || []).filter(x => x.code !== 'asleep').map(x =>
+            `<button type="button" class="sm-cell${mine.has(x.code) ? ' on' : ' off'}" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`).join(' ') + `</div>` : '';
       html += `<div class="tx-moment" id="sm-sec-${k}">${esc(l)}</div>${rootHtml}<div class="sm-grid">` + top.map(m => machine(m, inGroup)).join('') + `</div>`;
     }
     html += homeless.length
