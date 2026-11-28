@@ -90,8 +90,8 @@ class FootballTaxonomyScreen extends Screen {
         .sm-root { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 8px; font-size:0.85rem; }
         .sm-root .sm-title { display:inline; margin:0; }
         .sm-root .sm-cell { display:inline-block; }
-        .sm-root .sm-cell.on { background:var(--primary-color); color:#fff; border-color:transparent; }
-        .sm-root .sm-cell.off { opacity:0.45; }
+        .sm-rootbox .sm-cell.on { background:var(--primary-color); color:#fff; border-color:transparent; }
+        .sm-rootbox .sm-cell.off { opacity:0.45; }
         .sm-has { opacity:0.6; font-size:0.7rem; }
         .sm-cells { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:4px; }
         .sm-cell { cursor:pointer; text-align:left; font:600 0.78rem/1.25 inherit; padding:5px 7px; border-radius:6px; min-height:0; min-width:0;
@@ -438,7 +438,8 @@ class FootballTaxonomyScreen extends Screen {
       html += `<div class="sm-box sm-rootbox" data-st="${pr.status}"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button><div class="sm-cells">`
         + (statesOf.get(pr.id) || []).filter(x => x.code !== 'asleep').map(x => {
             const sec = secOf(x.code);
-            return `<button type="button" class="sm-cell" data-st="${x.status}" ${sec ? `data-sm-sec="${sec}"` : `data-sm-pop="s:${x.id}"`}>${esc(x.title)}${sec ? ` <span class="sm-has">→ ${esc(((d.moments || []).find(mm => mm.code === sec) || {}).title || sec)}</span>` : ''}</button>`;
+            const lit = this.smMoment && sec === this.smMoment;   // owner 11/28: one Possession box — the picked moment's state lit
+            return `<button type="button" class="sm-cell${lit ? ' on' : this.smMoment ? ' off' : ''}" data-st="${x.status}" ${sec ? `data-sm-sec="${sec}"` : `data-sm-pop="s:${x.id}"`}>${esc(x.title)}${sec ? ` <span class="sm-has">→ ${esc(((d.moments || []).find(mm => mm.code === sec) || {}).title || sec)}</span>` : ''}</button>`;
           }).join('') + `</div></div>`;
     }
     for (const [k, l] of moments.slice(1)) {
@@ -459,12 +460,7 @@ class FootballTaxonomyScreen extends Screen {
       const top = M.filter(m => inGroup.has(m.id)).filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); });
       // the root (owner 11/28: "on out of possession technically we need to know we don't have ball right so that
       // would be at top?" · "same with in possession?"): each moment IS a state of his possession read
-      // every state of his possession read, this moment's highlighted, the rest dimmed — nothing hidden
-      const mine = new Set(ROOT[k] || []);
-      const rootHtml = pr && mine.size ? `<div class="sm-root"><button type="button" class="sm-title" data-sm-pop="m:${pr.id}">${esc(pr.title)}</button> → `
-        + (statesOf.get(pr.id) || []).filter(x => x.code !== 'asleep').map(x =>
-            `<button type="button" class="sm-cell${mine.has(x.code) ? ' on' : ' off'}" data-st="${x.status}" data-sm-pop="s:${x.id}">${esc(x.title)}</button>`).join(' ') + `</div>` : '';
-      html += `<div class="tx-moment" id="sm-sec-${k}">${esc(l)}</div>${rootHtml}<div class="sm-grid">` + top.map(m => machine(m, inGroup)).join('') + `</div>`;
+      html += `<div class="tx-moment" id="sm-sec-${k}">${esc(l)}</div><div class="sm-grid">` + top.map(m => machine(m, inGroup)).join('') + `</div>`;
     }
     html += homeless.length
       ? `<details open style="margin-top:12px;"><summary class="tx-principle" style="cursor:pointer;">${esc(this._t('sm_homeless', { n: homeless.length }))}</summary>
