@@ -216,6 +216,16 @@ json TacticPlans::taxonomy() {
           'machine_states', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'code', code, 'title', title,
                                                                'concept_id', concept_id, 'status', status, 'engine', engine_code)
                                              ORDER BY machine_id, sort_order, id) FROM game_machine_states),
+          'classes', (SELECT json_agg(json_build_object('id', c.id, 'kind', c.kind, 'code', c.code, 'title', c.title, 'parent_id', c.parent_id,
+                                                        'source', gs.title, 'source_kind', gs.kind, 'formation', c.formation_code, 'note', c.note) ORDER BY c.sort_order, c.id)
+                        FROM game_classes c LEFT JOIN game_sources gs ON gs.id = c.source_id),
+          'class_vars', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'var', var, 'value', value, 'note', note))
+                           FROM game_class_vars),
+          'class_methods', (SELECT json_agg(json_build_object('class_id', class_id, 'position', position, 'method', method, 'machine', machine_code,
+                                                              'state', state_code, 'concept_id', concept_id, 'how', how)) FROM game_class_methods),
+          'class_teams', (SELECT json_agg(json_build_object('team', name, 'class_id', plan_class_id)) FROM game_demo_teams WHERE plan_class_id IS NOT NULL),
+          'class_players', (SELECT json_agg(json_build_object('team', t.name, 'shirt', p.shirt, 'name', p.name, 'position', p.position, 'class_id', p.player_class_id))
+                              FROM game_demo_players p JOIN game_demo_teams t ON t.id = p.team_id WHERE p.player_class_id IS NOT NULL),
           'machine_state_concepts', (SELECT json_agg(json_build_object('state_id', state_id, 'concept_id', concept_id) ORDER BY state_id, sort_order)
                                      FROM game_machine_state_concepts),
           'machine_transitions', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'from', from_state_id, 'to', to_state_id,

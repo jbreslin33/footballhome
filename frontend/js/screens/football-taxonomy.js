@@ -99,6 +99,17 @@ class FootballTaxonomyScreen extends Screen {
         .sm-cell[data-st="engine"] { border-left:3px solid #22c55e; }
         .sm-cell[data-st="design"] { border-left:3px solid #94a3b8; opacity:0.8; }
         .sm-cell:hover { background:rgba(255,255,255,0.1); }
+        .cls-grid { display:grid; gap:10px; grid-template-columns:1fr; }
+        .cls-box { border:1px solid var(--border-color); border-left-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:8px 10px; }
+        .cls-box[data-kind="plan"] { border-left-color:#38bdf8; } .cls-box[data-kind="player"] { border-left-color:#f59e0b; }
+        .cls-h { font-weight:800; font-size:0.95rem; } .cls-ext { font-weight:600; font-size:0.75rem; opacity:0.7; }
+        .cls-t { font-size:0.68rem; text-transform:uppercase; letter-spacing:0.06em; opacity:0.65; margin:8px 0 2px; font-weight:800; }
+        .cls-tbl { width:100%; border-collapse:collapse; font-size:0.8rem; } .cls-tbl td { padding:2px 6px 2px 0; vertical-align:top; border-bottom:1px solid var(--border-color); }
+        .cls-tbl tr.inh { opacity:0.55; } .cls-tbl tr.own td:first-child { box-shadow: inset 3px 0 0 #22c55e; padding-left:6px; }
+        .cls-pos { display:inline-block; min-width:2.6em; font-weight:700; font-size:0.72rem; } .cls-pos.all { opacity:0.6; font-weight:500; }
+        .cls-from { font-size:0.7rem; opacity:0.75; white-space:nowrap; } .cls-note { opacity:0.65; font-size:0.72rem; }
+        .cls-used { font-size:0.74rem; opacity:0.8; margin-top:6px; }
+        .cls-kids { margin:10px 0 2px 12px; padding-left:10px; border-left:2px dashed var(--border-color); display:grid; gap:8px; }
         .sm-meta { display:block; font-weight:500; font-size:0.66rem; opacity:0.6; margin-top:2px; }
         .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
         .sm-pop[hidden] { display:none; }
@@ -334,7 +345,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -346,6 +357,7 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'more') body = this._moreHtml(esc);
     else if (this.tab === 'learning') body = this._learningHtml(esc);
     else if (this.tab === 'machines') body = this._machinesHtml(esc);
+    else if (this.tab === 'classes') body = this._classesHtml(esc);
     else body = this._engineHtml(esc);
     el.innerHTML = head + this._syncHtml(esc) + `<div class="tx-pills">${tabs}</div>` + body;
     if (this.tab === 'concepts') this._renderConceptList();
@@ -479,6 +491,49 @@ class FootballTaxonomyScreen extends Screen {
       : `<div class="tx-dim" style="margin-top:12px;">${esc(this._t('sm_homeless_none'))}</div>`;
     const all = d.concepts || [];
     html += `<div class="tx-dim" style="font-size:0.8rem; margin-top:6px; max-width:80ch;">${esc(this._t('sm_not_machines', { s: all.filter(c => c.kind === 'style').length, c: all.filter(c => c.kind === 'call').length }))}</div>`;
+    return html;
+  }
+
+  // ── 🧱 Classes (mig 5065; owner 11/28: "each interpretation is a class … with vars and methods … inheritance … the
+  // players are classes too"): plan classes (formations → interpretations → coaches) and player classes (archetypes →
+  // individuals). Each box: who it is from, what it SETS, what it INHERITS (and from which class), who uses it.
+  _classesHtml(esc) {
+    const d = this.data, ix = this._index();
+    const C = d.classes || [], byId = new Map(C.map(c => [c.id, c]));
+    const V = d.class_vars || [], Mt = d.class_methods || [];
+    const chain = (c) => { const out = []; for (let x = c, n = 0; x && n < 12; n++) { out.push(x); x = byId.get(x.parent_id); } return out; };
+    const key = (r, k) => (r.position || '') + '|' + r[k];
+    const resolve = (c, rows, k) => {   // most specific wins: walk from the root down, children overwrite
+      const res = new Map();
+      for (const x of chain(c).reverse()) for (const r of rows.filter(r => r.class_id === x.id)) res.set(key(r, k), Object.assign({ from: x }, r));
+      return [...res.values()];
+    };
+    const pos = (p) => p ? `<span class="cls-pos">${esc(p)}</span>` : `<span class="cls-pos all">${esc(this._t('cls_all'))}</span>`;
+    const val = (v) => typeof v === 'object' && v !== null ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(', ') : String(v);
+    const card = (cid) => { const c = cid != null && ix.concept.get(cid); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
+    const varLabel = (r) => r.var.startsWith('knows:') ? this._t('cls_knows') + ' ' + (r.note || r.var.slice(6)) : r.var.replace(/_/g, ' ');
+    const box = (c) => {
+      const vars = resolve(c, V, 'var'), meths = resolve(c, Mt, 'method');
+      const own = (r) => r.from === c;
+      const vRow = (r) => `<tr class="${own(r) ? 'own' : 'inh'}"><td>${pos(r.position)}</td><td>${esc(varLabel(r))}</td><td>${esc(r.var.startsWith('knows:') ? r.value + '%' : val(r.value))}${r.note && !r.var.startsWith('knows:') ? ` <span class="cls-note">${esc(r.note)}</span>` : ''}</td><td class="cls-from">${own(r) ? esc(this._t('cls_sets')) : '↑ ' + esc(r.from.title)}</td></tr>`;
+      const mRow = (r) => `<tr class="${own(r) ? 'own' : 'inh'}"><td>${pos(r.position)}</td><td>${esc(r.method.replace(/_/g, ' '))}()</td><td>${esc(r.how)}${card(r.concept_id)}</td><td class="cls-from">${own(r) ? esc(this._t('cls_sets')) : '↑ ' + esc(r.from.title)}</td></tr>`;
+      const used = c.kind === 'plan' ? (d.class_teams || []).filter(t => t.class_id === c.id).map(t => t.team)
+                                      : (d.class_players || []).filter(p => p.class_id === c.id).map(p => `${p.name} (${p.team})`);
+      const kids = C.filter(x => x.parent_id === c.id);
+      return `<div class="cls-box" data-kind="${c.kind}">
+          <div class="cls-h">${esc(c.title)}${c.parent_id ? ` <span class="cls-ext">${esc(this._t('cls_extends'))} ${esc(byId.get(c.parent_id).title)}</span>` : ''}</div>
+          <div class="sm-sub">${c.source ? esc(c.source) : esc(this._t('cls_no_source'))}${c.formation ? ' · ' + esc(c.formation) : ''}</div>
+          ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
+          ${vars.length ? `<div class="cls-t">${esc(this._t('cls_vars'))}</div><table class="cls-tbl">${vars.sort((a, b) => own(b) - own(a)).map(vRow).join('')}</table>` : ''}
+          ${meths.length ? `<div class="cls-t">${esc(this._t('cls_methods'))}</div><table class="cls-tbl">${meths.sort((a, b) => own(b) - own(a)).map(mRow).join('')}</table>` : ''}
+          ${used.length ? `<div class="cls-used">${esc(this._t('cls_used_by'))} ${used.length > 12 ? used.length : used.map(esc).join(' · ')}</div>` : ''}
+          ${kids.length ? `<div class="cls-kids">${kids.map(box).join('')}</div>` : ''}
+        </div>`;
+    };
+    let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 12px; max-width:85ch;">${esc(this._t('cls_intro'))}</div>`;
+    for (const k of ['plan', 'player']) {
+      html += `<div class="tx-moment">${esc(this._t('cls_kind_' + k))}</div><div class="cls-grid">` + C.filter(c => c.kind === k && !c.parent_id).map(box).join('') + `</div>`;
+    }
     return html;
   }
 
