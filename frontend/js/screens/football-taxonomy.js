@@ -462,7 +462,13 @@ class FootballTaxonomyScreen extends Screen {
           if (ps && ps.machine_id !== pr?.id && !inGroup.has(ps.machine_id)) { inGroup.add(ps.machine_id); grew = true; }
         }
       }
-      const top = M.filter(m => inGroup.has(m.id)).filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); });
+      // the chain a player goes through (owner 11/28: "i thought the next thing is they go into their generic shape?"):
+      // Possession (the box at the top) → Shape → Formation → Role — Shape and Formation head every moment's section
+      if (k !== 'every') for (const code of ['decisions-hold_block', 'formation']) { const mm = M.find(x => x.code === code); if (mm) inGroup.add(mm.id); }
+      const CHAIN = ['decisions-hold_block', 'formation', 'role'];
+      const rank = (m) => { const i = CHAIN.indexOf(m.code); return i < 0 ? 99 : i; };
+      const top = M.filter(m => inGroup.has(m.id)).filter(m => { const ps = sById.get(m.parent_state_id); return !ps || !inGroup.has(ps.machine_id); })
+        .sort((a, b) => rank(a) - rank(b));
       // the root (owner 11/28: "on out of possession technically we need to know we don't have ball right so that
       // would be at top?" · "same with in possession?"): each moment IS a state of his possession read
       html += `<div class="tx-moment" id="sm-sec-${k}">${esc(l)}</div><div class="sm-grid">` + top.map(m => machine(m, inGroup)).join('') + `</div>`;
