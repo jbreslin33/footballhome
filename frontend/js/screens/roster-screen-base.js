@@ -2572,12 +2572,39 @@ class RosterScreenBase extends Screen {
     return { s, rsvp, attendance, trials, dues, score };
   }
 
+  // Youth boards show the figures chip on every card (BoysRosterScreen).
+  alwaysShowsFigures() { return false; }
+
+  // Trials attended this club year + practices made in the policy's recent
+  // window (mig 3112, 21 days); null before the board's selection data loads.
+  selectionFigures(p) {
+    const s = (this._data && this._data.selection && p && p.personId != null) ? this._data.selection[String(p.personId)] : null;
+    const pol = (this._data && this._data.selectionPolicy) || null;
+    const days = pol && Number(pol.recentDays) > 0 ? Number(pol.recentDays) : 21;
+    if (!s) return this._data && this._data.selection ? { trials: 0, trialsHeld: 0, recent: 0, recentOf: 0, weeks: Math.round(days / 7) } : null;
+    return { trials: s.trials || 0, trialsHeld: s.trialsHeld || 0, recent: s.recentAttended || 0, recentOf: s.recentExpected || 0, weeks: Math.round(days / 7) };
+  }
+
   // The chip the 📊 / 🧪 / ⭐ sort puts on each card ('' on other sorts).
   selectionChipHtml(p) {
     const order = this.sortOrder;
-    if (!['rsvp', 'attendance', 'trials', 'score'].includes(order) || !p || p.personId == null) return '';
+    if (!p || p.personId == null) return '';
     const esc = RosterScreenBase.escapeHtml;
     const copy = (tier, tokens, fb) => (window.MessageCopy && MessageCopy.block('roster_sheet', tier, tokens)) || fb;
+    // 🧪 Trials sort, and every youth card on any other sort but 📝 📊 ⭐ (mig
+    // 3112, owner 11/28 "show on card attendance figures this is super
+    // important"): trials attended + practices made in the last 3 weeks.
+    if (order === 'trials' || (this.alwaysShowsFigures() && !['rsvp', 'attendance', 'score'].includes(order))) {
+      const f = this.selectionFigures(p);
+      if (!f) return '';
+      const tok = { trials: f.trials, trials_held: f.trialsHeld, recent: f.recent, recent_of: f.recentOf, weeks: f.weeks };
+      const txt = copy('board_chip_figures', tok, `🧪 ${f.trials} trials · 📊 ${f.recent}/${f.recentOf} last ${f.weeks} wks`);
+      const tip = copy('board_chip_figures_tip', tok, `Trials attended: ${f.trials} of ${f.trialsHeld} · Practices in the last ${f.weeks} weeks: ${f.recent} of ${f.recentOf}`);
+      const v = f.recentOf > 0 ? f.recent / f.recentOf : null;
+      const color = v == null ? '#94a3b8' : v >= 0.75 ? '#86efac' : v >= 0.5 ? '#fde68a' : '#fca5a5';
+      return `<span title="${esc(tip)}" style="font-size:0.62rem; line-height:1.3; font-weight:800; padding:0 5px; border-radius:8px; background:rgba(148,163,184,0.15); color:${color}; white-space:nowrap;">${esc(txt)}</span>`;
+    }
+    if (!['rsvp', 'attendance', 'score'].includes(order)) return '';
     const parts = this.selectionParts(p);
     const s = parts.s || { attended: 0, expected: 0, trials: 0, trialsHeld: 0, rsvpAnswered: 0, rsvpAsked: 0 };
     const pct = (v) => v == null ? '—' : `${Math.round(v * 100)}%`;
@@ -2658,7 +2685,9 @@ class RosterScreenBase extends Screen {
       missing = (r) => RosterScreenBase.commitRank(r.player.personId) === 4;
     } else if (order === 'age') {
       missing = (r) => RosterScreenBase.ageNumber(r.player) == null;
-    } else if (['rsvp', 'attendance', 'trials', 'score'].includes(order)) {
+    } else if (order === 'trials') {   // mig 3112: counts, so only "no figures at all" is missing
+      missing = (r) => !(this._data && this._data.selection && this._data.selection[String(r.player.personId)]);
+    } else if (['rsvp', 'attendance', 'score'].includes(order)) {
       missing = (r) => this.selectionParts(r.player)[order] == null;
     } else if (order === 'official' && this.officialPositions(col)) {
       const pos = this.officialPositions(col);
@@ -2738,7 +2767,17 @@ class RosterScreenBase extends Screen {
         return alpha(a, b);
       });
     }
-    if (order === 'rsvp' || order === 'attendance' || order === 'trials' || order === 'score') {
+    if (order === 'trials') {
+      // Most trials attended, then most practices in the last 3 weeks, then
+      // A–Z (mig 3112, owner 11/28 "rank them by how many saturday or sunday
+      // trial they have showed to and then by total practices made in last 3 weeks").
+      const fig = (r) => this.selectionFigures(r.player) || { trials: 0, recent: 0 };
+      return ranked.sort((a, b) => {
+        const fa = fig(a), fb = fig(b);
+        return (fb.trials - fa.trials) || (fb.recent - fa.recent) || alpha(a, b);
+      });
+    }
+    if (order === 'rsvp' || order === 'attendance' || order === 'score') {
       // Best first; nothing to measure sorts last; ties → more measured, then A–Z.
       const val = (r) => {
         const pt = this.selectionParts(r.player);

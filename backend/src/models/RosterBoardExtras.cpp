@@ -194,17 +194,20 @@ void RosterBoardExtras::attach(nlohmann::json& body, const char* logTag) {
         nlohmann::json sel = nlohmann::json::object();
         if (!seen.empty()) {
             for (const auto& r : db->query(
-                "SELECT person_id, attended, expected, trials, trials_held, rsvp_answered, rsvp_asked "
+                "SELECT person_id, attended, expected, trials, trials_held, rsvp_answered, rsvp_asked, "
+                "       recent_attended, recent_expected "
                 "  FROM fh_selection_scores($1::int[])", {arr}))
                 sel[r["person_id"].c_str()] = {
                     {"attended", r["attended"].as<int>()}, {"expected", r["expected"].as<int>()},
                     {"trials", r["trials"].as<int>()}, {"trialsHeld", r["trials_held"].as<int>()},
-                    {"rsvpAnswered", r["rsvp_answered"].as<int>()}, {"rsvpAsked", r["rsvp_asked"].as<int>()}};
+                    {"rsvpAnswered", r["rsvp_answered"].as<int>()}, {"rsvpAsked", r["rsvp_asked"].as<int>()},
+                    // mig 3112: practices in the last recent_practice_days (21)
+                    {"recentAttended", r["recent_attended"].as<int>()}, {"recentExpected", r["recent_expected"].as<int>()}};
         }
         body["selection"] = std::move(sel);
         for (const auto& r : db->query(
             "SELECT p.trials_weight::float8 AS tw, p.attendance_weight::float8 AS aw, p.dues_weight::float8 AS dw, "
-            "       p.rsvp_weight::float8 AS rw, p.dues_months_to_zero::float8 AS mz, "
+            "       p.rsvp_weight::float8 AS rw, p.dues_months_to_zero::float8 AS mz, p.recent_practice_days AS rd, "
             "       (SELECT d.monthly_dues_usd::float8 FROM dues_policies d "
             "         WHERE d.club_id = p.club_id AND d.club_section_id IS NULL AND d.effective_from <= now() "
             "         ORDER BY d.effective_from DESC LIMIT 1) AS monthly "
@@ -214,7 +217,7 @@ void RosterBoardExtras::attach(nlohmann::json& body, const char* logTag) {
             body["selectionPolicy"] = {
                 {"trialsWeight", r["tw"].as<double>()}, {"attendanceWeight", r["aw"].as<double>()},
                 {"duesWeight", r["dw"].as<double>()}, {"rsvpWeight", r["rw"].as<double>()},
-                {"duesMonthsToZero", r["mz"].as<double>()},
+                {"duesMonthsToZero", r["mz"].as<double>()}, {"recentDays", r["rd"].as<int>()},
                 {"monthlyDues", r["monthly"].is_null() ? 0.0 : r["monthly"].as<double>()}};
     } catch (const std::exception& e) {
         std::cerr << "[" << logTag << "] selection scores attach failed: " << e.what() << std::endl;
