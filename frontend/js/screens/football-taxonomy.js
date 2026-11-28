@@ -345,7 +345,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -499,7 +499,7 @@ class FootballTaxonomyScreen extends Screen {
   // individuals). Each box: who it is from, what it SETS, what it INHERITS (and from which class), who uses it.
   _classesHtml(esc) {
     const d = this.data, ix = this._index();
-    const C = d.classes || [], byId = new Map(C.map(c => [c.id, c]));
+    const C = d.plan_player_classes || [], byId = new Map(C.map(c => [c.id, c]));
     const V = d.class_vars || [], Mt = d.class_methods || [];
     const chain = (c) => { const out = []; for (let x = c, n = 0; x && n < 12; n++) { out.push(x); x = byId.get(x.parent_id); } return out; };
     const key = (r, k) => (r.position || '') + '|' + r[k];
