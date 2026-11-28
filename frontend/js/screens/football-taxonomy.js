@@ -56,6 +56,7 @@ class FootballTaxonomyScreen extends Screen {
     this.kind = '';         // '' | behaviour | style | call (game_concepts.kind, mig 5026/5029)
     this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
     this.smStatus = 'all';  // all | engine | design
+    this.clsTag = '';       // 🧱 Classes: '' = the tree, else a tag (e.g. '9')
     this.search = '';
     this.plevel = 'all';    // 📜 Principles: all | general | operational | fundamental | sub | federations
     this.engine = 'all';    // ⚙️ Engine list: all | concept | unnamed | fudge | read | classes
@@ -112,6 +113,9 @@ class FootballTaxonomyScreen extends Screen {
         .cls-box[data-kind="role"] { border-left-color:#a78bfa; }
         .cls-roles { display:flex; flex-wrap:wrap; gap:4px; } .cls-role { font-size:0.74rem; border:1px solid var(--border-color); border-radius:999px; padding:1px 8px; }
         .cls-role.cur { background:var(--primary-color); color:#fff; border-color:transparent; }
+        .cls-links { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; margin-top:6px; font-size:0.76rem; }
+        .cls-tag { all:unset; cursor:pointer; font-weight:800; font-size:0.72rem; padding:0 7px; border-radius:6px; background:rgba(167,139,250,0.25); }
+        .cls-link a { color:#fbbf24; text-decoration:none; }
         .cls-kids { margin:10px 0 2px 12px; padding-left:10px; border-left:2px dashed var(--border-color); display:grid; gap:8px; }
         .sm-meta { display:block; font-weight:500; font-size:0.66rem; opacity:0.6; margin-top:2px; }
         .sm-pop { position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:1000; display:flex; align-items:center; justify-content:center; padding:16px; }
@@ -211,6 +215,8 @@ class FootballTaxonomyScreen extends Screen {
     div.addEventListener('click', (e) => {
       const open = e.target.closest('[data-tx-open]');
       if (open) { e.stopPropagation(); this._open(open.dataset.txOpen, open.dataset.k, open.dataset.sec); return; }
+      const cj = e.target.closest('[data-cls-jump]');
+      if (cj) { e.preventDefault(); this.clsTag = ''; this._render(); const el = this.find('#cls-' + cj.dataset.clsJump); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.animate([{ outline: '3px solid #f59e0b' }, { outline: '3px solid transparent' }], 1600); } return; }
       const secj = e.target.closest('[data-sm-sec]');
       if (secj) { e.preventDefault(); const el = this.find('#sm-sec-' + secj.dataset.smSec); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const pop = e.target.closest('[data-sm-pop]');
@@ -239,6 +245,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'moment') this.moment = v;
       else if (k === 'reach') this.reach = v;
       else if (k === 'kind') this.kind = v;
+      else if (k === 'clstag') this.clsTag = v;
       else if (k === 'smm') this.smMoment = v;
       else if (k === 'sms') this.smStatus = v;
       else if (k === 'engine') this.engine = v;
@@ -515,6 +522,16 @@ class FootballTaxonomyScreen extends Screen {
     const val = (v) => typeof v === 'object' && v !== null ? Object.entries(v).map(([a, b]) => `${a} ${b}`).join(', ') : String(v);
     const card = (cid) => { const c = cid != null && ix.concept.get(cid); return c ? ' · ' + this._conceptLink(c, esc) : ''; };
     const varLabel = (r) => r.var.startsWith('knows:') ? this._t('cls_knows') + ' ' + (r.note || r.var.slice(6)) : r.var.replace(/_/g, ' ');
+    const L = d.class_links || [], TG = d.class_tags || [];
+    const tagsOf = (c) => TG.filter(t => t.class_id === c.id).map(t => t.tag);
+    const linksHtml = (c) => {
+      const out = L.filter(l => l.from === c.id).map(l => ({ l, other: byId.get(l.to), dir: 'out' }))
+        .concat(L.filter(l => l.to === c.id).map(l => ({ l, other: byId.get(l.from), dir: 'in' })));
+      const tags = tagsOf(c);
+      if (!out.length && !tags.length) return '';
+      return `<div class="cls-links">${tags.map(t => `<button type="button" class="cls-tag" data-tx="clstag" data-v="${esc(t)}">${esc(t.replace('ar:', '🇦🇷 '))}</button>`).join('')}`
+        + out.filter(o => o.other).map(o => `<span class="cls-link">${esc(this._t('cls_link_' + o.l.kind + (o.dir === 'in' && (o.l.kind === 'plays_like' || o.l.kind === 'defined_against') ? '_in' : '')))} <a href="#" data-cls-jump="${o.other.id}">${esc(o.other.title)}</a>${o.l.note ? ` <span class="cls-note">(${esc(o.l.note)})</span>` : ''}</span>`).join('') + `</div>`;
+    };
     const box = (c) => {
       const vars = resolve(c, V, 'var'), meths = resolve(c, Mt, 'method');
       const own = (r) => r.from === c;
@@ -542,19 +559,29 @@ class FootballTaxonomyScreen extends Screen {
             return `<span class="cls-role${cur ? ' cur' : ''}">${esc(rc.title)} <b>${r.proficiency}</b>${cur ? ' · ' + esc(this._t('cls_current')) : ''}</span>`;
           }).join('') + `</div>` + (asked ? `<div class="cls-used">${esc(this._t('cls_asked', { plan: plan.title, role: asked.title }))}${mine.some(r => r.role_id === asked.id) ? '' : ' ' + esc(this._t('cls_not_his'))}</div>` : '');
       }
-      const kids = C.filter(x => x.parent_id === c.id);
-      return `<div class="cls-box" data-kind="${c.kind}">
+      const kids = c._flat ? [] : C.filter(x => x.parent_id === c.id);
+      return `<div class="cls-box" id="cls-${c.id}" data-kind="${c.kind}">
           <div class="cls-h">${esc(c.title)}${c.parent_id ? ` <span class="cls-ext">${esc(this._t('cls_extends'))} ${esc(byId.get(c.parent_id).title)}</span>` : ''}</div>
           <div class="sm-sub">${c.source ? esc(c.source) : esc(this._t('cls_no_source'))}${c.formation ? ' · ' + esc(c.formation) : ''}</div>
           ${c.note ? `<div class="sm-sub">${esc(c.note)}</div>` : ''}
           ${vars.length ? `<div class="cls-t">${esc(this._t('cls_vars'))}</div><table class="cls-tbl">${vars.sort((a, b) => own(b) - own(a)).map(vRow).join('')}</table>` : ''}
           ${meths.length ? `<div class="cls-t">${esc(this._t('cls_methods'))}</div><table class="cls-tbl">${meths.sort((a, b) => own(b) - own(a)).map(mRow).join('')}</table>` : ''}
           ${rolesHtml}
+          ${linksHtml(c)}
           ${used.length ? `<div class="cls-used">${esc(this._t('cls_used_by'))} ${used.length > 12 ? used.length : used.map(esc).join(' · ')}</div>` : ''}
           ${kids.length ? `<div class="cls-kids">${kids.map(box).join('')}</div>` : ''}
         </div>`;
     };
     let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 12px; max-width:85ch;">${esc(this._t('cls_intro'))}</div>`;
+    const allTags = [...new Set(TG.map(t => t.tag))].sort((a, b) => (parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, ''))) || a.localeCompare(b));
+    html += `<div class="tx-pills"><button type="button" class="tx-pill ${!this.clsTag ? 'on' : ''}" data-tx="clstag" data-v="">${esc(this._t('cls_tree'))}</button>`
+      + `<span class="tx-dim" style="font-size:0.75rem; align-self:center;">${esc(this._t('cls_by_number'))}:</span>`
+      + allTags.map(t => `<button type="button" class="tx-pill ${this.clsTag === t ? 'on' : ''}" data-tx="clstag" data-v="${esc(t)}">${esc(t.replace('ar:', '🇦🇷 '))}<span class="n">${TG.filter(x => x.tag === t).length}</span></button>`).join('') + `</div>`;
+    if (this.clsTag) {   // every class with this tag, wherever it sits in the tree (one parent, many tags)
+      const hit = C.filter(c => tagsOf(c).includes(this.clsTag));
+      return html + `<div class="tx-dim" style="font-size:0.82rem; margin:4px 0 10px;">${esc(this._t('cls_tag_intro', { tag: this.clsTag }))}</div><div class="cls-grid">`
+        + hit.map(c => { const saved = c; return box(Object.assign({}, saved, { _flat: true })); }).join('') + `</div>`;
+    }
     for (const k of ['plan', 'role', 'player']) {
       html += `<div class="tx-moment">${esc(this._t('cls_kind_' + k))}</div><div class="cls-grid">` + C.filter(c => c.kind === k && !c.parent_id).map(box).join('') + `</div>`;
     }
