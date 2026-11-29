@@ -103,7 +103,7 @@ namespace formation_2_3_5_ip { inline constexpr std::uint8_t Asleep = 0, F235Ip 
 // 45 Formation
 namespace formation { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F433 = 2, F4231 = 3, F451 = 4, F352 = 5, F343 = 6, F532 = 7, F541 = 8, F424 = 9, F3223 = 10, F235 = 11, F325 = 12, F235Ip = 13, F3232 = 14; }
 // 46 Which side of the 1st?
-namespace cover_side { inline constexpr std::uint8_t Asleep = 0, Left = 1, Right = 2; }
+namespace cover_side { inline constexpr std::uint8_t Asleep = 0, Left = 1, Right = 2, Behind = 3; }
 
 // A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
 struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };

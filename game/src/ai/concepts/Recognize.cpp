@@ -55,11 +55,14 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         for (int q = 0; q < n; ++q)
             if (team[q] != team[owner]) { const double d = dist(v2(w.player(q).pos), v2(w.player(owner).pos)); if (d < press_on_owner) { press_on_owner = d; presser = q; } }
 
-    // DEFENDING LAYERS (owner 11/28: "man on ball man is 1st then on either side is 2nd then 1 more removed is 3rd etc"):
-    // for each side, its 1st = the man going to the ball (press / chase, nearest the ball), else its man nearest the ball;
-    // every other outfielder is on the 1st's left or right (facing up the pitch) and ranked out from him on that side —
-    // 1 = a 2nd, 2 = a 3rd, more = 4th+. Read for both sides every tick; Role uses it when HIS read is their ball.
-    std::array<int, 32> layer{}, side{};   // layer 1 = 1st, 2 = 2nd, 3 = 3rd, 4 = 4th+; side +1 left / −1 right
+    // DEFENDING LAYERS (owner 11/28: "man on ball man is 1st then on either side is 2nd then 1 more removed is 3rd etc" ·
+    // "yes add both": cover is goal-side, and it can come from behind):
+    // for each side, its 1st = the man going to the ball (press / chase, nearest the ball), else its man nearest the ball.
+    // Only men GOAL-SIDE of the 1st (level or nearer our goal, 2 m grace) can cover him; each is behind him (within 4 m
+    // across — the centre-back covering his full-back) or on his left / right (facing up the pitch), and ranked out from
+    // him on that side: the nearest = a 2nd (within 15 m, else a 3rd), the next = a 3rd, more = 4th+. A man nearer their
+    // goal than the 1st covers nothing: 4th+ (or Recovering, if he's getting back). Read for both sides every tick.
+    std::array<int, 32> layer{}, side{};   // layer 1 = 1st, 2 = 2nd, 3 = 3rd, 4 = 4th+; side +1 left / −1 right / 2 behind
     for (int tm = 0; tm < 2; ++tm) {
         int first = -1; double fd = 1e9;
         for (int pass = 0; pass < 2 && first < 0; ++pass)
@@ -74,15 +77,22 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         layer[first] = 1;
         const V f = v2(w.player(static_cast<core::SlotIndex>(first)).pos);
         const double sgt = tm == 0 ? 1.0 : -1.0;
-        for (const int sd : {1, -1}) {
+        for (int q = 0; q < n; ++q)
+            if (team[q] == tm && q != first && !w.isKeeper(static_cast<core::SlotIndex>(q))) layer[q] = 4;   // until ranked
+        for (const int sd : {1, -1, 2}) {
             std::vector<std::pair<double, int>> on;
             for (int q = 0; q < n; ++q) {
                 if (team[q] != tm || q == first || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
                 const V m = v2(w.player(q).pos);
-                if (((m.y - f.y) * sgt >= 0 ? 1 : -1) == sd) on.push_back({dist(m, f), q});
+                if ((m.x - f.x) * sgt > 2.0) continue;                         // nearer their goal than the 1st: no cover
+                const int qs = std::fabs(m.y - f.y) < 4.0 && (f.x - m.x) * sgt > 2.0 ? 2 : (m.y - f.y) * sgt >= 0 ? 1 : -1;
+                if (qs == sd) on.push_back({dist(m, f), q});
             }
             std::sort(on.begin(), on.end());
-            for (std::size_t r = 0; r < on.size(); ++r) { layer[on[r].second] = r == 0 ? 2 : r == 1 ? 3 : 4; side[on[r].second] = sd; }
+            for (std::size_t r = 0; r < on.size(); ++r) {
+                layer[on[r].second] = r == 0 ? (on[r].first <= 15.0 ? 2 : 3) : r == 1 ? 3 : 4;
+                side[on[r].second] = sd;
+            }
         }
     }
 
@@ -298,9 +308,9 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                 else st = gen::role::FurtherDefender;
             }
             set(s, gen::Role, st, -1, tick);
-            // [46] WHICH SIDE OF THE 1st? — a 2nd / 3rd / 4th+ defender on his left or right (facing up the pitch)
+            // [46] WHICH SIDE OF THE 1st? — a 2nd / 3rd / 4th+ defender on his left or right (facing up the pitch), or behind him
             const bool layered = st == gen::role::SecondDefender || st == gen::role::ThirdDefender || st == gen::role::FurtherDefender;
-            set(s, gen::CoverSide, layered && side[si] ? (side[si] > 0 ? gen::cover_side::Left : gen::cover_side::Right) : kAsleep, -1, tick);
+            set(s, gen::CoverSide, layered && side[si] ? (side[si] == 2 ? gen::cover_side::Behind : side[si] > 0 ? gen::cover_side::Left : gen::cover_side::Right) : kAsleep, -1, tick);
         }
         // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),
         //      free kicks (ours = the routine; theirs within 12 m of the ball = the wall), throw-ins.
