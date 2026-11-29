@@ -56,6 +56,7 @@ class FootballTaxonomyScreen extends Screen {
     this.kind = '';         // '' | behaviour | style | call (game_concepts.kind, mig 5026/5029)
     this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
     this.smStatus = 'all';  // all | engine | design
+    this.defShow = 'all';   // 🛡 Defending: all | basic | exotic (mig 5117)
     this.clsTag = '';       // 🧱 Classes: '' = the tree, else a tag (e.g. '9')
     this.clsVs = '';        // 🧱 Classes: the formation we face ('' = any) — vars set against it win (mig 5083)
     this.search = '';
@@ -76,6 +77,19 @@ class FootballTaxonomyScreen extends Screen {
         .tx-wrap { padding: var(--space-4); max-width: 1100px; margin: 0 auto; }
         .tx-wrap.wide { max-width: none; }
         /* 🔀 State machines: one box per machine, as many across as the screen allows */
+        /* 🛡 Defending (mig 5117): one box per category, the four states first */
+        .df-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items:start; margin-top:8px; }
+        .df-box { border:1px solid var(--border-color); border-top:5px solid #94a3b8; border-radius:var(--radius-md); background:var(--bg-secondary); padding:10px 12px; }
+        .df-box.role { border-top-color:#22c55e; }
+        .df-word { font-weight:900; font-size:1.05rem; letter-spacing:0.04em; }
+        .df-q { font-style:italic; margin:2px 0 4px; }
+        .df-job { margin-top:10px; padding-top:6px; border-top:1px dashed var(--border-color); }
+        .df-job-h { font-weight:800; font-size:0.9rem; }
+        .df-act { margin:6px 0 0 8px; font-size:0.86rem; }
+        .df-act .t { font-weight:700; }
+        .df-act .v { font-style:italic; opacity:0.8; }
+        .df-act .c { font-size:0.76rem; margin-top:2px; }
+        .df-exotic { font-size:0.68rem; font-weight:800; background:#f59e0b; color:#111; border-radius:8px; padding:0 6px; margin-left:4px; }
         .sm-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items:start; }
         .sm-box { border:1px solid var(--border-color); border-top-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:8px 10px; }
         .sm-box[data-st="engine"] { border-top-color:#22c55e; }
@@ -271,6 +285,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'clsvs') this.clsVs = v;
       else if (k === 'smm') this.smMoment = v;
       else if (k === 'sms') this.smStatus = v;
+      else if (k === 'defshow') this.defShow = v;
       else if (k === 'engine') this.engine = v;
       this._render();
     });
@@ -365,7 +380,7 @@ class FootballTaxonomyScreen extends Screen {
 
   _render() {
     const el = this.find('#tx-body');
-    if (el) el.classList.toggle('wide', this.tab === 'machines');
+    if (el) el.classList.toggle('wide', this.tab === 'machines' || this.tab === 'defending');
     if (!el) return;
     const esc = (v) => this.escapeHtml(String(v == null ? '' : v));
     const head = `<h2 style="margin:0;">${esc(this._t('title'))}</h2>
@@ -378,7 +393,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['defending', this._t('tab_defending'), (d.def_actions || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -389,12 +404,51 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'techniques') body = this._techniquesHtml(esc);
     else if (this.tab === 'more') body = this._moreHtml(esc);
     else if (this.tab === 'learning') body = this._learningHtml(esc);
+    else if (this.tab === 'defending') body = this._defendingHtml(esc);
     else if (this.tab === 'machines') body = this._machinesHtml(esc);
     else if (this.tab === 'classes') body = this._classesHtml(esc);
     else body = this._engineHtml(esc);
     el.innerHTML = head + this._syncHtml(esc) + `<div class="tx-pills">${tabs}</div>` + body;
     if (this.tab === 'concepts') this._renderConceptList();
     this._renderDetail();
+  }
+
+  // ── 🛡 Defending (mig 5117): everything a player can be doing when they have the ball. Owner 11/29: "lay out all
+  // basic things a player can be doing … then see how we can categorize them … and what to do with the exotic ones".
+  // category (Pressure / Cover / Balance / Recovery = the four states; Keeper; Every moment, Team calls, Their restart =
+  // not states) → job → action (title, the player's own words, basic/exotic, the concepts under it).
+  _defendingHtml(esc) {
+    const d = this.data, ix = this._index();
+    const C = d.def_categories || [], J = d.def_jobs || [], A = d.def_actions || [], U = d.def_unsorted || [];
+    const shown = A.filter(a => this.defShow === 'all' || (this.defShow === 'basic' ? a.basic : !a.basic));
+    const books = (ids) => (ids || []).reduce((n, id) => n + ((ix.concept.get(id) || {}).books_any || 0), 0);
+    const sorted = new Set(A.flatMap(a => a.concepts || []));
+    let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 6px; max-width:80ch;">${esc(this._t('def_intro'))}</div>
+      <div style="font-weight:700; margin:0 0 8px;">${esc(this._t('def_counts', { actions: A.length, basic: A.filter(a => a.basic).length,
+        exotic: A.filter(a => !a.basic).length, concepts: sorted.size, books: books([...sorted]) }))}</div>`;
+    html += `<div class="tx-pills">` + [['all', 'def_all'], ['basic', 'def_basic'], ['exotic', 'def_exotic']]
+      .map(([k, l]) => `<button type="button" class="tx-pill ${this.defShow === k ? 'on' : ''}" data-tx="defshow" data-v="${k}">${esc(this._t(l))}<span class="n">${A.filter(a => k === 'all' || (k === 'basic' ? a.basic : !a.basic)).length}</span></button>`).join('') + `</div>`;
+    if (U.length) html += `<div style="color:#ef4444; font-weight:700; margin:6px 0;">${esc(this._t('def_unsorted', { n: U.length, names: U.map(id => (ix.concept.get(id) || {}).title || id).join(', ') }))}</div>`;
+    html += `<div class="df-grid">`;
+    for (const c of C) {
+      const jobs = J.filter(j => j.category_id === c.id).map(j => [j, shown.filter(a => a.job_id === j.id)]).filter(([, as]) => as.length);
+      if (!jobs.length) continue;
+      html += `<div class="df-box ${c.is_role ? 'role' : ''}"><div class="df-word">${esc(c.word)}</div>
+        <div class="df-q">“${esc(c.question)}”</div>
+        <div class="tx-dim" style="font-size:0.8rem;">${esc(c.meaning)}</div>`;
+      for (const [j, as] of jobs) {
+        html += `<div class="df-job"><div class="df-job-h">${esc(j.title)}</div><div class="tx-dim" style="font-size:0.78rem; font-style:italic;">“${esc(j.question)}”</div>`;
+        for (const a of as) {
+          const links = (a.concepts || []).map(id => ix.concept.get(id)).filter(Boolean).map(cc => this._conceptLink(cc, esc)).join(' · ');
+          html += `<div class="df-act"><span class="t">${esc(a.title)}</span>${a.basic ? '' : `<span class="df-exotic">${esc(this._t('def_exotic'))}</span>`}
+            <div class="v">“${esc(a.voice)}”</div>
+            <div class="c">${links || `<span class="tx-dim">${esc(this._t('def_no_concept'))}</span>`}</div></div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
   }
 
   // ── 🔀 State machines: the design doc for how a player thinks (game_machines / _states / _transitions,

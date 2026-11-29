@@ -213,6 +213,19 @@ json TacticPlans::taxonomy() {
           'machines',   (SELECT json_agg(json_build_object('id', id, 'code', code, 'title', title, 'scope', scope, 'moment', moment, 'parent_state_id', parent_state_id,
                                                            'concept_id', concept_id, 'status', status, 'engine', engine_code, 'note', note)
                                          ORDER BY sort_order, id) FROM game_machines),
+          -- 🛡 Defending (mig 5117): category → job → action, each action's concepts
+          'def_categories', (SELECT json_agg(json_build_object('id', id, 'code', code, 'word', coach_word, 'question', question,
+                                                               'meaning', meaning, 'is_role', is_role) ORDER BY sort_order, id) FROM game_def_categories),
+          'def_jobs',       (SELECT json_agg(json_build_object('id', id, 'category_id', category_id, 'code', code, 'title', title,
+                                                               'question', question) ORDER BY sort_order, id) FROM game_def_jobs),
+          'def_actions',    (SELECT json_agg(json_build_object('id', a.id, 'job_id', a.job_id, 'code', a.code, 'title', a.title, 'voice', a.voice,
+                                                               'basic', a.is_basic, 'note', a.note,
+                                                               'concepts', (SELECT json_agg(x.concept_id ORDER BY x.concept_id) FROM game_def_action_concepts x WHERE x.action_id = a.id))
+                                             ORDER BY a.sort_order, a.id) FROM game_def_actions a),
+          'def_unsorted',   (SELECT json_agg(c.id ORDER BY c.title) FROM game_concepts c
+                              WHERE (c.moment IN ('out_of_possession', 'to_defend')
+                                     OR c.name IN ('defend-throw-in', 'press-their-throw', 'corner-zonal', 'corner-man', 'corner-edge-guard', 'set-the-wall'))
+                                AND NOT EXISTS (SELECT 1 FROM game_def_action_concepts x WHERE x.concept_id = c.id)),
           'machine_states', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'code', code, 'title', title,
                                                                'concept_id', concept_id, 'status', status, 'engine', engine_code)
                                              ORDER BY machine_id, sort_order, id) FROM game_machine_states),
