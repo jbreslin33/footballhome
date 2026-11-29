@@ -19,6 +19,7 @@
 #include "ai/Orders.hpp"
 #include "ai/concepts/Machines.hpp"
 #include "ai/concepts/Machines.gen.hpp"
+#include "core/ModelParams.hpp"
 #include "core/World.hpp"
 
 #include <array>
@@ -50,6 +51,8 @@ public:
     void setFormations(const std::string& home, const std::string& away) { board_[0] = home; board_[1] = away; }
     // His perception profile (after reset(); the WHAT HE SEES machines read through it).
     void setPerception(core::SlotIndex slot, const Perception& p) { perc_[slot & 31] = p; }
+    // Every man the defaults from physics.perception.* (per-player values next).
+    void configurePerception(const core::ModelParams& mp, int slots);
 
 private:
     void set(core::SlotIndex s, int id, std::uint8_t state, std::int16_t other, std::uint64_t tick, std::uint64_t hold = 0);

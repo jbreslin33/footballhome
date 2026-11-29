@@ -19,6 +19,18 @@ bool ours(Phase p) { return p == Phase::InPossession || p == Phase::AttackingTra
 bool kick(core::Action a) { return a != core::Action::None; }
 }  // namespace
 
+void Recognizer::configurePerception(const core::ModelParams& mp, int slots) {
+    Perception p;
+    const auto pm = [&](const char* k, double d) { return mp.fixed(k, static_cast<std::int64_t>(d * 1000)).toDouble(); };
+    p.reach_m = pm("physics.perception.reach_m", p.reach_m);
+    p.near_m = pm("physics.perception.near_m", p.near_m);
+    p.past_m = pm("physics.perception.past_m", p.past_m);
+    p.numbers_m = pm("physics.perception.numbers_m", p.numbers_m);
+    p.man_m = pm("physics.perception.man_m", p.man_m);
+    p.space_m = pm("physics.perception.space_m", p.space_m);
+    for (int s = 0; s < slots && s < 32; ++s) perc_[s] = p;
+}
+
 void Recognizer::set(core::SlotIndex s, int id, std::uint8_t state, std::int16_t other, std::uint64_t tick, std::uint64_t hold) {
     MachineState& m = st_[s & 31][static_cast<std::size_t>(id - gen::kFirst)];
     // A label that lasts one tick (a kick) is kept `hold` ticks so a person can read it.

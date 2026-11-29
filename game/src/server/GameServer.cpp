@@ -165,17 +165,7 @@ void GameServer::startMatch() {
     brain_.setModelParams(brain_params);
     recognizer_.reset();
     recognizer_.setFormations(cfg_.formation_home.code, cfg_.formation_away.code);   // the Formation machines (labels)
-    {   // mig 5120: every man's perception profile (WHAT HE SEES labels) — the defaults today, per-player next
-        ai::concepts::Perception p;
-        const auto pm = [&](const char* k, double d) { return cfg_.model_params.fixed(k, static_cast<std::int64_t>(d * 1000)).toDouble(); };
-        p.reach_m = pm("physics.perception.reach_m", p.reach_m);
-        p.near_m = pm("physics.perception.near_m", p.near_m);
-        p.past_m = pm("physics.perception.past_m", p.past_m);
-        p.numbers_m = pm("physics.perception.numbers_m", p.numbers_m);
-        p.man_m = pm("physics.perception.man_m", p.man_m);
-        p.space_m = pm("physics.perception.space_m", p.space_m);
-        for (int s = 0; s < cfg_.slot_count && s < 32; ++s) recognizer_.setPerception(static_cast<core::SlotIndex>(s), p);
-    }
+    recognizer_.configurePerception(cfg_.model_params, cfg_.slot_count);   // mig 5120: every man's perception profile (WHAT HE SEES)
     world_.setMatchSeed(cfg_.match_seed);
     brain_.setMatchSeed(cfg_.match_seed);
     {   // G5.23: every player's skill, league-wide (physics.skill.*)
