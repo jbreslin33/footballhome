@@ -101,6 +101,12 @@ struct TeamPlan {
     std::vector<PlanSlot> slots;   // index = lineup order, like DemoTeam::players
 };
 std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& team_name, const std::string& against);
+// Mig 5093 — ratings feed the game: each man's rating per attribute (game_team_ratings, engine order, bench too;
+// unrated = 70, the 2015/16 league-average player the engine is fitted to) and what each attribute moves
+// (game_rating_effects: an engine number, per point off 70 — all 0 until a spread is fitted).
+struct RatingEffect { std::string attribute, field; double per_point = 0; };
+std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, const std::string& team_name);
+std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —
 // code → law_m (metres opponents keep from the ball), the one statement the club app
 // and the game share. Empty when the table is absent (the scratch DB): defaults stand.

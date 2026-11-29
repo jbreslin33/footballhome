@@ -109,7 +109,10 @@
     const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
     const top = fill(stSay('hud_plan'), { plan: p.plan, slot: p.slot });
     const bits = fill(stSay('hud_plan_detail'), { role: p.role || '—', man: p.man || '—', engage: Math.round(p.engage_m), line: Math.round(p.line_m) });
-    return `<div style="font-size:11px;margin:2px 0 6px;line-height:1.35;"><b>${esc(top)}</b><br><span style="opacity:.8">${esc(bits)}</span></div>`;
+    // mig 5093: his ratings (70 = the 2015/16 league-average player; unlisted = 70)
+    const rt = Object.entries(p.ratings || {}).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ');
+    return `<div style="font-size:11px;margin:2px 0 6px;line-height:1.35;"><b>${esc(top)}</b><br><span style="opacity:.8">${esc(bits)}</span>`
+      + (rt ? `<br><span style="opacity:.7">${esc(rt)}</span>` : '') + `</div>`;
   }
   async function loadTeam(name, fresh) {
     if (!fresh && teamCache[name]) return teamCache[name];

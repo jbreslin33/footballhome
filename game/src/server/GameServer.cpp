@@ -91,6 +91,56 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
     }
 }
 
+// Mig 5093 — ratings feed the game (owner 11/28: "built in right from beginning"): each man's skill and top speed =
+// the league-wide fitted numbers (a 70) + per_point × (his rating − 70) for every game_rating_effects row. Every
+// per_point is 0 until its spread is fitted to the real 2015/16 between-player spread, so today this sets each man
+// exactly the league numbers — the pipeline is live, nobody is favoured, goldens stay.
+void GameServer::applyRatings(const core::PlayerSkill& league) {
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    const auto effects = persistence::loadRatingEffects(*db);
+    if (effects.empty()) return;
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int moved = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto ratings = persistence::loadTeamRatings(*db, team.name);
+        for (std::uint8_t k = 0; k < per_team && k < ratings.size(); ++k) {
+            const auto slot = static_cast<std::uint8_t>(t == 0 ? k : per_team + k);
+            core::PlayerSkill s = league;
+            double speed = k < team.players.size() && team.players[k].max_speed_cms > 0 ? team.players[k].max_speed_cms / 100.0 : 0;
+            bool any = false;
+            for (const auto& e : effects) {
+                if (e.per_point == 0) continue;
+                const auto it = ratings[k].find(e.attribute);
+                const double d = e.per_point * ((it == ratings[k].end() ? 70 : it->second) - 70);
+                if (d == 0) continue;
+                any = true;
+                const auto add = [&](std::int32_t& f) { f = static_cast<std::int32_t>(std::lround(f + d)); };
+                if (e.field == "max_speed_mps") speed += d;
+                else if (e.field == "perception_delay_ticks") add(s.perception_delay_ticks);
+                else if (e.field == "kick_angle_err_deg") add(s.kick_angle_err_deg);
+                else if (e.field == "kick_power_err_pct") add(s.kick_power_err_pct);
+                else if (e.field == "shot_angle_err_deg") add(s.shot_angle_err_deg);
+                else if (e.field == "shot_power_err_pct") add(s.shot_power_err_pct);
+                else if (e.field == "control_speed_mps") add(s.control_speed_mps);
+                else if (e.field == "control_settle_ms") add(s.control_settle_ms);
+                else if (e.field == "control_per_mps_ms") add(s.control_per_mps_ms);
+                else if (e.field == "intercept_control_pct") add(s.intercept_control_pct);
+                else if (e.field == "tackle_success_pct") add(s.tackle_success_pct);
+                else if (e.field == "keeper_fumble_pct") add(s.keeper_fumble_pct);
+                else if (e.field == "kick_range_m") add(s.kick_range_m);
+            }
+            if (!any) continue;   // a 70 everywhere (or no spread fitted): the league numbers, as already set
+            world_.setSkill(slot, s);
+            if (speed > 0) world_.setMaxSpeed(slot, Fixed64::fromFraction(static_cast<std::int64_t>(std::lround(speed * 100)), 100));
+            ++moved;
+        }
+    }
+    std::printf("fh-game: ratings: %zu effect(s), %d man/men off the league numbers\n", effects.size(), moved);
+}
+
 void GameServer::startMatch() {
     ai::FormationSpec form_home = cfg_.formation_home, form_away = cfg_.formation_away;
     core::ModelParams brain_params = cfg_.model_params;
@@ -113,8 +163,9 @@ void GameServer::startMatch() {
         core::PlayerSkill k;
         k.configure(cfg_.model_params);
         world_.setSkillAll(k);
+        applyRosters();
+        applyRatings(k);   // mig 5093: each man's own numbers from his ratings (all spreads 0 today: the league's)
     }
-    applyRosters();
     // The officials (G4.88): their own judgement numbers; body and speed the
     // default (6.4 m/s, the old 50-rated official's).
     world_.officials().configure(cfg_.model_params);
@@ -366,6 +417,12 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
                 }
             }
             applyRosters();
+            {   // mig 5093: a saved rating moves his numbers on the next reload too
+                core::PlayerSkill k;
+                k.configure(cfg_.model_params);
+                world_.setSkillAll(k);
+                applyRatings(k);
+            }
             broadcastTeams();
             broadcastRoster();
             std::printf("fh-game: rosters reloaded from the club DB\n");

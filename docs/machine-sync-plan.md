@@ -323,3 +323,15 @@ Owner: "build it all". What a plan class says now reaches the match, at kickoff,
   plus the spot override on the formation base.
 - **Not yet**: realism measured with plans on (fh-game-match against the club DB); methods (pressTrigger, angle, runs)
   driving behaviour; generic slots' roles beyond the wingers / 9; the 🎯 Tactics plans (tactic_plans) feeding classes.
+
+## 14. Ratings feed the engine (11/28, mig 5093)
+
+Owner: "we definitely need ratings to feed game … standard and no clear fav but built in right from beginning" · "the
+stats from 2015/16 have baked in that teams and players are diff ratings".
+- ONE attribute vocabulary: game_attributes (the roster editor's registry); player classes use its codes.
+- game_team_ratings(team): every man × every attribute from his player class chain; unrated = **70 = the 2015/16
+  league-average player the engine is fitted to**.
+- game_rating_effects (attribute → engine number, per point off 70) is what GameServer::applyRatings reads at kickoff
+  (and on a roster reload): each man's PlayerSkill / top speed = league numbers + per_point × (rating − 70).
+- Every per_point is **0**: nobody is favoured, goldens stay. Fitting a spread = matching the real between-player and
+  between-team spread of 2015/16 while the league averages stay where they are. status 'wired' = has an effect row.

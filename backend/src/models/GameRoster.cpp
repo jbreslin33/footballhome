@@ -78,7 +78,12 @@ json GameRoster::plan(const std::string& team, const std::string& against) {
                        {"plan", r["plan"].as<std::string>()}, {"slot", r["slot_class"].as<std::string>()},
                        {"variant", r["variant"].as<std::string>()}, {"role", r["role"].as<std::string>()},
                        {"man", r["their_man"].as<std::string>()}, {"engage_m", r["engage_m"].as<double>()},
-                       {"line_m", r["line_m"].as<double>()}, {"shift_m", r["shift_m"].as<double>()}});
+                       {"line_m", r["line_m"].as<double>()}, {"shift_m", r["shift_m"].as<double>()}, {"ratings", json::object()}});
+    // mig 5093: his own ratings (from his player class; what isn't set is the league's 70 and isn't listed)
+    for (const auto& r : Database::getInstance()->query(
+             "SELECT ord, attribute, rating FROM game_team_ratings($1) WHERE rated", {team}))
+        for (auto& p : out)
+            if (p["ord"] == r["ord"].as<int>()) p["ratings"][r["attribute"].as<std::string>()] = r["rating"].as<int>();
     return out;
 }
 

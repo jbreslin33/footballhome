@@ -290,6 +290,39 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
     }
 }
 
+std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, const std::string& team_name) {
+    std::vector<std::map<std::string, int>> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_proc WHERE proname = 'game_team_ratings'").empty()) return out;
+        for (const auto& r : tx.exec_params("SELECT ord, attribute, rating FROM game_team_ratings($1)", team_name)) {
+            const auto ord = static_cast<std::size_t>(r[0].as<int>());
+            if (out.size() <= ord) out.resize(ord + 1);
+            out[ord][r[1].as<std::string>()] = r[2].as<int>();
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: ratings for '%s' load failed: %s\n", team_name.c_str(), e.what());
+    }
+    return out;
+}
+
+std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg) {
+    std::vector<RatingEffect> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_rating_effects'").empty()) return out;
+        for (const auto& r : tx.exec("SELECT attribute, field, per_point::float8 FROM game_rating_effects"))
+            out.push_back(RatingEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<double>()});
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: rating effects load failed: %s\n", e.what());
+    }
+    return out;
+}
+
 core::ModelParams loadModelParams(const DbConfig& cfg) {
     core::ModelParams out;
     try {
