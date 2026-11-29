@@ -3,6 +3,8 @@
 
 #include "ai/concepts/Recognize.hpp"
 
+#include <algorithm>
+
 #include <cmath>
 
 namespace fh::game::ai::concepts {
@@ -52,6 +54,37 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
     if (owner >= 0)
         for (int q = 0; q < n; ++q)
             if (team[q] != team[owner]) { const double d = dist(v2(w.player(q).pos), v2(w.player(owner).pos)); if (d < press_on_owner) { press_on_owner = d; presser = q; } }
+
+    // DEFENDING LAYERS (owner 11/28: "man on ball man is 1st then on either side is 2nd then 1 more removed is 3rd etc"):
+    // for each side, its 1st = the man going to the ball (press / chase, nearest the ball), else its man nearest the ball;
+    // every other outfielder is on the 1st's left or right (facing up the pitch) and ranked out from him on that side —
+    // 1 = a 2nd, 2 = a 3rd, more = 4th+. Read for both sides every tick; Role uses it when HIS read is their ball.
+    std::array<int, 32> layer{}, side{};   // layer 1 = 1st, 2 = 2nd, 3 = 3rd, 4 = 4th+; side +1 left / −1 right
+    for (int tm = 0; tm < 2; ++tm) {
+        int first = -1; double fd = 1e9;
+        for (int pass = 0; pass < 2 && first < 0; ++pass)
+            for (int q = 0; q < n; ++q) {
+                if (team[q] != tm || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+                const PlayerState* j = b.stateOf(static_cast<core::SlotIndex>(q));
+                if (pass == 0 && j != DefendingBlock::pressBall() && j != DefendingBlock::chaseBall()) continue;
+                const double d = dist(v2(w.player(q).pos), bp);
+                if (d < fd) { fd = d; first = q; }
+            }
+        if (first < 0) continue;
+        layer[first] = 1;
+        const V f = v2(w.player(static_cast<core::SlotIndex>(first)).pos);
+        const double sgt = tm == 0 ? 1.0 : -1.0;
+        for (const int sd : {1, -1}) {
+            std::vector<std::pair<double, int>> on;
+            for (int q = 0; q < n; ++q) {
+                if (team[q] != tm || q == first || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+                const V m = v2(w.player(q).pos);
+                if (((m.y - f.y) * sgt >= 0 ? 1 : -1) == sd) on.push_back({dist(m, f), q});
+            }
+            std::sort(on.begin(), on.end());
+            for (std::size_t r = 0; r < on.size(); ++r) { layer[on[r].second] = r == 0 ? 2 : r == 1 ? 3 : 4; side[on[r].second] = sd; }
+        }
+    }
 
     for (int si = 0; si < n; ++si) {
         const auto s = static_cast<core::SlotIndex>(si);
@@ -257,12 +290,17 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     st = dist(me, ref) <= 20 ? gen::role::SecondAttacker : gen::role::ThirdAttacker;
                 }
             } else {
-                if (job == DefendingBlock::pressBall() || job == DefendingBlock::chaseBall()) st = gen::role::FirstDefender;
-                else if (job == DefendingBlock::doubleTeamBall() || b.machineOf(s, MachineId::Cover).state != kAsleep) st = gen::role::SecondDefender;
+                // layers out from the ball (above); a man ahead of the ball and getting back is Recovering whatever his ring
+                if (job == DefendingBlock::pressBall() || job == DefendingBlock::chaseBall() || layer[si] == 1) st = gen::role::FirstDefender;
                 else if (depth > 2 && (fwd <= -1 || b.machineOf(s, MachineId::Recover).state != kAsleep)) st = gen::role::Recovering;
-                else st = gen::role::ThirdDefender;
+                else if (layer[si] == 2) st = gen::role::SecondDefender;
+                else if (layer[si] == 3) st = gen::role::ThirdDefender;
+                else st = gen::role::FurtherDefender;
             }
             set(s, gen::Role, st, -1, tick);
+            // [46] WHICH SIDE OF THE 1st? — a 2nd / 3rd / 4th+ defender on his left or right (facing up the pitch)
+            const bool layered = st == gen::role::SecondDefender || st == gen::role::ThirdDefender || st == gen::role::FurtherDefender;
+            set(s, gen::CoverSide, layered && side[si] ? (side[si] > 0 ? gen::cover_side::Left : gen::cover_side::Right) : kAsleep, -1, tick);
         }
         // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),
         //      free kicks (ours = the routine; theirs within 12 m of the ball = the wall), throw-ins.

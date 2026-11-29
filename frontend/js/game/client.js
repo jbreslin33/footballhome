@@ -217,6 +217,18 @@
   // no moment = what he reads, the action machines = what he is doing. Rows never move.
   const SECTION_OF_MOMENT = { out_of_possession: 'oop', in_possession: 'ip', to_defend: 'def', to_attack: 'att', set_piece: 'set' };
   const ACTION_MACHINES = new Set(['role', 'off_ball', 'ball_action']);
+  // the Role state a machine hangs under (its page parent chain): 'role.second_defender' …, '' = the whole team's
+  function roleLayerOf(code) {
+    const M = stTx.machines || [], S = stTx.machine_states || [];
+    const byId = new Map(M.map((m) => [m.id, m])), sById = new Map(S.map((x) => [x.id, x]));
+    let m = M.find((x) => x.engine === code && x.parent_state_id == null) || M.find((x) => x.engine === code);
+    for (let n = 0; m && m.parent_state_id != null && n < 8; n++) {
+      const ps = sById.get(m.parent_state_id); if (!ps) break;
+      if (ps.engine && ps.engine.startsWith('role.')) return ps.engine;
+      m = byId.get(ps.machine_id);
+    }
+    return '';
+  }
   function sectionOf(code) {
     const M = stTx.machines || [], S = stTx.machine_states || [];
     const byId = new Map(M.map((m) => [m.id, m])), sById = new Map(S.map((x) => [x.id, x]));
@@ -251,12 +263,27 @@
       }
       return '';
     };
+    // Out of possession in LAYERS (owner 11/28: "pressure cover balance … 1st 2nd and 3rd defenders"): each machine
+    // under the Role state it hangs from on the State machines tab (its parent chain); none = the whole team's.
+    const oopGroups = new Map();
+    let myRole = '';
     for (const m of stTerms.filter((x) => x.kind === 'machine' && x.wire != null && !isVersion(x.code)).sort((a, b) => a.wire - b.wire)) {
       const e = awake.find((x) => x.machine === m.wire);
       const s = e ? stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state) : null;
       let v = e ? (s ? stNames.s(s) : String(e.state)) + (e.other !== 255 ? ' → ' + slotName(e.other) : '') : asleep;
       if (m.code === 'formation' && e) { const ver = versionOf(); if (ver) v += ' — ' + ver; }
-      out[sectionOf(m.code)] += row(stNames.m(m), v, !!e);
+      if (m.code === 'role' && s) myRole = s.code;
+      const sec = sectionOf(m.code);
+      if (sec === 'oop') { const g = roleLayerOf(m.code); if (!oopGroups.has(g)) oopGroups.set(g, []); oopGroups.get(g).push(row(stNames.m(m), v, !!e)); }
+      else out[sec] += row(stNames.m(m), v, !!e);
+    }
+    const S = stTx.machine_states || [];
+    for (const g of ['', 'role.first_defender', 'role.second_defender', 'role.third_defender', 'role.further_defender', 'role.recovering']) {
+      if (!oopGroups.has(g)) continue;
+      const st = S.find((x) => x.engine === g), on = g && g === myRole;
+      const title = g ? (st ? st.title : g) : (stSay('hud_layer_team') || '');
+      out.oop += `<div style="margin:4px 0 1px;padding:1px 4px;border-radius:4px;font-size:10px;font-weight:800;${on ? 'background:#7cfc8a;color:#0b1c3d;' : g ? 'opacity:.75;' : 'opacity:.6;'}">${esc(title)}</div>`
+        + `<div style="${g && !on && myRole.indexOf('defender') >= 0 ? 'opacity:.55;' : ''}">${oopGroups.get(g).join('')}</div>`;
     }
     return out;
   }

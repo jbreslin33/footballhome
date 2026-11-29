@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 45;
+inline constexpr int kLast = 46;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -42,6 +42,7 @@ inline constexpr int Formation343 = 42;   // 3-4-3: which version?
 inline constexpr int Formation325 = 43;   // 3-2-5 (in possession): which version?
 inline constexpr int Formation235Ip = 44;   // 2-3-5 (in possession): which version?
 inline constexpr int Formation = 45;   // Formation
+inline constexpr int CoverSide = 46;   // Which side of the 1st?
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -86,7 +87,7 @@ namespace off_ball { inline constexpr std::uint8_t Asleep = 0, Hold = 1, Press =
 // 37 Striking the ball: which kick?
 namespace ball_action { inline constexpr std::uint8_t Asleep = 0, ShortPass = 1, GroundKick = 2, LoftedKick = 3, Shot = 4, Tackle = 5, Dive = 6; }
 // 38 Role
-namespace role { inline constexpr std::uint8_t Asleep = 0, FirstDefender = 1, SecondDefender = 2, ThirdDefender = 3, Recovering = 4, FirstAttacker = 5, SecondAttacker = 6, ThirdAttacker = 7, Keeper = 8; }
+namespace role { inline constexpr std::uint8_t Asleep = 0, FirstDefender = 1, SecondDefender = 2, ThirdDefender = 3, FurtherDefender = 4, Recovering = 5, FirstAttacker = 6, SecondAttacker = 7, ThirdAttacker = 8, Keeper = 9; }
 // 39 4-4-2: which version?
 namespace formation_4_4_2 { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F4411 = 2, F41212 = 3, F4222 = 4, F4312 = 5; }
 // 40 4-3-3: which version?
@@ -101,6 +102,8 @@ namespace formation_3_2_5 { inline constexpr std::uint8_t Asleep = 0, F325 = 1, 
 namespace formation_2_3_5_ip { inline constexpr std::uint8_t Asleep = 0, F235Ip = 1, F2413 = 2, F244 = 3; }
 // 45 Formation
 namespace formation { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F433 = 2, F4231 = 3, F451 = 4, F352 = 5, F343 = 6, F532 = 7, F541 = 8, F424 = 9, F3223 = 10, F235 = 11, F325 = 12, F235Ip = 13, F3232 = 14; }
+// 46 Which side of the 1st?
+namespace cover_side { inline constexpr std::uint8_t Asleep = 0, Left = 1, Right = 2; }
 
 // A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
 struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };
@@ -112,7 +115,7 @@ inline constexpr FormationRow kFormations[] = {
     {"3-4-3 (1-1-3)", 6, 42, 3},
     {"3-4-3 (2-2-1)", 6, 42, 2},
     {"3-4-3 (2-3)", 6, 42, 1},
-    {"3-4-3 (4-1)", 6, 42, 1},
+    {"3-4-3 (4-1)", 8, 0, 0},
     {"3-5-2 (1-2-2)", 5, 41, 1},
     {"3-5-2 (1-2-L2)", 5, 41, 1},
     {"3-5-2 (1-2-R2)", 5, 41, 1},
