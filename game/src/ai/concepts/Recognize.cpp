@@ -328,6 +328,79 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             // [46] WHICH SIDE OF THE 1st? — a 2nd / 3rd / 4th+ defender on his left or right (facing up the pitch), or behind him
             const bool layered = st == gen::role::SecondDefender || st == gen::role::ThirdDefender || st == gen::role::FurtherDefender;
             set(s, gen::CoverSide, layered && side[si] ? (side[si] == 2 ? gen::cover_side::Behind : side[si] > 0 ? gen::cover_side::Left : gen::cover_side::Right) : kAsleep, -1, tick);
+            // [48]–[53] WHAT HE SEES — a defender's situation as HE perceives it (docs/game-brains.md §5.2; mig 5120). Awake
+            //      while his own possession read says they have the ball (settled or just won it), ball live, not the keeper.
+            //      Every distance is his perception profile's (perc_): what "mine", "near", "tight", "a lot" mean to him.
+            {
+                const Perception& P = perc_[si & 31];
+                const bool see = !keeper && live && (ph == Phase::DefendingBlock || ph == Phase::DefensiveTransition);
+                std::uint8_t sb = kAsleep, sf = kAsleep, sz = kAsleep, sn = kAsleep, sm = kAsleep, sp = kAsleep;
+                std::int16_t sb_other = -1, sm_other = -1;
+                if (see) {
+                    // [48] where is it, from me: past me first (the ball nearer our goal than him), then nearest of us AND
+                    //      within his reach = mine; a mate nearer (or beyond his reach) and within his "near" = near; else far
+                    const double d_me = dist(me, bp);
+                    int nearest = -1; double nd = 1e9;
+                    for (int q = 0; q < n; ++q) {
+                        if (team[q] != t || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+                        const double d = dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp);
+                        if (d < nd) { nd = d; nearest = q; }
+                    }
+                    if (depth > P.past_m) sb = gen::sees_ball::Past;
+                    else if (nearest == si && d_me <= P.reach_m) sb = gen::sees_ball::Nearest;
+                    else if (d_me <= P.near_m) { sb = gen::sees_ball::Near; if (nearest != si) sb_other = static_cast<std::int16_t>(nearest); }
+                    else sb = gen::sees_ball::Far;
+                    // [49] the carrier's body: toward our goal / across / toward his own goal (none when the ball is loose)
+                    if (owner >= 0 && team[owner] != t) {
+                        const auto& op = w.player(static_cast<core::SlotIndex>(owner));
+                        const double osg = team[owner] == 0 ? 1.0 : -1.0;          // +1: he attacks +x (toward our goal)
+                        const double fl = len(V{op.face.x.toDouble(), op.face.y.toDouble()});
+                        const double fx = fl > 1e-6 ? op.face.x.toDouble() * osg / fl : 0;
+                        sf = fx > 0.5 ? gen::sees_facing::OurGoal : fx < -0.5 ? gen::sees_facing::OwnGoal : gen::sees_facing::Across;
+                    }
+                    // [50] where on the pitch: thirds from our goal (35 m), wide = outside the width of the penalty box
+                    {
+                        const double from_ours = bp.x * sg + hx;
+                        const bool wide = std::fabs(bp.y) > 20.16;
+                        if (from_ours < 35) sz = wide ? gen::sees_zone::OurThirdWide : gen::sees_zone::OurThirdCentral;
+                        else if (from_ours < 70) sz = wide ? gen::sees_zone::MiddleWide : gen::sees_zone::MiddleCentral;
+                        else sz = wide ? gen::sees_zone::TheirThirdWide : gen::sees_zone::TheirThirdCentral;
+                    }
+                    // [51] numbers round the ball: our outfield men v theirs within what he takes in
+                    {
+                        int us = 0, them = 0;
+                        for (int q = 0; q < n; ++q) {
+                            if (w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+                            if (dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp) > P.numbers_m) continue;
+                            (team[q] == t ? us : them)++;
+                        }
+                        sn = us > them ? gen::sees_numbers::Up : us < them ? gen::sees_numbers::Down : gen::sees_numbers::Even;
+                    }
+                    // [52] my man: his direct opponent tight (within what he calls tight) or away; none = the spare man
+                    {
+                        const int dop = b.directOpponent(s);
+                        if (dop < 0) sm = gen::sees_man::None;
+                        else {
+                            sm_other = static_cast<std::int16_t>(dop);
+                            sm = dist(me, v2(w.player(static_cast<core::SlotIndex>(dop)).pos)) <= P.man_m ? gen::sees_man::Tight : gen::sees_man::Away;
+                        }
+                    }
+                    // [53] space behind us: our deepest outfield man to our goal line, against what he calls a lot
+                    {
+                        double deepest = 1e9;
+                        for (int q = 0; q < n; ++q)
+                            if (team[q] == t && !w.isKeeper(static_cast<core::SlotIndex>(q)))
+                                deepest = std::min(deepest, v2(w.player(static_cast<core::SlotIndex>(q)).pos).x * sg + hx);
+                        sp = deepest > P.space_m ? gen::sees_space::Lots : gen::sees_space::Little;
+                    }
+                }
+                set(s, gen::SeesBall, sb, sb_other, tick);
+                set(s, gen::SeesFacing, sf, sf != kAsleep ? static_cast<std::int16_t>(owner) : -1, tick);
+                set(s, gen::SeesZone, sz, -1, tick);
+                set(s, gen::SeesNumbers, sn, -1, tick);
+                set(s, gen::SeesMan, sm, sm_other, tick);
+                set(s, gen::SeesSpace, sp, -1, tick);
+            }
         }
         // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),
         //      free kicks (ours = the routine; theirs within 12 m of the ball = the wall), throw-ins.

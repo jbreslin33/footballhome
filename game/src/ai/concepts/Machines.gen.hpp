@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 47;
+inline constexpr int kLast = 53;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -44,6 +44,12 @@ inline constexpr int Formation235Ip = 44;   // 2-3-5 (in possession): which vers
 inline constexpr int Formation = 45;   // Formation
 inline constexpr int CoverSide = 46;   // Which side of the 1st?
 inline constexpr int OffsideRead = 47;   // Offside line: where is he?
+inline constexpr int SeesBall = 48;   // Their ball: where is it, from me?
+inline constexpr int SeesFacing = 49;   // Their ball: which way is the man on it facing?
+inline constexpr int SeesZone = 50;   // Their ball: where on the pitch is it?
+inline constexpr int SeesNumbers = 51;   // Their ball: numbers around it?
+inline constexpr int SeesMan = 52;   // Their ball: where's my man?
+inline constexpr int SeesSpace = 53;   // Their ball: space behind us?
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -107,6 +113,18 @@ namespace formation { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F433 =
 namespace cover_side { inline constexpr std::uint8_t Asleep = 0, Left = 1, Right = 2, Behind = 3; }
 // 47 Offside line: where is he?
 namespace offside_read { inline constexpr std::uint8_t Asleep = 0, Clear = 1, Shoulder = 2, Back = 3, Out = 4, Timing = 5; }
+// 48 Their ball: where is it, from me?
+namespace sees_ball { inline constexpr std::uint8_t Asleep = 0, Nearest = 1, Near = 2, Far = 3, Past = 4; }
+// 49 Their ball: which way is the man on it facing?
+namespace sees_facing { inline constexpr std::uint8_t Asleep = 0, OurGoal = 1, Across = 2, OwnGoal = 3; }
+// 50 Their ball: where on the pitch is it?
+namespace sees_zone { inline constexpr std::uint8_t Asleep = 0, OurThirdCentral = 1, OurThirdWide = 2, MiddleCentral = 3, MiddleWide = 4, TheirThirdCentral = 5, TheirThirdWide = 6; }
+// 51 Their ball: numbers around it?
+namespace sees_numbers { inline constexpr std::uint8_t Asleep = 0, Up = 1, Even = 2, Down = 3; }
+// 52 Their ball: where's my man?
+namespace sees_man { inline constexpr std::uint8_t Asleep = 0, Tight = 1, Away = 2, None = 3; }
+// 53 Their ball: space behind us?
+namespace sees_space { inline constexpr std::uint8_t Asleep = 0, Lots = 1, Little = 2; }
 
 // A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
 struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };

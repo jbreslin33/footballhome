@@ -240,10 +240,11 @@
     let m = M.find((x) => x.engine === code && x.parent_state_id == null) || M.find((x) => x.engine === code);
     for (let n = 0; m && !m.moment && m.parent_state_id != null && n < 8; n++) { const ps = sById.get(m.parent_state_id); m = ps && byId.get(ps.machine_id); }
     if (ACTION_MACHINES.has(code)) return 'act';
+    if (code.startsWith('sees_')) return 'sees';   // mig 5120: WHAT HE SEES — his perceived situation, its own box
     return (m && SECTION_OF_MOMENT[m.moment]) || 'reads';
   }
   function statesSections(i) {
-    const out = { reads: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
+    const out = { reads: '', sees: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
     if (!stTerms || !stTerms.length) return out;
     // whole names (owner 11/28: "i cant read the whole state … or show the whole name"): rows wrap, never cut with "…"
     const row = (k, v, on) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;opacity:${on ? 1 : 0.35};">` +
@@ -508,7 +509,10 @@
     paintPlanOverlay();
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
     const ownLeft = statesSlot < half;   // his team's goal: team 0 defends the left (−x), team 1 the right
-    const defend = head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;
+    // mig 5120: WHAT HE SEES first — the situation he perceives — then what he does about it
+    const sees = sec.sees ? `<div style="margin:2px 0 6px;padding:4px 6px 5px;border-radius:8px;border:1px solid rgba(255,214,0,.55);background:rgba(255,214,0,.07);">`
+      + head(stSay('hud_sees')) + sec.sees + `</div>` : '';
+    const defend = sees + head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;
     const attack = head(momentTitle('to_attack')) + sec.att + head(momentTitle('in_possession')) + sec.ip;
     (ownLeft ? hudTL : hudTR).innerHTML = defend;
     (ownLeft ? hudTR : hudTL).innerHTML = attack;
