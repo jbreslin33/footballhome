@@ -291,6 +291,64 @@ and numbers live in DB rows, realism is judged on the full scorecard, ≤4 harne
 
 ---
 
+## 10b. Implementation: arrays of pointers to classes
+
+> "an array of pointers to concepts or prob better yet classes" · "this would take a while but that is ok — the game
+> would still be playable as its built" (owner)
+
+**One library of classes; every brain holds pointers.** Each football idea is written once as a class (recognise →
+choose → execute). A game model, a coach and a player each hold an array of pointers to the classes they have.
+
+```
+ THE LIBRARY OF CLASSES   Press · CoverShoulder · TuckIn · StepUp · TrapFromBehind · CutBackPass · …
+                          + the wrong ones: DiveIn · BallWatch · FollowMyManAnywhere · StrikersDontDefend
+        ▲ pointers          ▲                 ▲                  ▲
+ Simeone's model        semi-pro model     youth model       a player's head
+ [~95]                  [~8]               [1–2]             [the ones HE holds]
+```
+
+- **A piece = a class + the holder's settings + its situation.** Simeone's "centre back steps up only 2–3 yards when the
+  forward drops" = `StepOut` with `step_m` 2–3, trigger "forward drops", vs a 4-4-2. Klopp's version: same class, other
+  settings. Subclassing, as slot variants already extend generic slot classes.
+- **One definition, many holders.** Fix a class and everyone holding it improves.
+- **Set arithmetic.** Missing pieces = model − player; what a team holds = the union of its players; "nobody holds
+  TrapFromBehind" falls out.
+- **Wrong beliefs are classes too** (§6 beliefs). Coaching one out = swap the pointer.
+- **The brain loop:** walk *his* array → pieces whose situation matches what *he perceives* → highest priority → act;
+  nothing matches → his instinct (also a pointer).
+
+```cpp
+struct Holding     { const Piece* piece; Fixed64 mastery; };    // how well HE holds it
+struct PlayerBrain { std::vector<Holding> pieces; const Piece* instinct; Perception profile; };
+struct GameModel   { std::vector<const Piece*> pieces; };       // Simeone ~95, youth 1–2
+```
+
+DB, normalized: `piece` rows (class + settings + situation; Simeone's 95 book patterns already carry situation,
+trigger, outcome, vs formation and roles), `model_pieces (model, piece)`, `player_pieces (player, piece, mastery)`.
+
+### Always playable
+
+The game is never broken while this is built:
+
+1. **Today's engine is everyone's starting array.** Every player begins holding every behaviour the engine has now, so
+   the first steps change nothing; harness goldens unchanged.
+2. **One class at a time:** wrap an existing behaviour as a class, point the arrays at it, goldens unchanged, commit.
+3. **Only then do arrays differ** (Simeone's model on a team, a youth model, the striker without `Press`), each judged on
+   the full scorecard like any other change.
+
+First concrete step when the owner says go: load Simeone's 95 defending patterns (library book 6) as pieces pointing at
+our classes. Every pattern with no class to point at is a class we do not have yet.
+
+### Player beliefs about defending
+
+What a player thinks defending *is* decides what he even looks at: "win the ball" (dives in), "don't let him past"
+(contains, never wins it), "my man" (follows him anywhere), "stay in my position" (never helps), "it's the back four's
+job" (the striker), "get behind the ball". Two kinds of wrong: **wrong against football itself** (ball-watching, not
+goal-side, diving in at the box) under any coach, and **wrong only against this model** ("my man" under a zonal coach,
+fine under a man-marking one). The second is a mismatch, not a bad player. Beliefs are classes in the same library.
+
+---
+
 ## 11. Open questions for the owner
 
 1. Rest defence and Join on the attacking side: states of their own, or part of Balance / Stretch?
