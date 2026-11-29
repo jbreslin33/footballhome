@@ -128,8 +128,10 @@ public:
     // G5.82 (§8.183): their pass in flight, nobody of ours chasing it — the presser steps toward where
     // their man meets it (pressFlight true, pressAt the meet point) so he is on him as it arrives.
     bool pressFlight(std::uint8_t team) const { return press_flight_[team & 1]; }
+    // mig 5095: the presser contains rather than engages — their man on the ball behind the plan's line of engagement
+    bool pressContain(std::uint8_t team) const { return contain_[team & 1]; }
     math::Vec2 pressAt(std::uint8_t team) const { return press_at_[team & 1]; }
-    void reset() { double_team_.reset(); opponents_.reset(); press_dist_.reset(); shadows_.reset(); machines_.reset(); for (int& m : mind_man_) m = -1; for (auto& t : mark_) for (int& m : t) m = -1; contest_[0] = contest_[1] = -1; press_flight_[0] = press_flight_[1] = false; chaser_[0] = chaser_[1] = presser_[0] = presser_[1] = deep_cb_[0] = deep_cb_[1] = other_cb_[0] = other_cb_[1] = -1; their_won_[0] = their_won_[1] = 0; their_had_[0] = their_had_[1] = false; dw_since_[0] = dw_since_[1] = 0; }
+    void reset() { double_team_.reset(); opponents_.reset(); press_dist_.reset(); shadows_.reset(); machines_.reset(); for (int& m : mind_man_) m = -1; for (auto& t : mark_) for (int& m : t) m = -1; contest_[0] = contest_[1] = -1; press_flight_[0] = press_flight_[1] = false; contain_[0] = contain_[1] = false; chaser_[0] = chaser_[1] = presser_[0] = presser_[1] = deep_cb_[0] = deep_cb_[1] = other_cb_[0] = other_cb_[1] = -1; their_won_[0] = their_won_[1] = 0; their_had_[0] = their_had_[1] = false; dw_since_[0] = dw_since_[1] = 0; }
 
     // G5.72: after assign — each defender's block spot (by slot) and whether his role marks (CB/FB/DM).
     void assignMarks(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
@@ -181,6 +183,7 @@ private:
     int mark_[2][32] = {};   // G5.72: the attacker each of ours marks (by our slot), -1 none
     math::Vec2 contest_at_[2]{};
     int presser_[2] = {-1, -1};
+    bool contain_[2] = {false, false};
     bool press_flight_[2] = {false, false};
     math::Vec2 press_at_[2]{};
     int deep_cb_[2] = {-1, -1};    // G5.41: the pair's deeper man (held), and his partner

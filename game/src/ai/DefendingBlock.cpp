@@ -141,9 +141,12 @@ public:
         o.move.face = flight ? Vec2{ball.pos.x - me.pos.x, ball.pos.y - me.pos.y} : Vec2{crp.x - me.pos.x, crp.y - me.pos.y};
         o.other = ball.owner ? static_cast<std::int16_t>(*ball.owner) : static_cast<std::int16_t>(-1);
         o.why = Why::Press;
+        // [behaviour: press_plan_contain]
+        // mig 5095: behind the plan's line of engagement he contains — closes him down, never dives in.
+        const bool contain = c.block.pressContain(v.team);
         // [behaviour: press_tackle_flat_clock]
         const bool goal_side = (me.pos.x - crp.x) * v.sg < Fixed64::zero();
-        if (!flight && goal_side && distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
+        if (!flight && !contain && goal_side && distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
             Fixed64 per_tick = c.block.params().tackle_per_s * core::kTickDt;
             // [behaviour: press_engage_cover_arrived]
             // G5.242 (§8.348) engage-or-contain, "your cover has arrived": with a second defender within 5 m the ball is taken
@@ -449,6 +452,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     if (!(live && !ball.owner && fr.live)) contest_[team & 1] = -1;
     int& pr = presser_[team & 1];
     press_flight_[team & 1] = false;
+    contain_[team & 1] = false;
     // [behaviour: def_press_on_pass]
     if (live && !ball.owner && press_to >= 0 && params_.press_on_pass && contest_[team & 1] < 0) {
         // G5.82 (§8.183): our nearest to where their man meets it, held until another is switch_m nearer
@@ -466,8 +470,8 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     // [behaviour: press_pick_one_nearest]
     } else if (!live || !ball.owner || team_of_slot[*ball.owner] == team) pr = -1;
     // [behaviour: press_plan_line_of_engagement]
-    // Mig 5088: the plan's line of engagement — their man on the ball nearer his own goal than it, and nobody
-    // goes: the block holds and lets him have it (a mid block lets their centre-backs play; Klopp's goes from their box).
+    // Mig 5088 / 5095: the plan's line of engagement — their man on the ball nearer his own goal than it, and the
+    // presser contains instead of engaging (a mid block lets their centre-backs play; Klopp's engages from their box).
     else {
         // [behaviour: press_plan_trigger]
         // Mig 5090: the plan's press trigger — their man with that number receives, and the one of ours whose
@@ -486,10 +490,14 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
                 if (trig < 0 || d < bd) { trig = j; bd = d; }
             }
         }
+        // Behind the line (owner 11/28, evaluation fix a): a real mid block still pressures — DFL counts 91 a team-match
+        // on a man in his own half — it just doesn't commit. So the nearest still closes him down at the fitted
+        // stand-off, but CONTAINS: no tackle until he crosses the line (PressBall). Was: nobody went (66 v 91).
+        const bool behind = params_.plan_engage_m[team & 1].raw > 0 &&
+                            world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1];
         if (trig >= 0) pr = trig;
-        else if (params_.plan_engage_m[team & 1].raw > 0 &&
-                 world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1]) pr = -1;
         else pr = nearest(pr);
+        contain_[team & 1] = behind && trig < 0;
     }
     assignCover(team, world, team_of_slot, role_of_slot);
 }
