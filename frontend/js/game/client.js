@@ -372,7 +372,7 @@
   // it should stay with that player unless i change … menu should allow drop down to pick"). Bottom left,
   // on by default: a player list (remembered on this device; the menu's Watch list picks him too), then his
   // every machine in fixed rows. 🧠 folds it to the header (remembered). ──
-  let statesSlot = (() => { const v = localStorage.getItem('fh.game.statesSlot'); return v === null ? null : Number(v); })();
+  let statesSlot = null;   // every launch follows the home side's 9 (owner 11/28); a pick holds for the visit
   const statesPanel = document.createElement('div');
   statesPanel.className = 'game-only';
   statesPanel.dataset.hud = 'follow';   // lives in ☰ Menu: nothing top-centre or bottom-centre over the pitch (owner 11/28)
@@ -397,14 +397,15 @@
   document.body.appendChild(statesPanel);
   const stPick = statesPanel.querySelector('[data-st-pick]'), stBody = statesPanel.querySelector('[data-st-body]');
   const stFold = statesPanel.querySelector('[data-st-fold]');
-  function defaultStatesSlot() {   // a central midfielder of the home side, else his first outfielder
+  function defaultStatesSlot() {   // the home side's 9 (owner 11/28: "9 on 1 is selected by default"), else its striker, else a central midfielder
     const slots = teamSlots(0);
+    const nine = slots.find((i) => roster[i] && roster[i].number === 9) ?? slots.find((i) => roster[i] && /^(ST|CF)$/.test(roster[i].label || ''));
+    if (nine != null) return nine;
     const mid = slots.find((i) => roster[i] && /^(DM|CM|LCM|RCM|CDM)$/.test(roster[i].label || ''));
     return mid != null ? mid : slots.find((i) => !(roster[i] && /^GK$/.test(roster[i].label || ''))) ?? slots[1] ?? 0;
   }
   function setStatesSlot(i) {
     statesSlot = i;
-    localStorage.setItem('fh.game.statesSlot', String(i));
     stPick.value = String(i);
     if (renderer.setMonitorSlot) renderer.setMonitorSlot(statesShown ? i : null);
     paintStates();
