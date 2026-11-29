@@ -118,8 +118,13 @@
     const lines = [];
     if (me.engage_m > 0) lines.push({ x: at(me.engage_m), color: '#ffcc00', label: fill(stSay('hud_line_engage'), { m: Math.round(me.engage_m) }) });
     if (me.line_m > 0) lines.push({ x: at(me.line_m), color: '#4dd0e1', label: fill(stSay('hud_line_back'), { m: Math.round(hx * 2 - me.line_m) }) });
+    // his named man is a DEFENDING job (owner 11/28: "why is firmino tied to drinkwater?"): drawn only while his own read
+    // is that they have the ball — settled, just lost it, or their set piece
+    const phases = (stTerms || []).filter((x) => x.kind === 'phase'), pr = stPoss && stPoss[statesSlot];
+    const phase = pr && phases[pr.phase] ? phases[pr.phase].code : '';
+    const defending = /^(defending_block|defensive_transition|their_set_piece)$/.test(phase);
     const them = teamSlots(1 - team), to = them.filter((i) => roster[i] && (me.men || []).includes(roster[i].number));
-    renderer.setPlan({ lines, from: statesSlot, to: me.ord === (team ? statesSlot - half : statesSlot) ? to : [] });
+    renderer.setPlan({ lines, from: statesSlot, to: defending && me.ord === (team ? statesSlot - half : statesSlot) ? to : [] });
   }
   function planHtml(slot) {
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
