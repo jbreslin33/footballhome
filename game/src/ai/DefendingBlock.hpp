@@ -48,6 +48,9 @@ struct BlockParams {
     // behind the line of engagement too) "plan.t<team>.trigger_<n>_<m>", angle (the presser hides that man)
     // "plan.t<team>.shadow_<n>_<m>".
     std::uint16_t plan_trigger[2][12]{}, plan_shadow[2][12]{};
+    // mig 5111: behind the line he contains — his tackle rate × this (1 = as fitted; 0 = never dives in). A real mid block
+    // still tackles when it's on: 0 cost ~4 fouls a team-match (8.4 v 12.5 real) and the dead time with them.
+    math::Fixed64 plan_contain_tackle = math::Fixed64::one();
     math::Fixed64 wide_up[kRoleCount]{};            // G5.219 (§8.325): their ball 70 m+ off our line and by a touchline — the block's spot this much higher, by role (m)
     math::Fixed64 stand_off_deep[2][3]{};           // G5.218 (§8.324): the 70+ band split — ball in the middle / by a touchline (0 = the band's row)
     math::Fixed64 switch_m{};                       // a new presser / chaser must be this much nearer

@@ -244,3 +244,4 @@ do_plan_matchup
 press_plan_trigger
 press_plan_angle
 press_plan_contain
+stay_onside

@@ -2,6 +2,7 @@
 // the page's "when he enters it" arrows the rules follow. First cuts, [FH] numbers — sculpted over time.
 
 #include "ai/concepts/Recognize.hpp"
+#include "ai/Possession.hpp"
 
 #include <algorithm>
 
@@ -308,6 +309,22 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                 else st = gen::role::FurtherDefender;
             }
             set(s, gen::Role, st, -1, tick);
+            // [47] OFFSIDE LINE: WHERE IS HE? — our ball, a man not on it: metres he is onside of their line (their second-last
+            //      man, halfway, or the ball — Possession::offsideLine). Clear > 3 m; within it level = on the shoulder, or
+            //      timing the run if he's running onto the line; past it he knows he's off — getting back if he's coming
+            //      back (1 m/s toward our goal), else staying out of it. The only way onside is back toward our goal.
+            {
+                std::uint8_t off = kAsleep;
+                if (our_ball && !keeper && !mine && live) {
+                    const double line = Possession::offsideLine(static_cast<std::uint8_t>(t), w, team).toDouble();
+                    const double gap = line - me.x * sg;
+                    const bool running = o.why == Why::RunLine || o.why == Why::InBehind;
+                    if (gap > 3.0) off = gen::offside_read::Clear;
+                    else if (gap >= -0.3) off = running ? gen::offside_read::Timing : gen::offside_read::Shoulder;
+                    else off = fwd < -1.0 ? gen::offside_read::Back : gen::offside_read::Out;
+                }
+                set(s, gen::OffsideRead, off, -1, tick);
+            }
             // [46] WHICH SIDE OF THE 1st? — a 2nd / 3rd / 4th+ defender on his left or right (facing up the pitch), or behind him
             const bool layered = st == gen::role::SecondDefender || st == gen::role::ThirdDefender || st == gen::role::FurtherDefender;
             set(s, gen::CoverSide, layered && side[si] ? (side[si] == 2 ? gen::cover_side::Behind : side[si] > 0 ? gen::cover_side::Left : gen::cover_side::Right) : kAsleep, -1, tick);

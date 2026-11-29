@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 46;
+inline constexpr int kLast = 47;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -43,6 +43,7 @@ inline constexpr int Formation325 = 43;   // 3-2-5 (in possession): which versio
 inline constexpr int Formation235Ip = 44;   // 2-3-5 (in possession): which version?
 inline constexpr int Formation = 45;   // Formation
 inline constexpr int CoverSide = 46;   // Which side of the 1st?
+inline constexpr int OffsideRead = 47;   // Offside line: where is he?
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -104,6 +105,8 @@ namespace formation_2_3_5_ip { inline constexpr std::uint8_t Asleep = 0, F235Ip 
 namespace formation { inline constexpr std::uint8_t Asleep = 0, F442 = 1, F433 = 2, F4231 = 3, F451 = 4, F352 = 5, F343 = 6, F532 = 7, F541 = 8, F424 = 9, F3223 = 10, F235 = 11, F325 = 12, F235Ip = 13, F3232 = 14; }
 // 46 Which side of the 1st?
 namespace cover_side { inline constexpr std::uint8_t Asleep = 0, Left = 1, Right = 2, Behind = 3; }
+// 47 Offside line: where is he?
+namespace offside_read { inline constexpr std::uint8_t Asleep = 0, Clear = 1, Shoulder = 2, Back = 3, Out = 4, Timing = 5; }
 
 // A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
 struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };

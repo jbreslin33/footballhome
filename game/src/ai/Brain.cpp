@@ -93,6 +93,7 @@ Brain& Brain::operator=(const Brain& o) {
 }
 
 void Brain::setModelParams(const core::ModelParams& p) {
+    onside_m_ = p.fixed("physics.shape.onside_m", 0);   // mig 5113 (no row = off: the fitted sim unchanged)
     block_.opponents().configure(p);   // direct opponents: the number pairs (game_direct_opponents)
     {   // G5.182 (§8.288): StatsBomb PL 15/16 free kicks into the box by spot (benchmarks in match_main FREE KICKS line); 0-25 m
         // central left to the on-ball choice (real 75% shots)
@@ -515,6 +516,7 @@ Orders Brain::ordersFor(SlotIndex slot, const World& world) const {
     keepLawDistance(slot, world, o);
     outOfTheirBox(slot, world, o);
     penaltyPlaces(slot, world, o);
+    stayOnside(slot, world, o);
     if ((o.why == Why::InBehind || o.why == Why::IntoSpace) && o.other >= 0) poss_.noteLed(slot, static_cast<std::uint8_t>(o.other), o.target, world.tickCount());
     namePass(slot, world, o);
     brakeToArrive(slot, world, o, blockLead(slot, world, o));
@@ -1104,6 +1106,22 @@ void Brain::capAcross(SlotIndex slot, const World& world, Orders& o) const {
     if (fwd_back_max_.raw > 0 && fwd_back_max_ < defend_max_ && ((fwd_back_roles_ >> static_cast<int>(role_of_slot_[slot])) & 1)) {
         if (-fwd > fwd_back_max_ / top) o.move.move.x = -(fwd_back_max_ / top) * sg;
     } else if (defend_max_.raw > 0 && !inDanger(slot, world) && -fwd > defend_max_ / top) o.move.move.x = -(defend_max_ / top) * sg;
+}
+
+// [behaviour: stay_onside]
+// Mig 5113 (owner 11/28: "firmino looks unaware of offside line"; card #184 Stay onside): our ball, live — a man not on
+// it, holding his shape or attacking the box (not running onto a pass), keeps his spot onside_m behind their offside
+// line (their second-last man, halfway or the ball); past it, that spot is behind him, so he comes back toward our goal
+// — the only way onside. Runs onto the line (RunLine / InBehind / IntoSpace) keep their own timing.
+void Brain::stayOnside(SlotIndex slot, const World& world, Orders& o) const {
+    if (onside_m_.raw <= 0 || (o.why != Why::Hold && o.why != Why::AttackBox) || world.isKeeper(slot)) return;
+    if (!ourBall(slot, world) || (world.ball().owner && *world.ball().owner == slot)) return;
+    const std::uint8_t team = setup_.team_of_slot[slot];
+    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 lim = Possession::offsideLine(team, world, setup_.team_of_slot) - onside_m_;
+    if (o.target.x * sg <= lim) return;
+    o.target.x = lim * sg;
+    o.move.move = seek(world.player(slot).pos, o.target, Fixed64::fromFraction(1, 10));
 }
 
 // [behaviour: read_our_ball_live]

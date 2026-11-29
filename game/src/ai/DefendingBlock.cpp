@@ -142,12 +142,14 @@ public:
         o.other = ball.owner ? static_cast<std::int16_t>(*ball.owner) : static_cast<std::int16_t>(-1);
         o.why = Why::Press;
         // [behaviour: press_plan_contain]
-        // mig 5095: behind the plan's line of engagement he contains — closes him down, never dives in.
+        // mig 5095 / 5111: behind the plan's line of engagement he contains — closes him down and dives in only when it's
+        // really on: his tackle rate × physics.plan.contain_tackle (0 = never; it cost the fouls real mid blocks give away).
         const bool contain = c.block.pressContain(v.team);
         // [behaviour: press_tackle_flat_clock]
         const bool goal_side = (me.pos.x - crp.x) * v.sg < Fixed64::zero();
-        if (!flight && !contain && goal_side && distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
+        if (!flight && goal_side && distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
             Fixed64 per_tick = c.block.params().tackle_per_s * core::kTickDt;
+            if (contain) per_tick = per_tick * c.block.params().plan_contain_tackle;
             // [behaviour: press_engage_cover_arrived]
             // G5.242 (§8.348) engage-or-contain, "your cover has arrived": with a second defender within 5 m the ball is taken
             // off a man's feet 0.58-0.74 times a second v 0.44-0.53 alone (DFL) — ×1.38.
@@ -277,6 +279,7 @@ void BlockParams::configure(const core::ModelParams& p) {
     static const int kLine[5] = {-5600, -3500, -800, 2400, 5400};   // G5.52, DFL spell offsets (m x1000)
     static const char* const kLq[5] = {"p10", "p25", "p50", "p75", "p90"};
     for (int k = 0; k < 5; ++k) line_q[k] = p.fixed(("physics.block.line_" + std::string(kLq[k])).c_str(), kLine[k]);
+    plan_contain_tackle = p.fixed("physics.plan.contain_tackle", 1000);
     for (int t = 0; t < 2; ++t) {
         plan_engage_m[t] = p.fixed("plan.t" + std::to_string(t) + ".engage_m", 0);
         plan_shift_m[t] = p.fixed("plan.t" + std::to_string(t) + ".line_shift_m", 0);
