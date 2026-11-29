@@ -227,9 +227,12 @@
         const a = this.toScreen(ln.x, -hy), b = this.toScreen(ln.x, hy);
         c.setLineDash([10, 7]); c.lineWidth = 2.5; c.strokeStyle = ln.color;
         c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-        c.setLineDash([]); c.font = '800 11px system-ui, sans-serif'; c.fillStyle = ln.color;
+        // the label runs along its line at mid-pitch — the HUD's corner boxes cover the touchline ends
+        c.setLineDash([]); c.font = '800 12px system-ui, sans-serif'; c.fillStyle = ln.color;
         c.textAlign = 'center'; c.textBaseline = 'bottom';
-        const t = this.toScreen(ln.x, hy); c.fillText(ln.label, t.x, t.y - 3);
+        const m = this.toScreen(ln.x, hy * 0.35), ang = Math.atan2(b.y - a.y, b.x - a.x);
+        c.save(); c.translate(m.x, m.y); c.rotate(Math.abs(ang) > Math.PI / 2 ? ang + Math.PI : ang);
+        c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 4; c.fillText(ln.label, 0, -4); c.restore();
       }
       const me = players[v.from];
       if (me) for (const to of v.to || []) {
