@@ -150,6 +150,58 @@ some only pieces, some ignore it completely, depending on level and game IQ. Pie
 matches, being told) at a rate that is his own. Today `game_slot_understanding` already counts cards known per player
 per plan and names his weakest. It is shown but drives nothing yet.
 
+### 5.3b Where his pieces come from, and how they change
+
+> "principles of play (prob ignored by most players), amalgam of game models (prob ignored by most), this coach game
+> model … players previous knowledge, players interpretation of this coach game model" · "players drift into and out of
+> what you want over time. some stay that way and others stabilize. some do it at first then revert to previous
+> knowledge" · "like this is something hard to break out of this player lol" · "players can also be rated on their
+> ability to learn" (owner, 11/29)
+
+**Sources**, each a class of its own, all feeding one array per player:
+
+| Source | What it is |
+|---|---|
+| Principles of play | universal; rarely thought about, baked into everything |
+| The amalgam of game models | football's common sense in this league / country |
+| This coach's model | **stated** (the whiteboard) · **taught** (how well each part gets across; coaches differ by part) · **stressed** (what he really emphasises, which can differ from the stated model) |
+| Previous knowledge | earlier coaches, academy, country; the pieces he arrived with |
+| Interpretation | his reading of this coach's model: what he thinks the coach wants |
+| Teammates | the captain and senior players teach and enforce pieces; pieces spread through a squad |
+| Buy-in | knowing a piece is not accepting it |
+| Match state | score, minute, fatigue: protecting a lead in the 85th bends everyone's model, the coach's too |
+
+**Per piece, per player, three numbers:**
+
+- **mastery**: how well he executes it,
+- **strength**: how entrenched it is, how hard to break out of ("hard to break out of this player"),
+- **priority**: how much it matters to him when pieces compete.
+
+**A piece in his head has states** (a machine per held piece):
+
+```
+ unknown ──taught──► learning ──► holding ──► stable
+                        ▲             │
+                        │             ▼  (stress, fatigue, no reinforcement, old piece stronger)
+                        └─relearn── reverting ──► back to the old piece
+```
+
+Drift over time: each training session or match is an update. *taught × stressed × his learning ability × buy-in*
+raises the new piece's mastery and strength; a conflicting old piece weakens slowly. Under pressure the more
+entrenched piece wins, which is reversion. Some players stabilise on the new piece, some never take it, some take it
+and slide back.
+
+**Player ratings for learning:** learning ability (how fast pieces grow), openness / buy-in, stability (how well a new
+piece holds under stress).
+
+**The engine still reads one array** (piece, mastery, priority, after the merge). The sources stay in the DB so a
+behaviour can always be explained ("he man-marks: his previous coach taught it; his interpretation of the zonal model
+hasn't replaced it"). The merge is where the sources meet: buy-in, taught, stressed, time at the club, teammates.
+
+**At Premier League level** (the realism target) the default "holds everything" *is* PL level, so gaps are small and
+specific: one weak or missing piece, partial mastery, a season-long learning curve. The real 2015/16 test: Liverpool
+under Rodgers then Klopp (from October 2015), same squad, a new model, learnt over months.
+
 ### 5.4 Instinct
 
 What runs when no piece fits: follow the ball, stand still, drop, chase the nearest shirt, hold his spot. Every player
