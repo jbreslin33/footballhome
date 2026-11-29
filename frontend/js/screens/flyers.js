@@ -95,6 +95,13 @@ class FlyersScreen extends Screen {
         url: 'Boys Club + Girls Club registration',
       },
       {
+        key: 'youth-schools',
+        title: 'Youth — school handout',
+        description: 'Printable letter-size sheet for schools: who it is for, practice times, games, cost, where — and two QR codes straight to Boys Club / Girls Club registration.',
+        icon: '🏫',
+        url: 'Boys Club + Girls Club registration',
+      },
+      {
         key: 'adult-clubs',
         title: 'Adult Soccer at Lighthouse',
         description: "Men's Club & Women's Club recruitment flyer with two QR codes — each links straight to that club's LeagueApps registration page.",
@@ -238,6 +245,7 @@ class FlyersScreen extends Screen {
     const titles = {
       'u23-womens': "U23 Women's Flyer Preview",
       'youth-clubs': 'Youth Soccer at Lighthouse — Flyer Preview',
+      'youth-schools': 'Youth — school handout (letter) — Preview',
       'adult-clubs': 'Adult Soccer at Lighthouse — Flyer Preview',
     };
     this.find('#flyer-preview-title').textContent = key === 'custom' ? 'Flyer Preview' : (titles[key] || 'Flyer Preview');
@@ -248,6 +256,7 @@ class FlyersScreen extends Screen {
   buildFlyerHTML(key) {
     if (key === 'u23-womens') return this.u23WomensFlyerHTML();
     if (key === 'youth-clubs') return this.youthClubsFlyerHTML();
+    if (key === 'youth-schools') return this.youthSchoolsFlyerHTML();
     if (key === 'adult-clubs') return this.adultClubsFlyerHTML();
     if (key === 'custom' && this.customFlyerConfig) return this.renderFlyerHTML(this.customFlyerConfig);
     return '';
@@ -454,6 +463,52 @@ class FlyersScreen extends Screen {
     });
   }
 
+  // 🏫 The school handout (owner 11/28: "flyer for youth to give out to schools … with qr code to register for boys or
+  // girls"): letter portrait, 1275 × 1650 (8.5 × 11 in at 150 dpi). Every fact is a copy row — practice, games and cost
+  // from the program copy the site uses, the handout's words from flyer_schools rows (mig 5097), the links from
+  // leagueapps_programs — so it never goes stale.
+  youthSchoolsFlyerHTML() {
+    const P = window.LighthouseProgramInfo, links = P.REGISTER_LINKS, esc = (t) => this.escapeHtml(t || '');
+    const t = (tier) => P.copy('flyer_schools', [tier]);
+    const yt = ['youth', 'all'];
+    const fee = P.buildProgramDescription({ isYouth: true }).feeLabel;
+    const schedule = P.markup(P.copy('program_schedule', yt).split('\n').filter((l) => !/Why multiple days/.test(l)).join('\n')).html;
+    const games = P.copy('program_games', yt), venue = P.copy('lead_venue', ['outdoor']);
+    const qr = (link) => 'https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=0&data=' + encodeURIComponent(link) + '&format=png';
+    const box = (label, link) => `
+      <div style="flex:1;background:#fff;color:#0a1628;border-radius:28px;padding:30px 24px 26px;display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);">
+        <div style="font-size:46px;font-weight:900;color:#0D47A1;letter-spacing:1px;">${esc(label)}</div>
+        ${link ? `<img src="${qr(link)}" width="360" height="360" crossorigin="anonymous" style="display:block;">` : '<div style="width:360px;height:360px;display:flex;align-items:center;justify-content:center;opacity:.5;">link missing</div>'}
+        <div style="font-size:30px;font-weight:800;">📲 ${esc(t('scan'))}</div>
+      </div>`;
+    const fact = (h, body) => `
+      <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:18px 24px;">
+        <div style="font-size:24px;font-weight:800;color:#f5d442;text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;">${esc(h)}</div>
+        <div style="font-size:26px;line-height:1.35;">${body}</div>
+      </div>`;
+    return `
+      <div style="width:1275px;height:1650px;position:relative;overflow:hidden;box-sizing:border-box;padding:70px 80px;
+        background:linear-gradient(165deg,#1565C0 0%,#0a1628 58%,#0D47A1 100%);color:#fff;
+        font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif;display:flex;flex-direction:column;gap:34px;">
+        <div style="position:absolute;top:0;left:0;right:0;height:14px;background:linear-gradient(90deg,#1565C0,#f5d442,#0D47A1);"></div>
+        <div style="text-align:center;">
+          <div style="display:inline-block;border:2px solid rgba(245,212,66,.6);border-radius:50px;padding:10px 34px;font-size:26px;font-weight:700;color:#f5d442;letter-spacing:2px;">⚽ ${esc(t('kicker'))}</div>
+          <div style="font-size:104px;font-weight:900;line-height:1.05;margin-top:26px;text-shadow:0 6px 20px rgba(0,0,0,.6);">${esc(t('title'))}</div>
+          <div style="font-size:38px;font-weight:700;margin-top:14px;opacity:.92;">${esc(t('subtitle'))}</div>
+        </div>
+        <div style="display:flex;gap:40px;">${box(t('boys'), links.boys)}${box(t('girls'), links.girls)}</div>
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:22px;align-items:start;">
+          ${fact(t('practice'), `<div style="font-size:24px;">${schedule}</div>`)}
+          <div style="display:flex;flex-direction:column;gap:22px;">
+            ${fact(t('games'), esc(games))}
+            ${fact(t('cost'), esc(fee))}
+            ${fact(t('where'), esc(venue))}
+          </div>
+        </div>
+        <div style="margin-top:auto;text-align:center;font-size:28px;font-weight:700;opacity:.9;">${esc(t('questions'))}</div>
+      </div>`;
+  }
+
   adultClubsFlyerHTML() {
     const links = window.LighthouseProgramInfo.REGISTER_LINKS;
     const mensFeeLabel = window.LighthouseProgramInfo.buildProgramDescription({ isMensClub: true }).feeLabel;
@@ -495,8 +550,8 @@ class FlyersScreen extends Screen {
         useCORS: true,
         allowTaint: false,
         backgroundColor: null,
-        width: 1080,
-        height: 1080,
+        width: element.offsetWidth || 1080,    // the school handout is letter portrait (1275 × 1650)
+        height: element.offsetHeight || 1080,
       });
 
       scaleWrap.style.transform = origTransform;

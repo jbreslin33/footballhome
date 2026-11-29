@@ -212,6 +212,10 @@ window.LighthouseProgramInfo = (function () {
 
   return {
     get REGISTER_LINKS() { return REGISTER_LINKS; },
+    // One copy row (first tier that has it), tokens filled; the outreach email always available. And markup → html.
+    copy: (kind, tiers, tokens = {}) => row(kind, tiers, Object.assign({ outreach_email: outreachEmail }, tokens)),
+    markup: (src) => renderMarkup(src),
+    loadCopy,
     loadRegisterLinks,
     buildProgramDescription,
     buildPublicPage,
