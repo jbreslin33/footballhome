@@ -473,7 +473,7 @@ class FlyersScreen extends Screen {
     const yt = ['youth', 'all'];
     const fee = P.copy('program_fee_short', yt);   // just the monthly (owner 11/28: the $1 to register "makes it sound hokey")
     const schedule = P.markup(P.copy('program_schedule', yt).split('\n').filter((l) => !/Why multiple days/.test(l)).join('\n')).html;
-    const games = P.copy('program_games', yt), venue = P.copy('lead_venue', ['outdoor']);
+    const games = P.copy('program_games', yt), venue = P.copy('lead_venue', [t('venue') || 'outdoor']);   // where we play now (mig 5100)
     const qr = (link) => 'https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=0&data=' + encodeURIComponent(link) + '&format=png';
     const box = (label, link) => `
       <div style="flex:1;background:#fff;color:#0a1628;border-radius:28px;padding:30px 24px 26px;display:flex;flex-direction:column;align-items:center;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.35);">
