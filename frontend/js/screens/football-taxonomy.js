@@ -77,19 +77,27 @@ class FootballTaxonomyScreen extends Screen {
         .tx-wrap { padding: var(--space-4); max-width: 1100px; margin: 0 auto; }
         .tx-wrap.wide { max-width: none; }
         /* 🔀 State machines: one box per machine, as many across as the screen allows */
-        /* 🛡 Defending (mig 5117): one box per category, the four states first */
-        .df-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-items:start; margin-top:8px; }
+        /* 🛡 Defending (mig 5117): the four states across, the rest smaller underneath */
+        .df-lead { font-size:1.05rem; font-weight:700; margin:10px 0 6px; }
+        .df-four { display:grid; gap:10px; grid-template-columns: repeat(4, minmax(220px, 1fr)); align-items:start; margin-top:8px; }
+        .df-rest { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); align-items:start; }
+        @media (max-width: 1000px) { .df-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 560px) { .df-four { grid-template-columns: 1fr; } }
+        .df-also { font-weight:800; margin:18px 0 6px; opacity:0.8; }
         .df-box { border:1px solid var(--border-color); border-top:5px solid #94a3b8; border-radius:var(--radius-md); background:var(--bg-secondary); padding:10px 12px; }
         .df-box.role { border-top-color:#22c55e; }
-        .df-word { font-weight:900; font-size:1.05rem; letter-spacing:0.04em; }
-        .df-q { font-style:italic; margin:2px 0 4px; }
-        .df-job { margin-top:10px; padding-top:6px; border-top:1px dashed var(--border-color); }
-        .df-job-h { font-weight:800; font-size:0.9rem; }
-        .df-act { margin:6px 0 0 8px; font-size:0.86rem; }
-        .df-act .t { font-weight:700; }
-        .df-act .v { font-style:italic; opacity:0.8; }
-        .df-act .c { font-size:0.76rem; margin-top:2px; }
-        .df-exotic { font-size:0.68rem; font-weight:800; background:#f59e0b; color:#111; border-radius:8px; padding:0 6px; margin-left:4px; }
+        .df-box.small { font-size:0.9em; opacity:0.9; }
+        .df-word { font-weight:900; font-size:1.15rem; letter-spacing:0.04em; }
+        .df-q { font-style:italic; font-size:0.85rem; opacity:0.85; margin:2px 0 2px; }
+        .df-job { margin-top:10px; }
+        .df-job-h { font-weight:800; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.05em; opacity:0.7; }
+        .df-act { margin:3px 0 0 2px; font-size:0.9rem; }
+        .df-act summary { cursor:pointer; list-style:none; }
+        .df-act summary::before { content:'▸ '; opacity:0.5; }
+        .df-act[open] summary::before { content:'▾ '; }
+        .df-act .v { font-style:italic; opacity:0.85; margin:2px 0 0 14px; font-size:0.85rem; }
+        .df-act .c { font-size:0.76rem; margin:2px 0 4px 14px; }
+        .df-exotic { font-size:0.66rem; font-weight:800; background:#f59e0b; color:#111; border-radius:8px; padding:0 6px; margin-left:6px; vertical-align:middle; }
         .sm-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items:start; }
         .sm-box { border:1px solid var(--border-color); border-top-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:8px 10px; }
         .sm-box[data-st="engine"] { border-top-color:#22c55e; }
@@ -418,37 +426,35 @@ class FootballTaxonomyScreen extends Screen {
   // category (Pressure / Cover / Balance / Recovery = the four states; Keeper; Every moment, Team calls, Their restart =
   // not states) → job → action (title, the player's own words, basic/exotic, the concepts under it).
   _defendingHtml(esc) {
+    // Owner 11/29 "the page is confusing": an outline only — the four states across, job and action NAMES; tap an
+    // action for his words and its concepts. Keeper and the non-states sit in a smaller row underneath.
     const d = this.data, ix = this._index();
     const C = d.def_categories || [], J = d.def_jobs || [], A = d.def_actions || [], U = d.def_unsorted || [];
     const shown = A.filter(a => this.defShow === 'all' || (this.defShow === 'basic' ? a.basic : !a.basic));
-    const books = (ids) => (ids || []).reduce((n, id) => n + ((ix.concept.get(id) || {}).books_any || 0), 0);
-    const sorted = new Set(A.flatMap(a => a.concepts || []));
-    let html = `<div class="tx-dim" style="font-size:0.85rem; margin:8px 0 6px; max-width:80ch;">${esc(this._t('def_intro'))}</div>
-      <div style="font-weight:700; margin:0 0 8px;">${esc(this._t('def_counts', { actions: A.length, basic: A.filter(a => a.basic).length,
-        exotic: A.filter(a => !a.basic).length, concepts: sorted.size, books: books([...sorted]) }))}</div>`;
+    const box = (c, small) => {
+      const jobs = J.filter(j => j.category_id === c.id).map(j => [j, shown.filter(a => a.job_id === j.id)]).filter(([, as]) => as.length);
+      if (!jobs.length) return '';
+      let h = `<div class="df-box ${c.is_role && !small ? 'role' : ''} ${small ? 'small' : ''}"><div class="df-word">${esc(c.word)}</div>
+        <div class="df-q">${esc(c.question)}</div>`;
+      for (const [j, as] of jobs) {
+        h += `<div class="df-job"><div class="df-job-h">${esc(j.title)}</div>`;
+        for (const a of as) {
+          const links = (a.concepts || []).map(id => ix.concept.get(id)).filter(Boolean).map(cc => this._conceptLink(cc, esc)).join(' · ');
+          h += `<details class="df-act"><summary>${esc(a.title)}${a.basic ? '' : `<span class="df-exotic">${esc(this._t('def_exotic'))}</span>`}</summary>
+            <div class="v">“${esc(a.voice)}”</div><div class="c">${links || `<span class="tx-dim">${esc(this._t('def_no_concept'))}</span>`}</div></details>`;
+        }
+        h += `</div>`;
+      }
+      return h + `</div>`;
+    };
+    const four = C.filter(c => c.is_role && c.code !== 'keeper'), rest = C.filter(c => !c.is_role || c.code === 'keeper');
+    let html = `<div class="df-lead">${esc(this._t('def_lead'))}</div>`;
     html += `<div class="tx-pills">` + [['all', 'def_all'], ['basic', 'def_basic'], ['exotic', 'def_exotic']]
       .map(([k, l]) => `<button type="button" class="tx-pill ${this.defShow === k ? 'on' : ''}" data-tx="defshow" data-v="${k}">${esc(this._t(l))}<span class="n">${A.filter(a => k === 'all' || (k === 'basic' ? a.basic : !a.basic)).length}</span></button>`).join('') + `</div>`;
     if (U.length) html += `<div style="color:#ef4444; font-weight:700; margin:6px 0;">${esc(this._t('def_unsorted', { n: U.length, names: U.map(id => (ix.concept.get(id) || {}).title || id).join(', ') }))}</div>`;
-    html += `<div class="df-grid">`;
-    for (const c of C) {
-      const jobs = J.filter(j => j.category_id === c.id).map(j => [j, shown.filter(a => a.job_id === j.id)]).filter(([, as]) => as.length);
-      if (!jobs.length) continue;
-      html += `<div class="df-box ${c.is_role ? 'role' : ''}"><div class="df-word">${esc(c.word)}</div>
-        <div class="df-q">“${esc(c.question)}”</div>
-        <div class="tx-dim" style="font-size:0.8rem;">${esc(c.meaning)}</div>`;
-      for (const [j, as] of jobs) {
-        html += `<div class="df-job"><div class="df-job-h">${esc(j.title)}</div><div class="tx-dim" style="font-size:0.78rem; font-style:italic;">“${esc(j.question)}”</div>`;
-        for (const a of as) {
-          const links = (a.concepts || []).map(id => ix.concept.get(id)).filter(Boolean).map(cc => this._conceptLink(cc, esc)).join(' · ');
-          html += `<div class="df-act"><span class="t">${esc(a.title)}</span>${a.basic ? '' : `<span class="df-exotic">${esc(this._t('def_exotic'))}</span>`}
-            <div class="v">“${esc(a.voice)}”</div>
-            <div class="c">${links || `<span class="tx-dim">${esc(this._t('def_no_concept'))}</span>`}</div></div>`;
-        }
-        html += `</div>`;
-      }
-      html += `</div>`;
-    }
-    return html + `</div>`;
+    html += `<div class="df-four">${four.map(c => box(c, false)).join('')}</div>`;
+    html += `<div class="df-also">${esc(this._t('def_also'))}</div><div class="df-rest">${rest.map(c => box(c, true)).join('')}</div>`;
+    return html;
   }
 
   // ── 🔀 State machines: the design doc for how a player thinks (game_machines / _states / _transitions,
