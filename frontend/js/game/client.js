@@ -266,10 +266,11 @@
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
     const team = i < half ? 0 : 1, me = (plans[team] || []).find((x) => x.ord === (team ? i - half : i));
     const hx = (hello && hello.pitchHalfX) || 52.5, ball = renderer.lastBall;
-    let plan = really.code, planText = P(really.code);
+    const plan = really.code;
+    let planText = P(really.code);
     if (really.code === 'pressure' && me && me.engage_m > 0 && ball) {
       const line = team === 0 ? hx - me.engage_m : -hx + me.engage_m;
-      if (team === 0 ? ball.x < line : ball.x > line) { plan = 'hold'; planText = stSay('hud_plan_hold'); }
+      if (team === 0 ? ball.x < line : ball.x > line) planText = stSay('hud_plan_hold');   // contain (mig 5095), still pressure
     }
     if (really.code === 'balance' && me && me.man) planText = (stSay('hud_plan_men') || '{p} {men}').replace('{p}', P('balance')).replace('{men}', me.man);
     const rowG = (k, v, hi) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;"><span style="flex:0 0 34%;opacity:.8;">${esc(k)}</span>`
@@ -279,7 +280,7 @@
       + rowG(stSay('hud_gap_sees'), sees ? sees.title : '—', false)
       + rowG(stSay('hud_gap_doing'), doing ? P(doing) : (role ? role.title : '—'), true);
     let verdict, ok = false;
-    if (doing === plan || (plan === 'hold' && doing && doing !== 'pressure')) { verdict = stSay('hud_gap_ok'); ok = true; }
+    if (doing === plan) { verdict = stSay('hud_gap_ok'); ok = true; }
     else {
       const s = sees ? sees.code : '';
       const misread = (really.code === 'pressure' && s !== 'nearest') || (really.code === 'recovery' && s !== 'past')
