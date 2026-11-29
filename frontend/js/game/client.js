@@ -280,10 +280,18 @@
     const S = stTx.machine_states || [];
     for (const g of ['', 'role.first_defender', 'role.second_defender', 'role.third_defender', 'role.further_defender', 'role.recovering']) {
       if (!oopGroups.has(g)) continue;
+      // each layer its own card (owner 11/28: "sections separated and clear when he is in a section"): his layer
+      // bright — green border, tinted, HE IS HERE; the others dimmed; the whole block's card neutral
       const st = S.find((x) => x.engine === g), on = g && g === myRole;
       const title = g ? (st ? st.title : g) : (stSay('hud_layer_team') || '');
-      out.oop += `<div style="margin:4px 0 1px;padding:1px 4px;border-radius:4px;font-size:10px;font-weight:800;${on ? 'background:#7cfc8a;color:#0b1c3d;' : g ? 'opacity:.75;' : 'opacity:.6;'}">${esc(title)}</div>`
-        + `<div style="${g && !on && myRole.indexOf('defender') >= 0 ? 'opacity:.55;' : ''}">${oopGroups.get(g).join('')}</div>`;
+      const dim = g && !on && myRole.indexOf('defender') >= 0;
+      out.oop += `<div style="margin:6px 0;padding:4px 6px 5px;border-radius:8px;`
+        + (on ? 'border:2px solid #7cfc8a;background:rgba(124,252,138,.14);box-shadow:0 0 10px rgba(124,252,138,.35);'
+              : 'border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);' + (dim ? 'opacity:.45;' : ''))
+        + `"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;font-size:10.5px;font-weight:800;letter-spacing:.02em;${on ? 'color:#7cfc8a;' : ''}">`
+        + `<span style="flex:1;min-width:0;">${esc(title)}</span>`
+        + (on ? `<span style="flex:none;background:#7cfc8a;color:#0b1c3d;border-radius:6px;padding:0 6px;font-size:9.5px;">${esc(stSay('hud_layer_here') || 'HE IS HERE')}</span>` : '')
+        + `</div>${oopGroups.get(g).join('')}</div>`;
     }
     return out;
   }
