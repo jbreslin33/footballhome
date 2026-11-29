@@ -240,9 +240,10 @@
   function statesSections(i) {
     const out = { reads: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
     if (!stTerms || !stTerms.length) return out;
-    const row = (k, v, on) => `<div style="display:flex;gap:6px;height:15px;line-height:15px;opacity:${on ? 1 : 0.35};">` +
-      `<span style="flex:0 0 52%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(k)}">${esc(k)}</span>` +
-      `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${on ? '#7cfc8a' : '#fff'};" title="${esc(v)}">${esc(v)}</span></div>`;
+    // whole names (owner 11/28: "i cant read the whole state … or show the whole name"): rows wrap, never cut with "…"
+    const row = (k, v, on) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;opacity:${on ? 1 : 0.35};">` +
+      `<span style="flex:0 0 50%;min-width:0;white-space:normal;overflow-wrap:anywhere;">${esc(k)}</span>` +
+      `<span style="flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;color:${on ? '#7cfc8a' : '#fff'};">${esc(v)}</span></div>`;
     const asleep = stSay('view_asleep') || '—';
     const phases = stTerms.filter((x) => x.kind === 'phase');
     const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
