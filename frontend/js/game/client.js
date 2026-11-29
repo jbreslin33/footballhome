@@ -289,9 +289,9 @@
         + (on ? 'border:2px solid #7cfc8a;background:rgba(124,252,138,.14);box-shadow:0 0 10px rgba(124,252,138,.35);'
               : 'border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);' + (dim ? 'opacity:.45;' : ''))
         + `"><div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;font-size:10.5px;font-weight:800;letter-spacing:.02em;${on ? 'color:#7cfc8a;' : ''}">`
-        + `<span style="flex:1;min-width:0;">${esc(title)}</span>`
+        + `<span style="flex:1;min-width:0;">${esc(title)}${on || !g ? '' : ` <span style="opacity:.6;font-weight:600;">· ${oopGroups.get(g).length}</span>`}</span>`
         + (on ? `<span style="flex:none;background:#7cfc8a;color:#0b1c3d;border-radius:6px;padding:0 6px;font-size:9.5px;">${esc(stSay('hud_layer_here') || 'HE IS HERE')}</span>` : '')
-        + `</div>${oopGroups.get(g).join('')}</div>`;
+        + `</div>${on || !g ? oopGroups.get(g).join('') : ''}</div>`;   // only his layer (and the block) open: no scroll
     }
     return out;
   }
@@ -441,8 +441,9 @@
   // under def. top right trans to off then right under offense. then bottom right and bot left whatever"): the top
   // corner on the side of the goal HIS team defends = we lose it → out of possession; the other top corner = we win
   // it → in possession; the bottom corners = his reads + plan, his actions + set pieces. Team 0 defends −x (screen left).
-  const TOP = 'top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(270px, 26vw);max-height:calc(56vh - 50px);';
-  const BOT = 'bottom:max(10px, env(safe-area-inset-bottom, 0px));width:min(270px, 26vw);max-height:calc(42vh - 20px);';
+  // no scroll bars (owner 11/28: "get rid of scroll"): the boxes size to what they show; the layer cards fold
+  const TOP = 'top:calc(env(safe-area-inset-top, 0px) + 44px);width:min(270px, 26vw);overflow:hidden !important;';
+  const BOT = 'bottom:max(10px, env(safe-area-inset-bottom, 0px));width:min(270px, 26vw);overflow:hidden !important;';
   const hudTL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));' + TOP);
   const hudTR = hudBox('right:max(8px, env(safe-area-inset-right, 0px));' + TOP);
   const hudBL = hudBox('left:max(8px, env(safe-area-inset-left, 0px));' + BOT);
