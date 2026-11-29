@@ -471,7 +471,7 @@ class FlyersScreen extends Screen {
     const P = window.LighthouseProgramInfo, links = P.REGISTER_LINKS, esc = (t) => this.escapeHtml(t || '');
     const t = (tier) => P.copy('flyer_schools', [tier]);
     const yt = ['youth', 'all'];
-    const fee = P.buildProgramDescription({ isYouth: true }).feeLabel;
+    const fee = P.copy('program_fee_short', yt);   // just the monthly (owner 11/28: the $1 to register "makes it sound hokey")
     const schedule = P.markup(P.copy('program_schedule', yt).split('\n').filter((l) => !/Why multiple days/.test(l)).join('\n')).html;
     const games = P.copy('program_games', yt), venue = P.copy('lead_venue', ['outdoor']);
     const qr = (link) => 'https://api.qrserver.com/v1/create-qr-code/?size=420x420&margin=0&data=' + encodeURIComponent(link) + '&format=png';
