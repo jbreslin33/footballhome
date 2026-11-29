@@ -486,12 +486,29 @@ class FlyersScreen extends Screen {
         <div style="font-size:24px;font-weight:800;color:#f5d442;text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;">${esc(h)}</div>
         <div style="font-size:26px;line-height:1.35;">${body}</div>
       </div>`;
+    // a classic black-and-white ball (owner 11/28: "also put a soccer ball"), drawn so it prints crisp at any size
+    const pent = (cx, cy, r, rot) => Array.from({ length: 5 }, (_, i) => {
+      const a = (rot + i * 72) * Math.PI / 180; return `${(cx + r * Math.sin(a)).toFixed(1)},${(cy - r * Math.cos(a)).toFixed(1)}`; }).join(' ');
+    const outer = Array.from({ length: 5 }, (_, i) => { const a = (i * 72) * Math.PI / 180; return [100 + 74 * Math.sin(a), 100 - 74 * Math.cos(a)]; });
+    const ball = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+        <defs><clipPath id="bc"><circle cx="100" cy="100" r="96"/></clipPath>
+          <radialGradient id="bs" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset="0.75" stop-color="#e9edf2"/><stop offset="1" stop-color="#b8c2cc"/></radialGradient></defs>
+        <circle cx="100" cy="100" r="96" fill="url(#bs)" stroke="#0a1628" stroke-width="4"/>
+        <g clip-path="url(#bc)" fill="#111" stroke="#111" stroke-width="3" stroke-linejoin="round">
+          <polygon points="${pent(100, 100, 30, 0)}"/>
+          ${outer.map(([x, y], i) => `<polygon points="${pent(x, y, 30, 36 + i * 72)}"/>`).join('')}
+          ${Array.from({ length: 5 }, (_, i) => { const a1 = (i * 72) * Math.PI / 180;
+            return `<line x1="${(100 + 30 * Math.sin(a1)).toFixed(1)}" y1="${(100 - 30 * Math.cos(a1)).toFixed(1)}" x2="${(100 + 50 * Math.sin(a1)).toFixed(1)}" y2="${(100 - 50 * Math.cos(a1)).toFixed(1)}" fill="none"/>`; }).join('')}
+        </g>
+      </svg>`;
     return `
       <div style="width:1275px;height:1650px;position:relative;overflow:hidden;box-sizing:border-box;padding:70px 80px;
         background:linear-gradient(165deg,#1565C0 0%,#0a1628 58%,#0D47A1 100%);color:#fff;
         font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif;display:flex;flex-direction:column;gap:34px;">
         <div style="position:absolute;top:0;left:0;right:0;height:14px;background:linear-gradient(90deg,#1565C0,#f5d442,#0D47A1);"></div>
-        <div style="text-align:center;">
+        <div style="position:absolute;top:24px;right:-30px;transform:rotate(-18deg);filter:drop-shadow(0 14px 22px rgba(0,0,0,.55));">${ball(230)}</div>
+        <div style="position:absolute;top:60px;left:-50px;transform:rotate(25deg);opacity:.9;filter:drop-shadow(0 10px 16px rgba(0,0,0,.5));">${ball(150)}</div>
+        <div style="text-align:center;position:relative;">
           <div style="display:inline-block;border:2px solid rgba(245,212,66,.6);border-radius:50px;padding:10px 34px;font-size:26px;font-weight:700;color:#f5d442;letter-spacing:2px;">⚽ ${esc(t('kicker'))}</div>
           <div style="font-size:104px;font-weight:900;line-height:1.05;margin-top:26px;text-shadow:0 6px 20px rgba(0,0,0,.6);">${esc(t('title'))}</div>
           <div style="font-size:38px;font-weight:700;margin-top:14px;opacity:.92;">${esc(t('subtitle'))}</div>
