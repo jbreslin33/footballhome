@@ -109,16 +109,17 @@ void GameServer::applyRatings(const core::PlayerSkill& league) {
         for (std::uint8_t k = 0; k < per_team && k < ratings.size(); ++k) {
             const auto slot = static_cast<std::uint8_t>(t == 0 ? k : per_team + k);
             core::PlayerSkill s = league;
-            double speed = k < team.players.size() && team.players[k].max_speed_cms > 0 ? team.players[k].max_speed_cms / 100.0 : 0;
+            std::int64_t speed_cms = k < team.players.size() ? team.players[k].max_speed_cms : 0;
             bool any = false;
             for (const auto& e : effects) {
-                if (e.per_point == 0) continue;
+                if (e.per_point_milli == 0) continue;
                 const auto it = ratings[k].find(e.attribute);
-                const double d = e.per_point * ((it == ratings[k].end() ? 70 : it->second) - 70);
-                if (d == 0) continue;
+                const std::int64_t dm = e.per_point_milli * ((it == ratings[k].end() ? 70 : it->second) - 70);   // ×1000
+                if (dm == 0) continue;
                 any = true;
-                const auto add = [&](std::int32_t& f) { f = static_cast<std::int32_t>(std::lround(f + d)); };
-                if (e.field == "max_speed_mps") speed += d;
+                const std::int64_t d = (dm >= 0 ? dm + 500 : dm - 500) / 1000;   // rounded to whole units
+                const auto add = [&](std::int32_t& f) { f = static_cast<std::int32_t>(f + d); };
+                if (e.field == "max_speed_mps") speed_cms += dm / 10;   // m/s ×1000 → cm/s
                 else if (e.field == "perception_delay_ticks") add(s.perception_delay_ticks);
                 else if (e.field == "kick_angle_err_deg") add(s.kick_angle_err_deg);
                 else if (e.field == "kick_power_err_pct") add(s.kick_power_err_pct);
@@ -134,7 +135,7 @@ void GameServer::applyRatings(const core::PlayerSkill& league) {
             }
             if (!any) continue;   // a 70 everywhere (or no spread fitted): the league numbers, as already set
             world_.setSkill(slot, s);
-            if (speed > 0) world_.setMaxSpeed(slot, Fixed64::fromFraction(static_cast<std::int64_t>(std::lround(speed * 100)), 100));
+            if (speed_cms > 0) world_.setMaxSpeed(slot, Fixed64::fromFraction(speed_cms, 100));
             ++moved;
         }
     }

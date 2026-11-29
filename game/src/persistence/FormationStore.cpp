@@ -315,8 +315,8 @@ std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg) {
                               " password=" + cfg.password + " connect_timeout=5"};
         pqxx::work tx{conn};
         if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_rating_effects'").empty()) return out;
-        for (const auto& r : tx.exec("SELECT attribute, field, per_point::float8 FROM game_rating_effects"))
-            out.push_back(RatingEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<double>()});
+        for (const auto& r : tx.exec("SELECT attribute, field, round(per_point * 1000)::bigint FROM game_rating_effects"))
+            out.push_back(RatingEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<std::int64_t>()});
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: rating effects load failed: %s\n", e.what());
     }
