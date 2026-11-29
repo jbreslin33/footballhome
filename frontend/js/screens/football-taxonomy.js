@@ -587,6 +587,12 @@ class FootballTaxonomyScreen extends Screen {
       if (r.var.startsWith('demand:')) return line(t.type, posP(r.position) + 'demand[' + esc(r.var.slice(7)) + ']', esc(value), '', fromTitle);
       if (r.var === 'role') { const rc = C.find(z => z.code === r.value); return line(t.type, posP(r.position) + 'role', rc ? `<a href="#" data-cls-jump="${rc.id}">${esc(rc.title)}</a>` : esc(value), r.note, fromTitle); }
       if (r.var === 'spot') value = `(${r.value.x}, ${r.value.y})`;
+      // a Shape is a formation in the catalogue (owner 11/28: "so oopShape is type Shape?") — it opens that family
+      if (t.type === 'Shape' && typeof r.value === 'string') {
+        const fam = (d.formation_families || []).find(f => f.code === r.value || f.title === r.value)
+                 || (d.formation_families || []).find(f => r.value.startsWith(f.code + ' '));
+        if (fam) return line(t.type, posP(r.position) + esc(name), `<button type="button" class="tx-link" data-tx-open="family" data-k="${fam.id}">${esc(r.value)}</button>`, r.note, fromTitle);
+      }
       // a Pitch line (mig 5081): how it is set + what it comes to, measured from their goal ("30 yards out")
       const fromGoal = (m) => this._t('cls_from_goal', { m: Math.round(m * 10) / 10, yd: Math.round(m / 0.9144) });
       if (r.value && typeof r.value === 'object' && 'expr' in r.value) {
