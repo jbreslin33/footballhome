@@ -62,6 +62,7 @@ const char* const kOutName[5] = {"goal", "keeper", "blocked", "off target", "oth
 
 // Everything counted, across all matches.
 struct Stats {
+    std::vector<double> top_speed;   // mig 5096: each outfield man's best smooth 1-s speed a match (DFL benchmarks_tracking_topspeed.py)
     long goals[2] = {}, w = 0, d = 0, l = 0;
     // §8.198 REWIN: the win (side changes in play, the loser had it 1 s+) by the loser's nearest [5 bins] / the ball's kind [3]: n, given back by 3 s, dead by 3 s; the loser's nearest 1 s on
     long ct_loss[3] = {}, ct_win = 0, ct_back = 0;
@@ -410,10 +411,21 @@ int main(int argc, char** argv) {
         long rc_own_k[2] = {-1000, -1000}, rc_tkl_k[2] = {-1000, -1000};   // §8.252: each side's last tick on the ball; its last tackle won
         int mg[2] = {0, 0}; bool ft = false, dead_skip = false;   // §8.250: goals this match (the World resets at full time); a half-time kick-off isn't a dead spell (DFL: within halves)
         const long kmax = cfg.half_length_ticks ? ticks * 2 : ticks;
+        double ts_x[32][31] = {}, ts_y[32][31] = {}, ts_best[32] = {};   // mig 5096 TOP SPEED
         for (long k = 0; k < kmax && !ft; ++k) {
             fin_k = k;
             const auto before = W.ball().owner;
             s.tickOnce();
+            {   // mig 5096 TOP SPEED: every man's position, 30 Hz; his best 1-s distance whose two halves agree (as the DFL cut)
+                for (std::uint8_t j = 0; j < N && j < 32; ++j) { ts_x[j][k % 31] = W.player(j).pos.x.toDouble(); ts_y[j][k % 31] = W.player(j).pos.y.toDouble(); }
+                if (k >= 30)
+                    for (std::uint8_t j = 0; j < N && j < 32; ++j) {
+                        const int a0 = (k - 30) % 31, am = (k - 15) % 31, a1 = k % 31;
+                        const double v = std::hypot(ts_x[j][a1] - ts_x[j][a0], ts_y[j][a1] - ts_y[j][a0]);
+                        const double v1 = std::hypot(ts_x[j][am] - ts_x[j][a0], ts_y[j][am] - ts_y[j][a0]) * 2, v2 = std::hypot(ts_x[j][a1] - ts_x[j][am], ts_y[j][a1] - ts_y[j][am]) * 2;
+                        if (v > ts_best[j] && v < 10.8 && std::fabs(v1 - v2) < 1.5) ts_best[j] = v;
+                    }
+            }
             if (W.ball().owner) rc_own_k[W.player(*W.ball().owner).team & 1] = k;   // §8.252
             {   // §8.291 SHOT ORIGIN: the possession and its restart
                 const int rt = W.restartTeam();
@@ -3192,6 +3204,7 @@ int main(int argc, char** argv) {
             rk[ri] = k; rbx[ri] = bx; rat[ri] = a;
             for (std::uint8_t j = 0; j < N && j < 32; ++j) { rpx[ri][j] = W.player(j).pos.x.toDouble(); rpy[ri][j] = W.player(j).pos.y.toDouble(); }
         }
+        for (std::uint8_t j = 0; j < N && j < 32; ++j) if (!W.isKeeper(j) && ts_best[j] > 0) S.top_speed.push_back(ts_best[j]);   // mig 5096
         {   const auto& pd = s.brain().possession().passDiag();   // §8.284
             for (int b = 0; b < 6; ++b) { s_last_pdiag.pre[b] += pd.pre[b]; s_last_pdiag.post[b] += pd.post[b]; s_last_pdiag.n[b] += pd.n[b]; s_last_pdiag.cut[b] += pd.cut[b]; s_last_pdiag.chosen[b] += pd.chosen[b]; }
             s_last_pdiag.other += pd.other; s_last_pdiag.dec += pd.dec;
@@ -4227,6 +4240,12 @@ int main(int argc, char** argv) {
     }
     std::printf("   passes completed %.1f%% (77.5%%; open play, Recovery / Interception passes in, §8.263 — was 79.1 on the old 377.7-pass cut)\n", 100.0 * S.pass_ok / std::max(1L, S.passes));
     {
+        if (!S.top_speed.empty()) {   // mig 5096: the pace rating's spread is fitted to this (real DFL, benchmarks_tracking_topspeed.py)
+            std::vector<double> v = S.top_speed; std::sort(v.begin(), v.end());
+            auto q = [&](double p) { return v[std::min(v.size() - 1, static_cast<std::size_t>(p * v.size()))]; };
+            std::printf("TOP SPEED (each outfield man's best smooth 1-s speed a match, m/s; real DFL in brackets): p10 %.2f (7.71) | p25 %.2f (8.01) | p50 %.2f (8.35) | p75 %.2f (8.75) | p90 %.2f (9.08) | n %zu\n",
+                        q(0.1), q(0.25), q(0.5), q(0.75), q(0.9), v.size());
+        }
         std::printf("BALL IN PLAY %.1f%% of the match (real DFL 55.2%%); dead before each restart, a team-match / median s (real):", 100.0 * S.tick_live / std::max(1L, S.tick_n));
         static const char* kn[15] = {"?", "goal", "throw-in", "goal kick", "corner", "kick-off", "", "", "", "", "offside FK", "", "free kick", "penalty", "drop ball (other)"};
         static const char* rl[15] = {"", "", "19.9 / 13.8", "7.1 / 23.2", "3.2 / 32.8", "1.0 / 64.2", "", "", "", "", "offsides ~1.1", "", "10.5 / 32.5", "0.12 / -", "8.0 / 18.4"};

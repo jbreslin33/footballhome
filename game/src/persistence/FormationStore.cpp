@@ -315,8 +315,14 @@ std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg) {
                               " password=" + cfg.password + " connect_timeout=5"};
         pqxx::work tx{conn};
         if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_rating_effects'").empty()) return out;
-        for (const auto& r : tx.exec("SELECT attribute, field, round(per_point * 1000)::bigint FROM game_rating_effects"))
-            out.push_back(RatingEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<std::int64_t>()});
+        const bool centres = !tx.exec("SELECT 1 FROM pg_views WHERE viewname = 'game_rating_centres'").empty();
+        for (const auto& r : tx.exec(centres
+                 ? "SELECT e.attribute, e.field, round(e.per_point * 1000)::bigint, round(coalesce(c.centre, 70) * 1000)::bigint, "
+                   "       round(e.delta_min * 1000)::bigint, round(e.delta_max * 1000)::bigint "
+                   "FROM game_rating_effects e LEFT JOIN game_rating_centres c ON c.attribute = e.attribute"
+                 : "SELECT attribute, field, round(per_point * 1000)::bigint, 70000::bigint, NULL::bigint, NULL::bigint FROM game_rating_effects"))
+            out.push_back(RatingEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<std::int64_t>(), r[3].as<std::int64_t>(),
+                                       r[4].is_null() ? INT64_MIN : r[4].as<std::int64_t>(), r[5].is_null() ? INT64_MAX : r[5].as<std::int64_t>()});
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: rating effects load failed: %s\n", e.what());
     }

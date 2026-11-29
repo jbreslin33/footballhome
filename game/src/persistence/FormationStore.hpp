@@ -104,7 +104,8 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
 // Mig 5093 — ratings feed the game: each man's rating per attribute (game_team_ratings, engine order, bench too;
 // unrated = 70, the 2015/16 league-average player the engine is fitted to) and what each attribute moves
 // (game_rating_effects: an engine number, per point off 70 — all 0 until a spread is fitted).
-struct RatingEffect { std::string attribute, field; std::int64_t per_point_milli = 0; };   // per point off 70, ×1000 (the sim stays integer)
+struct RatingEffect { std::string attribute, field; std::int64_t per_point_milli = 0, centre_milli = 70000;
+                      std::int64_t min_milli = INT64_MIN, max_milli = INT64_MAX; };   // the effect's cap, ×1000 (none = uncapped)   // per point off the league mean (centre), both ×1000 (the sim stays integer)
 std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, const std::string& team_name);
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —

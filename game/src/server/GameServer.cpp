@@ -92,7 +92,8 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
 }
 
 // Mig 5093 — ratings feed the game (owner 11/28: "built in right from beginning"): each man's skill and top speed =
-// the league-wide fitted numbers (a 70) + per_point × (his rating − 70) for every game_rating_effects row. Every
+// the league-wide fitted numbers (the league-average man) + per_point × (his rating − the league mean) for every
+// game_rating_effects row (mig 5096: centred on game_rating_centres). Every
 // per_point is 0 until its spread is fitted to the real 2015/16 between-player spread, so today this sets each man
 // exactly the league numbers — the pipeline is live, nobody is favoured, goldens stay.
 void GameServer::applyRatings(const core::PlayerSkill& league) {
@@ -100,6 +101,8 @@ void GameServer::applyRatings(const core::PlayerSkill& league) {
     if (!db) return;
     const auto effects = persistence::loadRatingEffects(*db);
     if (effects.empty()) return;
+    // physics.rating.scale (×1000; no row = 1): every spread at once — 0 = the league numbers for all (an A/B in the harness)
+    const std::int64_t scale_milli = cfg_.model_params.fixed("physics.rating.scale", 1000).raw * 1000 / Fixed64::one().raw;
     const std::uint8_t per_team = cfg_.slot_count / 2;
     int moved = 0;
     for (int t = 0; t < 2; ++t) {
@@ -114,7 +117,11 @@ void GameServer::applyRatings(const core::PlayerSkill& league) {
             for (const auto& e : effects) {
                 if (e.per_point_milli == 0) continue;
                 const auto it = ratings[k].find(e.attribute);
-                const std::int64_t dm = e.per_point_milli * ((it == ratings[k].end() ? 70 : it->second) - 70);   // ×1000
+                // per point off the league mean (game_rating_centres): the average man plays exactly the fitted numbers
+                const std::int64_t r_milli = static_cast<std::int64_t>(it == ratings[k].end() ? 70 : it->second) * 1000;
+                std::int64_t dm = e.per_point_milli * (r_milli - e.centre_milli) / 1000 * scale_milli / 1000;   // ×1000
+                if (dm < e.min_milli) dm = e.min_milli;   // capped: a rating past the catalogue's spread makes no superhuman
+                if (dm > e.max_milli) dm = e.max_milli;
                 if (dm == 0) continue;
                 any = true;
                 const std::int64_t d = (dm >= 0 ? dm + 500 : dm - 500) / 1000;   // rounded to whole units
