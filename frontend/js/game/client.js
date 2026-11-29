@@ -601,14 +601,51 @@
   const speedRange = speedBar.querySelector('input');
   const speedLabel = speedBar.querySelector('[data-speed-label]');
   const fmtSpeed = (p) => (p === 0 ? 'paused' : (p / 100) + '×');
+  // ⏱ The time slider on screen (owner 11/28: "we need slider bar for time. so i can see in slow mo"): the same speeds
+  // as the menu's bar (5 % … 400 %), pause, 1×.
+  const timeBar = document.createElement('div');
+  timeBar.className = 'game-only';
+  timeBar.setAttribute('role', 'group');
+  timeBar.setAttribute('aria-label', 'Slow motion');
+  // thin, top centre (owner 11/28: "do thin one at top") — one slim row; the HUD's corner boxes stay where they are
+  const thin = 'border:0;border-radius:8px;padding:0 7px;height:18px;line-height:18px;font:700 11px system-ui,sans-serif;cursor:pointer;min-height:0;min-width:0;';
+  timeBar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 6px);z-index:22;' +
+    'display:flex;align-items:center;gap:5px;padding:2px 6px;border-radius:12px;height:22px;box-sizing:border-box;' +
+    'background:rgba(8,12,18,.55);color:#fff;font:700 11px system-ui,sans-serif;';
+  timeBar.innerHTML =
+    `<button type="button" data-speed="pause" title="Pause / play" style="${thin}background:#ffcc00;color:#0b1c3d;">⏸</button>` +
+    `<button type="button" data-speed="down" title="Slower" aria-label="Slower" style="${thin}background:rgba(255,255,255,.15);color:#fff;">−</button>` +
+    `<input type="range" min="0" max="${SPEEDS.length - 1}" step="1" value="${SPEEDS.indexOf(100)}" aria-label="Speed" ` +
+    `style="width:min(220px, 22vw);height:14px;min-height:0;margin:0;accent-color:#ffcc00;cursor:pointer;">` +
+    `<button type="button" data-speed="up" title="Faster" aria-label="Faster" style="${thin}background:rgba(255,255,255,.15);color:#fff;">+</button>` +
+    `<span data-speed-label style="min-width:42px;text-align:center;">1×</span>` +
+    `<button type="button" data-speed="live" title="Back to live speed" style="${thin}background:rgba(255,255,255,.15);color:#fff;">1×</button>`;
+  document.body.appendChild(timeBar);
+  shieldKeys(timeBar);
+  const timeRange = timeBar.querySelector('input'), timeLabel = timeBar.querySelector('[data-speed-label]');
+  timeRange.addEventListener('input', () => { const p = SPEEDS[Number(timeRange.value)]; timeLabel.textContent = fmtSpeed(p); net.setSpeed(p); });
+  timeBar.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-speed]');
+    if (!b) return;
+    if (b.dataset.speed === 'live') net.setSpeed(100);
+    else if (b.dataset.speed === 'down' || b.dataset.speed === 'up') {
+      const k = Number(timeRange.value) + (b.dataset.speed === 'up' ? 1 : -1);
+      if (k >= 0 && k < SPEEDS.length) net.setSpeed(SPEEDS[k]);
+    } else if (simSpeed === 0) net.setSpeed(resumeSpeed || 100);
+    else net.setSpeed(0);
+  });
   function paintSpeedBar() {
     speedBar.hidden = !isAdmin;
+    timeBar.hidden = !isAdmin;
+    timeLabel.textContent = fmtSpeed(simSpeed);
+    timeBar.querySelector('[data-speed="pause"]').textContent = simSpeed === 0 ? '▶' : '⏸';
     speedLabel.textContent = fmtSpeed(simSpeed);
     speedBar.querySelector('[data-speed="pause"]').textContent = simSpeed === 0 ? '▶' : '⏸';
     if (simSpeed > 0) {
       let k = 0;   // nearest stop
       SPEEDS.forEach((s, i) => { if (Math.abs(s - simSpeed) < Math.abs(SPEEDS[k] - simSpeed)) k = i; });
       speedRange.value = String(k);
+      timeRange.value = String(k);
     }
   }
   speedRange.addEventListener('input', () => {
