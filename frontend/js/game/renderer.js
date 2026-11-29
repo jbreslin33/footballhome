@@ -619,6 +619,7 @@
         this.monitorHalo.material.opacity = 0.12 + 0.18 * pulse;
       }
       this.drawBrain();
+      this.drawPlan();
       this.renderer.render(this.scene, this.camera);
     }
 
@@ -644,6 +645,31 @@
 
     setBrain(view) { this.brain = view; }   // { entries, legend, concepts?, show: Set }
     setMonitorSlot(slot) { this.monitorSlot = slot; }   // the 🧠 States panel's man (null = none)
+    // The followed man's PLAN on the pitch (as renderer2d.setPlan): lines across it and a dashed link to his man.
+    setPlan(view) { this.plan = view; }
+    drawPlan() {
+      const v = this.plan, show = !!v && this.showMatch !== false;
+      this.planParts = this.planParts || { lines: [], links: [] };
+      const P = this.planParts, hy = (this.hy || 34);
+      const mk = (dash, width) => {
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+          new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: dash, gapSize: dash * 0.7, depthTest: false, transparent: true, linewidth: width }));
+        l.renderOrder = 61; this.scene.add(l); return l;
+      };
+      const set = (l, ax, az, bx, bz, col) => {
+        const pos = l.geometry.attributes.position; pos.setXYZ(0, ax, 0.1, az); pos.setXYZ(1, bx, 0.1, bz); pos.needsUpdate = true;
+        l.geometry.computeBoundingSphere(); l.computeLineDistances(); l.material.color.set(col); l.visible = true;
+      };
+      const lines = show ? (v.lines || []) : [], links = show && this.figures[v.from] ? (v.to || []).filter((t) => this.figures[t]) : [];
+      while (P.lines.length < lines.length) P.lines.push(mk(1.2, 2));
+      while (P.links.length < links.length) P.links.push(mk(0.5, 2));
+      P.lines.forEach((l, k) => { if (k < lines.length) set(l, lines[k].x, -hy, lines[k].x, hy, lines[k].color); else l.visible = false; });
+      P.links.forEach((l, k) => {
+        if (k >= links.length) { l.visible = false; return; }
+        const a = this.figures[v.from].root.position, b = this.figures[links[k]].root.position;
+        set(l, a.x, a.z, b.x, b.z, '#ff9f1c');
+      });
+    }
     drawBrain() {
       const v = this.brain;
       this.brainParts = this.brainParts || [];

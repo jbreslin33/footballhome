@@ -72,13 +72,17 @@ json GameRoster::plan(const std::string& team, const std::string& against) {
     for (const auto& r : Database::getInstance()->query(
              "SELECT ord, shirt, name, plan, slot_class, coalesce(variant, '') AS variant, coalesce(role, '') AS role, "
              "       coalesce(their_man, '') AS their_man, coalesce(engage_m, 0)::float8 AS engage_m, "
-             "       coalesce(defensive_line_m, 0)::float8 AS line_m, coalesce(line_shift_m, 0)::float8 AS shift_m "
+             "       coalesce(defensive_line_m, 0)::float8 AS line_m, coalesce(line_shift_m, 0)::float8 AS shift_m, "
+             "       coalesce(array_to_string(coalesce(man_numbers, ARRAY[their_number]::smallint[]), ','), '') AS men "
              "  FROM game_team_plan($1, $2)", {team, against}))
         out.push_back({{"ord", r["ord"].as<int>()}, {"shirt", r["shirt"].as<int>()}, {"name", r["name"].as<std::string>()},
                        {"plan", r["plan"].as<std::string>()}, {"slot", r["slot_class"].as<std::string>()},
                        {"variant", r["variant"].as<std::string>()}, {"role", r["role"].as<std::string>()},
                        {"man", r["their_man"].as<std::string>()}, {"engage_m", r["engage_m"].as<double>()},
-                       {"line_m", r["line_m"].as<double>()}, {"shift_m", r["shift_m"].as<double>()}, {"ratings", json::object()}});
+                       {"line_m", r["line_m"].as<double>()}, {"shift_m", r["shift_m"].as<double>()}, {"ratings", json::object()},
+                       {"men", [&] { json m = json::array(); std::string csv = r["men"].as<std::string>(); size_t at = 0;
+                                     while (at < csv.size()) { size_t e = csv.find(',', at); m.push_back(std::stoi(csv.substr(at, e - at))); if (e == std::string::npos) break; at = e + 1; }
+                                     return m; }()}});
     // mig 5093: his own ratings (from his player class; what isn't set is the league's 70 and isn't listed)
     for (const auto& r : Database::getInstance()->query(
              "SELECT ord, attribute, rating FROM game_team_ratings($1) WHERE rated", {team}))

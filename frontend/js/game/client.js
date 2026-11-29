@@ -102,6 +102,25 @@
     plans = await Promise.all([one(home, a && a.formation), one(away, h && h.formation)]);
     paintStates(true);
   }
+  // His plan ON the pitch (owner 11/28): his team's line of engagement and defensive line across it, and a dashed
+  // link to the man/men his plan names (their shirt numbers → their slots). Team 0 attacks +x; lines are metres from
+  // the goal his team attacks.
+  function paintPlanOverlay() {
+    if (!renderer.setPlan) return;
+    if (!statesShown || statesSlot === null) { renderer.setPlan(null); return; }
+    const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
+    const team = statesSlot < half ? 0 : 1, rows = plans[team] || [];
+    const me = rows.find((x) => x.ord === (team ? statesSlot - half : statesSlot)) || rows[0];
+    if (!me) { renderer.setPlan(null); return; }
+    const hx = (hello && hello.pitchHalfX) || 52.5;
+    const at = (d) => (team === 0 ? hx - d : -hx + d);
+    const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
+    const lines = [];
+    if (me.engage_m > 0) lines.push({ x: at(me.engage_m), color: '#ffcc00', label: fill(stSay('hud_line_engage'), { m: Math.round(me.engage_m) }) });
+    if (me.line_m > 0) lines.push({ x: at(me.line_m), color: '#4dd0e1', label: fill(stSay('hud_line_back'), { m: Math.round(hx * 2 - me.line_m) }) });
+    const them = teamSlots(1 - team), to = them.filter((i) => roster[i] && (me.men || []).includes(roster[i].number));
+    renderer.setPlan({ lines, from: statesSlot, to: me.ord === (team ? statesSlot - half : statesSlot) ? to : [] });
+  }
   function planHtml(slot) {
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
     const team = slot < half ? 0 : 1, p = (plans[team] || []).find((x) => x.ord === (team ? slot - half : slot));
@@ -436,7 +455,7 @@
     stFold.title = stSay('view_states_toggle_title');
     stBody.hidden = !statesShown;
     for (const el of [hudTL, hudTR, hudBL, hudBR]) el.hidden = !statesShown;
-    if (!statesShown || statesSlot === null) return;
+    if (!statesShown || statesSlot === null) { if (renderer.setPlan) renderer.setPlan(null); return; }
     const now = performance.now();
     if (!force && now - stPaintAt < 200) return;   // 5 a second is plenty to read
     stPaintAt = now;
@@ -444,6 +463,7 @@
     const momentTitle = (code) => ((stTx.moments || []).find((m) => m.code === code) || {}).title || code;
     const head = (t) => `<div style="font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:4px 0 2px;">${esc(t)}</div>`;
     stBody.innerHTML = '';   // the middle stays clear: only the picker
+    paintPlanOverlay();
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
     const ownLeft = statesSlot < half;   // his team's goal: team 0 defends the left (−x), team 1 the right
     const defend = head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;

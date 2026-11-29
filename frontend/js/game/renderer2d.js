@@ -216,6 +216,31 @@
 
     setWatchSlot(slot) { this.watchSlot = slot; }
     setMonitorSlot(slot) { this.monitorSlot = slot; }   // the 🧠 States panel's man: a pulsing green glow
+    // The followed man's PLAN on the pitch (owner 11/28: see the plan while watching): lines across the pitch
+    // { x, color, label } and a dashed link from him to the man(s) his plan names. null = nothing.
+    setPlan(view) { this.plan = view; }
+    drawPlan(c, players) {
+      const v = this.plan; if (!v) return;
+      const hy = this.hy;
+      c.save();
+      for (const ln of v.lines || []) {
+        const a = this.toScreen(ln.x, -hy), b = this.toScreen(ln.x, hy);
+        c.setLineDash([10, 7]); c.lineWidth = 2.5; c.strokeStyle = ln.color;
+        c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
+        c.setLineDash([]); c.font = '800 11px system-ui, sans-serif'; c.fillStyle = ln.color;
+        c.textAlign = 'center'; c.textBaseline = 'bottom';
+        const t = this.toScreen(ln.x, hy); c.fillText(ln.label, t.x, t.y - 3);
+      }
+      const me = players[v.from];
+      if (me) for (const to of v.to || []) {
+        const o = players[to]; if (!o) continue;
+        const q = this.toScreen(me.x, me.y), r = this.toScreen(o.x, o.y);
+        c.setLineDash([3, 5]); c.lineWidth = 2; c.strokeStyle = '#ff9f1c';
+        c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(r.x, r.y); c.stroke();
+        c.setLineDash([]); c.beginPath(); c.arc(r.x, r.y, 11, 0, Math.PI * 2); c.stroke();
+      }
+      c.restore();
+    }
     leadTicks() { return INTERP_DELAY_TICKS; }
     setMySlots(slots, activeSlot) { this.mySlots = slots; this.activeSlot = activeSlot; }
 
@@ -311,6 +336,7 @@
       }
       // Brain overlay lines under the men.
       if (this.brain && this.brain.entries && this.brain.show) this.drawBrainLines(c, players);
+      if (this.plan && this.showMatch !== false) this.drawPlan(c, players);
       // Players.
       const R = Math.max(7, 0.55 * s);
       const showNum = R >= 8;
