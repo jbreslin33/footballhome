@@ -1,0 +1,312 @@
+# Game brains: football itself, the coach, the players, the match
+
+Design for how the game engine thinks. Written 2026-11-29 from a working session with the owner (James) while
+watching the live game. **No code has been written to this design yet.** It sits on top of
+[taxonomy-one-system.md](taxonomy-one-system.md) (concepts ⇄ engine) and [machine-sync-plan.md](machine-sync-plan.md)
+(machines generated from the DB) and changes what the machines mean.
+
+Why it exists. The owner, watching Liverpool v Leicester: *"its just so hard to tell what is going on"*. The HUD drew an
+orange line from Firmino to Kanté (his "man") when the plan's real job was a cover shadow, and when the ball was already
+behind Firmino. The brain on screen was a mix of our analysis of a player and what a player decides. This document
+separates them.
+
+---
+
+## 1. Four layers
+
+```
+   THE COACH (live)  ←→  THE GAME MODEL ("the coach's perfect game")
+                      ↓ taught before · called during
+   22 PLAYER BRAINS   each his own: perception · pieces held · instinct · body
+                      ↓ act inside
+   ═══════════════════════════════════════════════════════════════════
+   FOOTBALL ITSELF    pitch · ball · Laws · physics · time · geometry
+```
+
+> "football itself will always exist in this but football is all these things too" (owner)
+
+What happens on the pitch **emerges** from all of it: each player's brain meets his teammates' brains (who hold
+different pieces) and the opposition's brains, model and coach. Nothing above the players moves a player directly.
+That keeps the 11/27 decision: **no team brain**. The coach is the only team-level mind, and he acts only *through*
+players.
+
+---
+
+## 2. Football itself
+
+Everything true whether anyone sees it or not: where every man and the ball really are, who is really nearest the ball,
+where the offside line is, where a man's cover shadow really falls (a wedge cast from the ball through his body, on the
+ground; every man casts one at every moment, it is just a question of what it blocks), the Laws and the clock.
+
+- In the engine: the World, the Laws code, the geometry helpers.
+- On the HUD: the **Really** column.
+- Measured in real matches by StatsBomb events and DFL / SkillCorner / PFF tracking. Those numbers are what real human
+  brains produce inside the same football, which is why they are the right test for ours.
+
+---
+
+## 3. The game model: the coach's perfect game
+
+> "i heard a game model described as the coaches perfect game" · "that also means the players will never be able to do
+> it in full" · "some may only see pieces of it" (owner)
+
+The game model is the coach's idea of how his team should play (the tactical-periodization sense of the term, the method
+associated with Vítor Frade). It is made of **pieces**: one piece = *in this situation, this player does this*.
+Examples: "closed ball, their full-back facing his own goal on the touchline → trap him", "far side → tuck in, see your
+man", "their 6 receives facing our 10 → the 9 comes back through him".
+
+- A model has a size and a quality. Klopp: hundreds of coherent pieces. A youth coach's model may be a handful, and some
+  may be wrong or contradict each other ("always press" and "never leave your position"). A good U8 coach picks three
+  pieces **on purpose**. Small is not the same as bad.
+- **No team ever plays its model in full.** Perception is limited, understanding is partial, bodies tire, the
+  opponent has a model too, and the ball bounces. The honest question is never "did they play it?" but *how close,
+  where did they miss, and why*.
+- Where it lives today: the 🗺 Game models and 🧱 Classes tabs (plan classes, slot classes, their vars and methods,
+  `game_team_plan`), `club_game_model`, the tactic plans.
+
+---
+
+## 4. The coach (live)
+
+> "a coach game model (coach brain), coach himself to make calls and changes" · "klopp very involved" (owner)
+
+A brain of his own, with his own read of the match (which can be wrong). Four dials:
+
+| Dial | What it is | Klopp | Ranieri, Leicester 15/16 | Low-level youth coach |
+|---|---|---|---|---|
+| **Model** | how many pieces, how good | large, coherent | small, clear | a handful, some wrong |
+| **Teaching** | how well pieces get into players' heads before the match | very high | good on the few he chose | low |
+| **Calls** | quality of his reads and changes during the match | high | selective | noisy |
+| **Involvement** | how often he intervenes | constant | low | constant shouting |
+
+A call ("push higher", "9, press their centre-back", a sub, a half-time shape change) reaches a player only if he
+**hears** it (distance from the touchline, noise) and **heeds** it (some tune the coach out). Too many calls can overload
+a player who holds few pieces. Today a team's plan is fixed at kickoff, so the live coach is new.
+
+---
+
+## 5. The player brain
+
+> "i think a players perception is unique to him" · "so even on a team that is coached he may be clueless" (owner)
+
+Each of the 22 is his own:
+
+```
+ FOOTBALL ITSELF ──► his PERCEPTION ──► his SITUATION ──► which PIECE fits? ──► ACTION ──► his BODY does it
+                     (profile)           (state)           held → the model's       (or can't)
+                                                           none → his INSTINCT
+                                                           + the coach's calls he heeded
+```
+
+### 5.1 Perception profile: the same words, his own values
+
+| Part | Varies by player | The owner's striker who "does nothing when their CB has the ball" |
+|---|---|---|
+| What he looks at | how often he scans, what he notices | the ball only |
+| Speed and accuracy | read delay, how often he misreads | late to notice the ball is at their CB |
+| His thresholds | what "near" means to him, what "closed" means | "near" = 5 m, so the CB at 12 m is "not mine" |
+| His bias | eager, cautious, lazy, brave | waits for someone else to go |
+| His own rules | habits from before, which may not be the model | "strikers don't defend" |
+
+Defaults come from position and ratings (anticipation, pressing, positioning, stamina; `game_team_ratings`). Real
+players get coach-set overrides. Pro players get values estimated from tracking (how early real men react, how far
+"near" is). The shared vocabulary is what lets a coach talk to him and lets us compare him with the model.
+
+### 5.2 The situation is the state; Pressure, Cover and the rest are actions
+
+> "i feel like pressure, cover for sure. but even those are actions" (owner)
+
+**His state is the situation as he perceives it.** For a defender, these reads:
+
+| Read | Values |
+|---|---|
+| Ball relative to me | nearest · near, a mate is on it · far · past me |
+| Open or closed ball | closed (carrier pressured, can't play forward / long) · open |
+| Carrier facing | our goal · sideways · his own goal |
+| Where the ball is | their third · middle · our third; wide · central |
+| Numbers at the ball | we're up · even · down |
+| My man | near · far · free · none |
+| Space behind us | lots · little |
+| The moment | settled · we just lost it · their restart |
+
+**What he does about it is the action**: the principles of defence and the actions under them (§6). The usual pairing:
+nearest → Pressure, near → Cover, far → Balance, past me → Recovery. A model or a player can pair them differently,
+and that is where the football is:
+
+| Situation he reads | Usual | Different | Why |
+|---|---|---|---|
+| Ball past me | Recovery | Pressure from behind | the 9 trapping their 6 with our 10 ("a 9 double teaming the 6 with the 10") |
+| Nearest | Pressure | Hold / delay | outnumbered, or behind the line of engagement |
+| Far | Balance | Pressure (jump) | a trigger: the square pass; the far winger jumps |
+| Nearest | Pressure | Nothing ⚠ | the owner's striker |
+
+The academic name for "what a situation offers this player, given what he perceives" is an **affordance** (Gibson); it
+underpins the constraints-led coaching approach.
+
+### 5.3 Assimilation: which pieces he holds
+
+The model is taught; what gets into his head is his. Per piece: held or not, and how well. Some players take most of it,
+some only pieces, some ignore it completely, depending on level and game IQ. Pieces grow with repetition (training,
+matches, being told) at a rate that is his own. Today `game_slot_understanding` already counts cards known per player
+per plan and names his weakest. It is shown but drives nothing yet.
+
+### 5.4 Instinct
+
+What runs when no piece fits: follow the ball, stand still, drop, chase the nearest shirt, hold his spot. Every player
+has one. A clueless player on a well-coached team = few pieces + a bad instinct.
+
+### 5.5 Body
+
+What he can actually do: ratings, fatigue. "He knows the job and can't get there" in the 80th minute is the body, not
+the brain.
+
+---
+
+## 6. Defending vocabulary
+
+### 6.1 What is universal
+
+From the principles register (`game_principle_popularity`, 38 sources, built 11/26), defensive principles by the number
+of sources that name them:
+
+| Principle | Sources | Ours |
+|---|---|---|
+| Concentration (compactness) | 21 | a team quality, shown on the team strip; each man's Balance includes "tuck in" |
+| Delay | 19 | **Pressure** |
+| Balance | 15 | **Balance** |
+| Depth | 15 | **Cover** |
+| Immediate regain | 11 | Pressure in the just-lost moment |
+| Control and restraint | 4 | how Pressure is done |
+| Recovery | 2 | **Recovery**. Rarely a principle elsewhere (usually a moment), kept because a man the ball has passed really does think differently, and it is where strikers switch off |
+
+The core every federation repeats is the English school's five (delay, depth, balance, concentration, control and
+restraint, in the coaching books of the 1960s–70s); the Iberian school adds the moments.
+
+### 6.2 The four, as the owner defined them
+
+- **Pressure**: on the ball, or on the man about to receive it. Can be two men (the trap: one in front, one from behind).
+- **Cover**: "either side of pressure". Goal-side, off one shoulder, at an angle; at most one each side; the touchline
+  can be the other side, so the centre-back sliding behind his full-back is the inside cover.
+- **Balance**: "anything not in ball area … in case of switch or through ball or back pass". It does not add to the
+  ball; it guards the escapes: the switch, the ball in behind, the back pass / reset, the runner, the box.
+- **Recovery**: the ball is past him. Back to his spot, back with his man, or back *through* the ball.
+
+### 6.3 Cover shadow, the worked example
+
+> "everyone technically has a cover shadow at all times its just what its blocking" · "it really is the player doing
+> something deliberate" · "and is it effective" (owner)
+
+- The **shadow** is football itself (§2): a wedge from the ball through him. In his brain it is a *read*: "Kanté is in
+  my shadow" / "empty grass".
+- **Cover-shadowing** is deliberate: an action under Pressure (the press angle: curve so the pass behind him stays
+  hidden) and under Balance (screen a pass on purpose: cut the back pass, cut the switch). The class says **who**
+  (`game_class_methods` method `angle`, 40 rows today; Klopp's false 9 → their 6, the ball-side one of two).
+- **Effective?** Per spell: kept hidden and the carrier went elsewhere (working), the ball got to him anyway (beaten),
+  or the shadow was on someone never going to be picked while his own man was free (wasted). Over a match: time hiding,
+  passes into the target hidden vs not. **In real football:** measured on StatsBomb 360 freeze frames (how much a
+  defender's shadow cuts the chance a pass goes to the hidden man, and its completion). That number is the engine's
+  value; nothing moves until it is measured.
+- The engine today uses a fixed 1.2 m strip (`ai/concepts/CoverShadow.hpp` `body_m`); a real shadow widens behind him.
+  The 360 measure settles the shape.
+
+### 6.4 The catalogue
+
+The 🛡 Defending tab on #football-taxonomy (mig 5117/5118): category → job → action, 76 actions (8 exotic), every
+defending concept sorted under one (the migration refuses an unsorted one). Under this design its four columns are the
+**actions** grouped by the situation they usually answer; the reads of §5.2 go above them.
+
+---
+
+## 7. The gap: what the HUD and the reports show
+
+Per player, per moment:
+
+| Column | Source |
+|---|---|
+| **Really** | football itself (§2) |
+| **Plan says** | the model's piece for his slot in this situation |
+| **He sees** | his perceived situation (§5.2) |
+| **Doing** | his action |
+
+Firmino in the frame that started this: *He sees: ball past me · Doing: getting back · Plan says: screen their 6 —
+not possible, ball behind him.* The owner's striker: *He sees: CB has it, 12 m, "not near me" · Plan says: PRESSURE ·
+holds the piece: ✗ → instinct: stand still ⚠ (missing piece)*. The reason matters because it is coached differently:
+
+- **misread** the situation (perception),
+- read it right, **missing piece** (understanding),
+- holds the piece, **chose not to** or couldn't (bias, body).
+
+Not every gap is bad: **mistake** (off the model, worse) vs **improvisation** (off the model, it worked).
+
+Reports: how close a team plays to its own model, per player ("Pressure when nearest: 20 %, model says always"), per
+piece ("cut the back pass 70 %, the switch 30 %"), per team. Realistic adherence is bounded by the pro data; semi-pro is
+always worse (standing rule).
+
+---
+
+## 8. Tests of the design
+
+Each must **emerge** from brains + model + football itself; none may be coded as a behaviour.
+
+1. **U8 swarm ball.** A tiny model, kid brains (short "near", slow reads, instinct = chase the ball) → everyone on the
+   ball, nobody covers.
+2. **Klopp's press.** Big model, high teaching, pro brains → traps that work when both men hold the piece and fail
+   when one doesn't.
+3. **The owner's striker.** One man with a missing piece on a coached team → stands while their CB carries.
+4. **Leicester 15/16 v Liverpool 15/16.** Small clear model + freedom v big drilled model, both winning in their own way.
+
+---
+
+## 9. What exists, what is new
+
+| Part | Today | New |
+|---|---|---|
+| Football itself | World, Laws, `Recognize.cpp` geometry (layers from true positions), shadow strip | shadow wedge as a read; the Really column |
+| Game model | plan / slot / player classes, vars, methods, `game_team_plan`, game models tab | pieces as situation → action rows per slot |
+| Coach (live) | none; plan fixed at kickoff (`GameServer::applyPlans`) | an agent: read, calls, changes, 4 dials |
+| Perception | per-man possession read with delay (`PlayerAgent::read`, `physics.phase.player_react_s`) | the full read set (§5.2) with a per-player profile |
+| Assimilation | `game_slot_understanding` (display only) | held / not per piece, drives the choice |
+| Instinct | none (every man runs the full engine) | per-player fallback |
+| Machines | Role (1st/2nd/3rd/4th+/recovering) labelled from true positions; ~20 defending machines (`Machines.gen.hpp`) | situation machine = his perception; action machines under it; Role labels become the Really column |
+| HUD | machines by layer, plan lines, orange link | Really / Plan says / He sees / Doing + why; shadow wedge; orange link removed |
+
+---
+
+## 10. Build order (proposed)
+
+1. **Agree the vocabulary on the page**: reads above, actions below, on the 🛡 Defending tab. The owner argues the list.
+2. **His situation as a machine**: the defender's reads computed per player through his perception profile (defaults
+   from ratings; all men alike at first, so the game is unchanged). Labels only.
+3. **Really / Plan says / He sees / Doing** on the HUD, with the gap reason. Remove the orange link; draw the shadow
+   wedge.
+4. **Pieces drive the choice**: held → the model's action, not held → instinct. Understanding values start at "holds
+   everything" so the harness is unchanged, then lowered per level.
+5. **Cover shadow measured on StatsBomb 360**, then the deliberate cover-shadow action uses that number.
+6. **The live coach**: a half-time change and one in-game call first.
+7. **The attacking side** with the same pattern (on the ball / support / stretch / rest defence / join).
+8. **Tests §8**, the U8 one especially.
+
+Every step keeps the standing rules: the engine and the page stay in sync (`gen_machines.py`, strict checker), words
+and numbers live in DB rows, realism is judged on the full scorecard, ≤4 harness runs at once.
+
+---
+
+## 11. Open questions for the owner
+
+1. Rest defence and Join on the attacking side: states of their own, or part of Balance / Stretch?
+2. Set pieces: short-lived states of their own, or Shape until the ball is live?
+3. Two players disagreeing (both think they are Pressure): the engine lets it happen and shows it, yes?
+4. Where real players' perception profiles are entered: on the player sheet, by the coach?
+5. Pressing from behind: any recovering player may choose it, or only when the model says?
+
+---
+
+## Sources and lineage
+
+- Principles of defence (delay, depth, balance, concentration, control and restraint): the English coaching school
+  (Allen Wade, Eric Worthington), counted across 38 sources in `game_principle_popularity`.
+- The game model as the coach's idea of play; training toward it: tactical periodization (Vítor Frade).
+- Affordances, perception as individual: J. J. Gibson; the constraints-led approach to coaching (Davids, Renshaw and
+  colleagues).
+- Parallel and nested state machines: statecharts (David Harel), already the basis of the machines (11/25).
+- The owner's words throughout are from the 2026-11-29 session.

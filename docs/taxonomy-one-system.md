@@ -1,5 +1,7 @@
 # Taxonomy and engine: one system
 
+> **2026-11-29:** the brain design (football itself · the coach · each player's perception, pieces and instinct · the match) is [game-brains.md](game-brains.md). Read it first; it changes what the machines below mean.
+
 Owner, 2026-11-24: "being aware of a concept in the engine and using it in game if data supports
 it is valid right? we need the engine to be aware of all of 'football' and its concepts right? it
 doesn't mean u use it all?" · "your trying to invent football concepts with game right now …
