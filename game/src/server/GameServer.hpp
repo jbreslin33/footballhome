@@ -121,6 +121,7 @@ protected:
     // G5.35: build the match from cfg_ (formations, rosters) at kick-off.
     void startMatch();
     void applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, core::ModelParams& mp);   // mig 5088
+    void applyPieces(core::ModelParams& mp);   // mig 5125: pieces each man does not hold → brain params
     void applyRatings(const core::PlayerSkill& league);   // mig 5093
     void practiceStart();   // the goal kick, the pre-roll, then paused
     // Trainer step 3: STEP plays to the next pass, then pauses. 0 = not stepping; 1 = the

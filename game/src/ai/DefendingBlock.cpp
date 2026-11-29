@@ -281,6 +281,9 @@ void BlockParams::configure(const core::ModelParams& p) {
     for (int k = 0; k < 5; ++k) line_q[k] = p.fixed(("physics.block.line_" + std::string(kLq[k])).c_str(), kLine[k]);
     plan_contain_tackle = p.fixed("physics.plan.contain_tackle", 1000);
     for (int t = 0; t < 2; ++t) {
+        no_close_down[t] = 0;
+        for (int k = 0; k < 32; ++k)
+            if (p.fixed("pieces.t" + std::to_string(t) + ".slot" + std::to_string(k) + ".missing_190", 0).raw > 0) no_close_down[t] |= 1u << k;
         plan_engage_m[t] = p.fixed("plan.t" + std::to_string(t) + ".engage_m", 0);
         plan_shift_m[t] = p.fixed("plan.t" + std::to_string(t) + ".line_shift_m", 0);
         for (int n = 1; n <= 11; ++n) {
@@ -501,6 +504,14 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         if (trig >= 0) pr = trig;
         else pr = nearest(pr);
         contain_[team & 1] = behind && trig < 0;
+    }
+    // [behaviour: piece_press_not_held]
+    // Mig 5125 (docs/game-brains.md step 4): the man picked to press does not hold the close-down piece — he does not go,
+    // and nobody goes in his place (the owner's striker: "just do nothing when cb has ball"). His normal job runs.
+    if (pr >= 0 && params_.no_close_down[team & 1]) {
+        int k = 0;
+        for (int j = 0; j < pr; ++j) if (team_of_slot[j] == team) ++k;
+        if ((params_.no_close_down[team & 1] >> k) & 1u) { pr = -1; contain_[team & 1] = false; press_flight_[team & 1] = false; }
     }
     assignCover(team, world, team_of_slot, role_of_slot);
 }

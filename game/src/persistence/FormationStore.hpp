@@ -107,6 +107,9 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
 struct RatingEffect { std::string attribute, field; std::int64_t per_point_milli = 0, centre_milli = 70000;
                       std::int64_t min_milli = INT64_MIN, max_milli = INT64_MAX; };   // the effect's cap, ×1000 (none = uncapped)   // per point off the league mean (centre), both ×1000 (the sim stays integer)
 std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, const std::string& team_name);
+// Mig 5125 — the pieces each man does NOT hold (game_team_missing_pieces: mastery-0 pieces and those his beliefs
+// neglect), as (roster order, concept id). Empty = everyone holds everything (the default; goldens unchanged).
+std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const std::string& team_name);
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —
 // code → law_m (metres opponents keep from the ball), the one statement the club app

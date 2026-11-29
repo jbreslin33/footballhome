@@ -48,6 +48,9 @@ struct BlockParams {
     // behind the line of engagement too) "plan.t<team>.trigger_<n>_<m>", angle (the presser hides that man)
     // "plan.t<team>.shadow_<n>_<m>".
     std::uint16_t plan_trigger[2][12]{}, plan_shadow[2][12]{};
+    // Mig 5125 — pieces he does not hold, by his place in his team's roster (bit k): close-down (concept 190). The presser
+    // who does not hold it does not go (docs/game-brains.md step 4). "pieces.t<team>.slot<k>.missing_190".
+    std::uint32_t no_close_down[2]{};
     // mig 5111: behind the line he contains — his tackle rate × this (1 = as fitted; 0 = never dives in). A real mid block
     // still tackles when it's on: 0 cost ~4 fouls a team-match (8.4 v 12.5 real) and the dead time with them.
     math::Fixed64 plan_contain_tackle = math::Fixed64::one();

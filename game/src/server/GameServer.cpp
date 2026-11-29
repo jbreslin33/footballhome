@@ -91,6 +91,22 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
     }
 }
 
+// Mig 5125 — which pieces each man holds (docs/game-brains.md step 4): every piece he does NOT hold becomes
+// "pieces.t<team>.slot<k>.missing_<concept>" for the brain. No rows (the default, and the harness's scratch DB) = he
+// holds every piece: nothing changes.
+void GameServer::applyPieces(core::ModelParams& mp) {
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    const persistence::DemoTeam* team[2] = {&cfg_.roster_home, &cfg_.roster_away};
+    for (int t = 0; t < 2; ++t) {
+        if (team[t]->name.empty()) continue;
+        const auto missing = persistence::loadMissingPieces(*db, team[t]->name);
+        for (const auto& [ord, cid] : missing)
+            mp.setMilli("pieces.t" + std::to_string(t) + ".slot" + std::to_string(ord) + ".missing_" + std::to_string(cid), 1000);
+        if (!missing.empty()) std::printf("fh-game: %s — %zu piece(s) not held\n", team[t]->name.c_str(), missing.size());
+    }
+}
+
 // Mig 5093 — ratings feed the game (owner 11/28: "built in right from beginning"): each man's skill and top speed =
 // the league-wide fitted numbers (the league-average man) + per_point × (his rating − the league mean) for every
 // game_rating_effects row (mig 5096: centred on game_rating_centres). Every
@@ -153,6 +169,7 @@ void GameServer::startMatch() {
     ai::FormationSpec form_home = cfg_.formation_home, form_away = cfg_.formation_away;
     core::ModelParams brain_params = cfg_.model_params;
     applyPlans(form_home, form_away, brain_params);
+    applyPieces(brain_params);   // mig 5125: the pieces each man does not hold (none = everyone holds everything)
     world_ = core::World{cfg_.slot_count, Fixed64::fromInt(cfg_.max_speed_mps),
                          Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
                          cfg_.half_length_ticks};
