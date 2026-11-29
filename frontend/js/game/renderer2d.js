@@ -217,9 +217,9 @@
     setWatchSlot(slot) { this.watchSlot = slot; }
     setMonitorSlot(slot) { this.monitorSlot = slot; }   // the 🧠 States panel's man: a pulsing green glow
     // The followed man's PLAN on the pitch (owner 11/28: see the plan while watching): lines across the pitch
-    // { x, color, label } and a dashed link from him to the man(s) his plan names. null = nothing.
+    // { x, color, label }, and his shadow wedge with rings on their men (mig 5122). null = nothing.
     setPlan(view) { this.plan = view; }
-    drawPlan(c, players) {
+    drawPlan(c, players, ball) {
       const v = this.plan; if (!v) return;
       const hy = this.hy;
       c.save();
@@ -234,15 +234,40 @@
         c.save(); c.translate(m.x, m.y); c.rotate(Math.abs(ang) > Math.PI / 2 ? ang + Math.PI : ang);
         c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 4; c.fillText(ln.label, 0, -4); c.restore();
       }
+      // His SHADOW (mig 5122, owner 11/29: "you cast a shadow from ball to what is behind you on the ground"): a wedge
+      // from the ball through his body (1.2 m either side — the engine's CoverShadow body_m), widening behind him.
+      // Their men inside it get a dark ring; the man/men his plan names get green (hidden) or red (open). Replaces the
+      // orange link (owner: "the line from firmino … doesn't make sense. its a cover shadow from ball").
       const me = players[v.from];
-      // two named men (their 6 or 8): bold to the nearer — the one he's on — faint to the other
-      const near = me ? (v.to || []).filter((t) => players[t]).sort((a, b) => Math.hypot(players[a].x - me.x, players[a].y - me.y) - Math.hypot(players[b].x - me.x, players[b].y - me.y))[0] : -1;
-      if (me) for (const to of v.to || []) {
-        const o = players[to]; if (!o) continue;
-        const q = this.toScreen(me.x, me.y), r = this.toScreen(o.x, o.y);
-        c.setLineDash([3, 5]); c.lineWidth = to === near ? 2.5 : 1; c.strokeStyle = to === near ? '#ff9f1c' : 'rgba(255,159,28,.4)';
-        c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(r.x, r.y); c.stroke();
-        c.setLineDash([]); c.beginPath(); c.arc(r.x, r.y, 11, 0, Math.PI * 2); c.stroke();
+      if (me && ball && v.shadow) {
+        const dx = me.x - ball.x, dy = me.y - ball.y, d = Math.hypot(dx, dy);
+        if (d > 0.8) {
+          const body = 1.2, half = Math.asin(Math.min(1, body / d)), L = d + 30, ang = Math.atan2(dy, dx);
+          const ray = (t, r) => this.toScreen(ball.x + Math.cos(ang + t) * r, ball.y + Math.sin(ang + t) * r);
+          const p1 = ray(half, d), p2 = ray(half, L), p3 = ray(-half, L), p4 = ray(-half, d);
+          c.beginPath(); c.moveTo(p1.x, p1.y); c.lineTo(p2.x, p2.y); c.lineTo(p3.x, p3.y); c.lineTo(p4.x, p4.y); c.closePath();
+          c.fillStyle = 'rgba(0,0,0,0.30)'; c.fill();
+          const inShadow = (o) => {
+            const ox = o.x - ball.x, oy = o.y - ball.y, od = Math.hypot(ox, oy);
+            if (od <= d + 0.5 || od > L) return false;
+            let da = Math.atan2(oy, ox) - ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+            return Math.abs(da) <= half;
+          };
+          const named = new Set(v.to || []);
+          for (const o of players) {
+            if (!o || o.i === v.from || !(v.them || []).includes(o.i)) continue;
+            const hid = inShadow(o), q = this.toScreen(o.x, o.y);
+            if (named.has(o.i)) {
+              c.setLineDash([]); c.lineWidth = 3; c.strokeStyle = hid ? '#22c55e' : '#ef4444';
+              c.beginPath(); c.arc(q.x, q.y, 13, 0, Math.PI * 2); c.stroke();
+              c.font = '800 10px system-ui, sans-serif'; c.fillStyle = hid ? '#22c55e' : '#ef4444'; c.textAlign = 'center'; c.textBaseline = 'top';
+              c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 3; c.fillText(hid ? (v.hiddenWord || '') : (v.openWord || ''), q.x, q.y + 15); c.shadowBlur = 0;
+            } else if (hid) {
+              c.setLineDash([]); c.lineWidth = 2.5; c.strokeStyle = 'rgba(0,0,0,0.75)';
+              c.beginPath(); c.arc(q.x, q.y, 12, 0, Math.PI * 2); c.stroke();
+            }
+          }
+        }
       }
       c.restore();
     }
@@ -317,6 +342,7 @@
       }
       if (!me && ball && ball.owner !== NO_OWNER && players[ball.owner]) me = players[ball.owner];
       this.rig.update(dt, { ball, me, watch });
+      this.lastBall = ball;   // the HUD's gap card reads where the ball is (plan: behind the line of engagement?)
       this.draw(a, b, alpha, ball, players, now);
     }
 
@@ -341,7 +367,7 @@
       }
       // Brain overlay lines under the men.
       if (this.brain && this.brain.entries && this.brain.show) this.drawBrainLines(c, players);
-      if (this.plan && this.showMatch !== false) this.drawPlan(c, players);
+      if (this.plan && this.showMatch !== false) this.drawPlan(c, players, ball);
       // Players.
       const R = Math.max(7, 0.55 * s);
       const showNum = R >= 8;

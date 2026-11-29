@@ -109,6 +109,30 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         }
     }
 
+    // [54] REALLY (mig 5122) — per team, from where everyone actually is: the pressure man = the nearest of us to the
+    //      ball; the cover = on each side of him (facing up the pitch), the nearest goal-side mate within 15 m.
+    std::array<int, 2> really_p{-1, -1};
+    std::array<std::array<int, 2>, 2> really_c{{{-1, -1}, {-1, -1}}};
+    for (int tm = 0; tm < 2; ++tm) {
+        double best = 1e9;
+        for (int q = 0; q < n; ++q) {
+            if (team[q] != tm || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+            const double d = dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp);
+            if (d < best) { best = d; really_p[tm] = q; }
+        }
+        if (really_p[tm] < 0) continue;
+        const double sgt = tm == 0 ? 1.0 : -1.0;
+        const V pm = v2(w.player(static_cast<core::SlotIndex>(really_p[tm])).pos);
+        std::array<double, 2> cd{15.0, 15.0};
+        for (int q = 0; q < n; ++q) {
+            if (team[q] != tm || q == really_p[tm] || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
+            const V qm = v2(w.player(static_cast<core::SlotIndex>(q)).pos);
+            if ((qm.x - pm.x) * sgt > 2.0) continue;                 // goal-side of the pressure man (2 m grace)
+            const double d = dist(qm, pm);
+            const int side = (qm.y - pm.y) * sgt >= 0 ? 0 : 1;        // 0 = his left, 1 = his right
+            if (d <= cd[side]) { cd[side] = d; really_c[tm][side] = q; }
+        }
+    }
     for (int si = 0; si < n; ++si) {
         const auto s = static_cast<core::SlotIndex>(si);
         const auto& pl = w.player(s);
@@ -412,6 +436,21 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                 set(s, gen::SeesNumbers, sn, -1, tick);
                 set(s, gen::SeesMan, sm, sm_other, tick);
                 set(s, gen::SeesSpace, sp, -1, tick);
+            }
+            // [54] REALLY — what the situation calls for for him (truth, not his read): their ball (truly theirs, or he
+            //      reads it as theirs), live, not the keeper. Ball past him (2 m) = Recovery, else pressure / cover / balance.
+            {
+                std::uint8_t rl = kAsleep;
+                std::int16_t rl_other = -1;
+                const bool theirs_true = owner >= 0 && team[owner] != t;
+                const bool see_theirs = ph == Phase::DefendingBlock || ph == Phase::DefensiveTransition;
+                if (!keeper && live && (theirs_true || see_theirs)) {
+                    if (depth > 2.0) rl = gen::really::Recovery;
+                    else if (really_p[t] == si) rl = gen::really::Pressure;
+                    else if (really_c[t][0] == si || really_c[t][1] == si) { rl = gen::really::Cover; rl_other = static_cast<std::int16_t>(really_p[t]); }
+                    else rl = gen::really::Balance;
+                }
+                set(s, gen::Really, rl, rl_other, tick);
             }
         }
         // [34] / [35] SET PIECES — by the restart: corners (in the box = target / the ring; else short / the edge),

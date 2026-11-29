@@ -124,7 +124,8 @@
     const phase = pr && phases[pr.phase] ? phases[pr.phase].code : '';
     const defending = /^(defending_block|defensive_transition|their_set_piece)$/.test(phase);
     const them = teamSlots(1 - team), to = them.filter((i) => roster[i] && (me.men || []).includes(roster[i].number));
-    renderer.setPlan({ lines, from: statesSlot, to: defending && me.ord === (team ? statesSlot - half : statesSlot) ? to : [] });
+    renderer.setPlan({ lines, from: statesSlot, to: defending && me.ord === (team ? statesSlot - half : statesSlot) ? to : [],
+      shadow: defending, them: teamSlots(1 - team), hiddenWord: stSay('hud_shadow_hidden'), openWord: stSay('hud_shadow_open') });
   }
   function planHtml(slot) {
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
@@ -240,11 +241,58 @@
     let m = M.find((x) => x.engine === code && x.parent_state_id == null) || M.find((x) => x.engine === code);
     for (let n = 0; m && !m.moment && m.parent_state_id != null && n < 8; n++) { const ps = sById.get(m.parent_state_id); m = ps && byId.get(ps.machine_id); }
     if (ACTION_MACHINES.has(code)) return 'act';
-    if (code.startsWith('sees_')) return 'sees';   // mig 5120: WHAT HE SEES — his perceived situation, its own box
+    if (code.startsWith('sees_')) return 'sees';
+    if (code === 'really') return 'gap';   // mig 5122: shown only in the gap card   // mig 5120: WHAT HE SEES — his perceived situation, its own box
     return (m && SECTION_OF_MOMENT[m.moment]) || 'reads';
   }
+  // THE GAP (mig 5122; docs/game-brains.md §7): Really (football itself) · Plan says (his plan's piece for it) · He sees
+  // (his perceived situation) · Doing (his Role) — and why they differ. Defending only.
+  function stateOfMachine(i, code) {
+    const m = (stTerms || []).find((x) => x.kind === 'machine' && x.code === code);
+    if (!m) return null;
+    const e = ((stMachines && stMachines[i]) || []).find((x) => x.machine === m.wire);
+    if (!e) return null;
+    const st = stTerms.find((x) => x.kind === 'machine_state' && x.parent === m.code && x.wire === e.state);
+    return st ? { code: st.code.split('.').pop(), title: stNames.s(st), other: e.other } : null;
+  }
+  function gapHtml(i) {
+    const really = stateOfMachine(i, 'really');
+    if (!really) return '';
+    const sees = stateOfMachine(i, 'sees_ball'), role = stateOfMachine(i, 'role');
+    const P = (k) => stSay('hud_p_' + k) || k.toUpperCase();
+    const doingOf = { first_defender: 'pressure', second_defender: 'cover', third_defender: 'balance', further_defender: 'balance', recovering: 'recovery' };
+    const doing = role ? doingOf[role.code] || '' : '';
+    // his plan: behind the line of engagement a presser holds; his named man/men in Balance = keep them in my shadow
+    const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
+    const team = i < half ? 0 : 1, me = (plans[team] || []).find((x) => x.ord === (team ? i - half : i));
+    const hx = (hello && hello.pitchHalfX) || 52.5, ball = renderer.lastBall;
+    let plan = really.code, planText = P(really.code);
+    if (really.code === 'pressure' && me && me.engage_m > 0 && ball) {
+      const line = team === 0 ? hx - me.engage_m : -hx + me.engage_m;
+      if (team === 0 ? ball.x < line : ball.x > line) { plan = 'hold'; planText = stSay('hud_plan_hold'); }
+    }
+    if (really.code === 'balance' && me && me.man) planText = (stSay('hud_plan_men') || '{p} {men}').replace('{p}', P('balance')).replace('{men}', me.man);
+    const rowG = (k, v, hi) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;"><span style="flex:0 0 34%;opacity:.8;">${esc(k)}</span>`
+      + `<span style="flex:1;min-width:0;overflow-wrap:anywhere;font-weight:${hi ? 800 : 600};">${esc(v)}</span></div>`;
+    let h = rowG(stSay('hud_gap_really'), P(really.code), true)
+      + rowG(stSay('hud_gap_plan'), planText, true)
+      + rowG(stSay('hud_gap_sees'), sees ? sees.title : '—', false)
+      + rowG(stSay('hud_gap_doing'), doing ? P(doing) : (role ? role.title : '—'), true);
+    let verdict, ok = false;
+    if (doing === plan || (plan === 'hold' && doing && doing !== 'pressure')) { verdict = stSay('hud_gap_ok'); ok = true; }
+    else {
+      const s = sees ? sees.code : '';
+      const misread = (really.code === 'pressure' && s !== 'nearest') || (really.code === 'recovery' && s !== 'past')
+        || ((really.code === 'cover' || really.code === 'balance') && (s === 'nearest' || s === 'past'));
+      verdict = misread ? (stSay('hud_gap_misread') || '').replace('{sees}', sees ? sees.title : '—').replace('{really}', P(really.code))
+                        : stSay('hud_gap_other');
+    }
+    h += `<div style="margin-top:3px;font-weight:800;color:${ok ? '#7cfc8a' : '#ffb020'};">${esc(verdict || '')}</div>`;
+    return `<div style="margin:2px 0 6px;padding:4px 6px 5px;border-radius:8px;border:2px solid ${ok ? 'rgba(124,252,138,.7)' : 'rgba(255,176,32,.85)'};background:rgba(0,0,0,.25);">`
+      + `<div style="font-weight:800;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.75;margin:0 0 2px;">${esc(stSay('hud_gap') || '')}</div>${h}</div>`;
+  }
   function statesSections(i) {
-    const out = { reads: '', sees: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
+    const out = { reads: '', sees: '', gap: '', oop: '', ip: '', def: '', att: '', set: '', act: '' };
     if (!stTerms || !stTerms.length) return out;
     // whole names (owner 11/28: "i cant read the whole state … or show the whole name"): rows wrap, never cut with "…"
     const row = (k, v, on) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;opacity:${on ? 1 : 0.35};">` +
@@ -512,7 +560,7 @@
     // mig 5120: WHAT HE SEES first — the situation he perceives — then what he does about it
     const sees = sec.sees ? `<div style="margin:2px 0 6px;padding:4px 6px 5px;border-radius:8px;border:1px solid rgba(255,214,0,.55);background:rgba(255,214,0,.07);">`
       + head(stSay('hud_sees')) + sec.sees + `</div>` : '';
-    const defend = sees + head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;
+    const defend = gapHtml(statesSlot) + sees + head(momentTitle('to_defend')) + sec.def + head(momentTitle('out_of_possession')) + sec.oop;
     const attack = head(momentTitle('to_attack')) + sec.att + head(momentTitle('in_possession')) + sec.ip;
     (ownLeft ? hudTL : hudTR).innerHTML = defend;
     (ownLeft ? hudTR : hudTL).innerHTML = attack;

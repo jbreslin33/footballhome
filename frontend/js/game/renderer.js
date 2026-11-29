@@ -660,7 +660,7 @@
         const pos = l.geometry.attributes.position; pos.setXYZ(0, ax, 0.1, az); pos.setXYZ(1, bx, 0.1, bz); pos.needsUpdate = true;
         l.geometry.computeBoundingSphere(); l.computeLineDistances(); l.material.color.set(col); l.visible = true;
       };
-      const lines = show ? (v.lines || []) : [], links = show && this.figures[v.from] ? (v.to || []).filter((t) => this.figures[t]) : [];
+      const lines = show ? (v.lines || []) : [], links = [];   // no link to his man (mig 5122: the shadow is drawn in 2D)
       while (P.lines.length < lines.length) P.lines.push(mk(1.2, 2));
       while (P.links.length < links.length) P.links.push(mk(0.5, 2));
       P.lines.forEach((l, k) => { if (k < lines.length) set(l, lines[k].x, -hy, lines[k].x, hy, lines[k].color); else l.visible = false; });

@@ -9,7 +9,7 @@
 namespace fh::game::ai::concepts::gen {
 
 inline constexpr int kFirst = 17;
-inline constexpr int kLast = 53;
+inline constexpr int kLast = 54;
 inline constexpr int kCount = kLast - kFirst + 1;
 
 // the machines (wire numbers)
@@ -50,6 +50,7 @@ inline constexpr int SeesZone = 50;   // Their ball: where on the pitch is it?
 inline constexpr int SeesNumbers = 51;   // Their ball: numbers around it?
 inline constexpr int SeesMan = 52;   // Their ball: where's my man?
 inline constexpr int SeesSpace = 53;   // Their ball: space behind us?
+inline constexpr int Really = 54;   // Really: what does the situation call for?
 
 // 17 Is the ball open or closed?
 namespace ball_read { inline constexpr std::uint8_t Asleep = 0, Open = 1, Closed = 2; }
@@ -125,6 +126,8 @@ namespace sees_numbers { inline constexpr std::uint8_t Asleep = 0, Up = 1, Even 
 namespace sees_man { inline constexpr std::uint8_t Asleep = 0, Tight = 1, Away = 2, None = 3; }
 // 53 Their ball: space behind us?
 namespace sees_space { inline constexpr std::uint8_t Asleep = 0, Lots = 1, Little = 2; }
+// 54 Really: what does the situation call for?
+namespace really { inline constexpr std::uint8_t Asleep = 0, Pressure = 1, Cover = 2, Balance = 3, Recovery = 4; }
 
 // A team's board layout → its formation (gen::Formation state) and version (machine + state; 0 = none).
 struct FormationRow { const char* board; std::uint8_t family; int version_machine; std::uint8_t version; };
