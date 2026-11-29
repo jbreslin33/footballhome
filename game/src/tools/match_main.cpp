@@ -178,6 +178,7 @@ struct Stats {
     long bs_n[2] = {}, bs_end[2][5] = {}; std::vector<double> bs_t[2], bs_d[2];   // [shot, pass]   // §8.270 BLOCKED SHOTS: corner / other out / attackers / defenders / keeper; in-play next touch time, distance
     long bhh_n[2] = {}, bhh_ok[2] = {}, bhh_who[2][3] = {}; std::vector<double> bhh_tl[2];   // §8.266 IN BEHIND BY HEIGHT
     long spd_n[3] = {}, spd_g[3] = {}, spd_k[3][5] = {}; std::vector<double> spd_b2[3], spd_b4[3];   // §8.265 SHOTS PAST THE DEFENCE
+    long side_press[2] = {}, side_press_hi[2] = {}, side_pass[2] = {};   // the coach-model VS test (benchmarks_lfc_coach_change.py): per side (0 home, 1 away)
     long press = 0, cpress = 0, passes = 0, switches = 0, crosses = 0, crosses_ok = 0, crosses_why = 0, cutbacks = 0, takeon = 0, takeon_ok = 0, fc[5] = {}, dm_sp[6] = {}, dm_cnt[6] = {}, dmp_cnt[6][5] = {}, dm_men = 21, stall_n = 0, stall_10 = 0; double stall_s = 0, dm_sum[6] = {}, dm_mov[6] = {}, dmp_sum[6][5] = {}, dmp_mov[6][5] = {}; long stall_pad = 0,   /* G5.262 (§8.368) FACED: past him / lost clean / knocked loose / kicked it away / other */ toe_n[5][4] = {}, toe_x[5][4] = {}, toe_why[64] = {}, tko_n[5] = {}, tko_ok[5] = {},   // §8.366 TAKE-ON ENDS: failed by cause x next ball; by band
          ret = 0, ret_base = 0, carry10 = 0;
     // Phases (G5.21).
@@ -1538,7 +1539,7 @@ int main(int argc, char** argv) {
                         if (blk2) { ++S.tl_b[tb][d]; S.tl_o[tb][d] += W.outStage() != 0 || W.restartTeam() != 0xFF; const double dd = std::hypot(W.deflectedAt().x.toDouble() - rel.x, W.deflectedAt().y.toDouble() - rel.y); ++S.tl_d[tb][dd < 2 ? 0 : dd < 4 ? 1 : 2]; }
                     }
                 }
-                ++S.passes; if (ok) ++S.pass_ok;   // §8.339: completed counted on the same cut as tried (it took in clearances and no-kick releases that reached a mate), and not when their man got a body to it
+                ++S.passes; ++S.side_pass[rel.team & 1]; if (ok) ++S.pass_ok;   // §8.339: completed counted on the same cut as tried (it took in clearances and no-kick releases that reached a mate), and not when their man got a body to it
                 {   // §8.333 MIDFIELD LOSSES (benchmarks_statsbomb_midloss.py): open-play passes by the kick's m off the line attacked
                     const double tl = hx - rel.x * sg;
                     if (tl >= 18) {
@@ -2053,7 +2054,7 @@ int main(int argc, char** argv) {
                     const double dx = c.pos.x.toDouble() - d.pos.x.toDouble(), dy = c.pos.y.toDouble() - d.pos.y.toDouble(), dd = std::hypot(dx, dy);
                     // pressure: within 4.5 m and closing at 1 m/s+, once per man per spell
                     if (dd < 4.5 && dd > 0.01 && (d.vel.x.toDouble() * dx + d.vel.y.toDouble() * dy) / dd >= 1.0 && pressed_in[j] < 0) {
-                        pressed_in[j] = static_cast<long>(k); ++S.press; ++S.press_why[static_cast<int>(s.lastOrders()[j].why)];
+                        pressed_in[j] = static_cast<long>(k); ++S.press; ++S.side_press[d.team & 1]; if (c.pos.x.toDouble() * (d.team == 0 ? 1.0 : -1.0) > hx - 35) ++S.side_press_hi[d.team & 1]; ++S.press_why[static_cast<int>(s.lastOrders()[j].why)];
                         { const double ctl = hx - c.pos.x.toDouble() * sg; ++S.press_d[ctl < 18 ? 0 : ctl < 35 ? 1 : ctl < 52 ? 2 : ctl < 70 ? 3 : 4]; } if (k - loss_tick[d.team] <= 150) ++S.cpress;
                     }
                     // take-on: a man goal-side within 1.5 m in his 45° cone; done 1 m past him with it
@@ -6020,7 +6021,7 @@ int main(int argc, char** argv) {
                 {"passes_under_pressure_pct", 100.0 * S.up_sum / std::max(1L, S.passes)},
                 {"crosses_tm", S.crosses / tm}, {"switches_tm", S.switches / tm}, {"cutbacks_tm", S.cutbacks / tm},
                 {"takeons_tm", S.takeon / tm}, {"takeon_success_pct", 100.0 * S.takeon_ok / std::max(1L, S.takeon)},
-                {"carries10_tm", S.carry10 / tm}, {"pressures_tm", S.press / tm}, {"counterpress_pct", 100.0 * S.cpress / std::max(1L, S.press)},
+                {"carries10_tm", S.carry10 / tm}, {"pressures_tm", S.press / tm}, {"home_pressures_m", S.side_press[0] / (tm / 2)}, {"away_pressures_m", S.side_press[1] / (tm / 2)}, {"home_press_their_third_m", S.side_press_hi[0] / (tm / 2)}, {"away_press_their_third_m", S.side_press_hi[1] / (tm / 2)}, {"home_poss_pct", 100.0 * S.side_pass[0] / std::max(1L, S.side_pass[0] + S.side_pass[1])}, {"counterpress_pct", 100.0 * S.cpress / std::max(1L, S.press)},
                 {"tackles_tm", tk / tm}, {"fouls_tm", S.fouls / tm}, {"aerial_duels_m", S.aer_d / nm}, {"headed_clearances_tm", S.aer_c / tm},
                 {"throwins_tm", S.dead_n[2] / tm}, {"goalkicks_tm", S.dead_n[3] / tm}, {"corners_tm", S.dead_n[4] / tm},
                 {"freekicks_tm", (S.dead_n[12] + S.dead_n[10]) / tm}, {"offsides_tm", S.dead_n[10] / tm},
