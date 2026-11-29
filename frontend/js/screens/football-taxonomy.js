@@ -57,6 +57,8 @@ class FootballTaxonomyScreen extends Screen {
     this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
     this.smStatus = 'all';  // all | engine | design
     this.defShow = 'all';   // 🛡 Defending: all | basic | exotic (mig 5117)
+    this.defView = 'catalogue';   // 🛡 Defending: catalogue | models | beliefs (mig 5119)
+    this.defModel = null;   // 🛡 Game models: the model shown (null = the first with pieces)
     this.clsTag = '';       // 🧱 Classes: '' = the tree, else a tag (e.g. '9')
     this.clsVs = '';        // 🧱 Classes: the formation we face ('' = any) — vars set against it win (mig 5083)
     this.search = '';
@@ -97,6 +99,12 @@ class FootballTaxonomyScreen extends Screen {
         .df-act[open] summary::before { content:'▾ '; }
         .df-act .v { font-style:italic; opacity:0.85; margin:2px 0 0 14px; font-size:0.85rem; }
         .df-act .c { font-size:0.76rem; margin:2px 0 4px 14px; }
+        .df-pieces { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items:start; margin-top:8px; }
+        .df-piece .r { font-size:0.8rem; margin-top:2px; }
+        .df-vs { font-size:0.68rem; font-weight:700; border:1px solid var(--border-color); border-radius:8px; padding:0 5px; opacity:0.8; }
+        .df-badge { font-size:0.66rem; font-weight:800; border-radius:8px; padding:0 6px; margin-left:4px; }
+        .df-badge.on { background:#22c55e; color:#06240f; } .df-badge.off { background:#64748b; color:#fff; } .df-badge.none { background:#ef4444; color:#fff; }
+        .df-v-error { border-top-color:#ef4444; } .df-v-model { border-top-color:#f59e0b; } .df-v-sound { border-top-color:#22c55e; }
         .df-exotic { font-size:0.66rem; font-weight:800; background:#f59e0b; color:#111; border-radius:8px; padding:0 6px; margin-left:6px; vertical-align:middle; }
         .sm-grid { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); align-items:start; }
         .sm-box { border:1px solid var(--border-color); border-top-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:8px 10px; }
@@ -294,6 +302,8 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'smm') this.smMoment = v;
       else if (k === 'sms') this.smStatus = v;
       else if (k === 'defshow') this.defShow = v;
+      else if (k === 'defview') this.defView = v;
+      else if (k === 'defmodel') this.defModel = Number(v);
       else if (k === 'engine') this.engine = v;
       this._render();
     });
@@ -401,7 +411,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['defending', this._t('tab_defending'), (d.def_actions || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['defending', this._t('tab_defending'), ((d.defending || {}).actions || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -428,8 +438,12 @@ class FootballTaxonomyScreen extends Screen {
   _defendingHtml(esc) {
     // Owner 11/29 "the page is confusing": an outline only — the four states across, job and action NAMES; tap an
     // action for his words and its concepts. Keeper and the non-states sit in a smaller row underneath.
-    const d = this.data, ix = this._index();
-    const C = d.def_categories || [], J = d.def_jobs || [], A = d.def_actions || [], U = d.def_unsorted || [];
+    const views = `<div class="tx-pills">` + [['catalogue', 'def_v_catalogue'], ['models', 'def_v_models'], ['beliefs', 'def_v_beliefs']]
+      .map(([k, l]) => `<button type="button" class="tx-pill ${this.defView === k ? 'on' : ''}" data-tx="defview" data-v="${k}">${esc(this._t(l))}</button>`).join('') + `</div>`;
+    if (this.defView === 'models') return views + this._defModelsHtml(esc);
+    if (this.defView === 'beliefs') return views + this._defBeliefsHtml(esc);
+    const d = this.data, ix = this._index(), D = d.defending || {};
+    const C = D.categories || [], J = D.jobs || [], A = D.actions || [], U = D.unsorted || [];
     const shown = A.filter(a => this.defShow === 'all' || (this.defShow === 'basic' ? a.basic : !a.basic));
     const box = (c, small) => {
       const jobs = J.filter(j => j.category_id === c.id).map(j => [j, shown.filter(a => a.job_id === j.id)]).filter(([, as]) => as.length);
@@ -448,13 +462,74 @@ class FootballTaxonomyScreen extends Screen {
       return h + `</div>`;
     };
     const four = C.filter(c => c.is_role && c.code !== 'keeper'), rest = C.filter(c => !c.is_role || c.code === 'keeper');
-    let html = `<div class="df-lead">${esc(this._t('def_lead'))}</div>`;
+    let html = views + `<div class="df-lead">${esc(this._t('def_lead'))}</div>`;
     html += `<div class="tx-pills">` + [['all', 'def_all'], ['basic', 'def_basic'], ['exotic', 'def_exotic']]
       .map(([k, l]) => `<button type="button" class="tx-pill ${this.defShow === k ? 'on' : ''}" data-tx="defshow" data-v="${k}">${esc(this._t(l))}<span class="n">${A.filter(a => k === 'all' || (k === 'basic' ? a.basic : !a.basic)).length}</span></button>`).join('') + `</div>`;
     if (U.length) html += `<div style="color:#ef4444; font-weight:700; margin:6px 0;">${esc(this._t('def_unsorted', { n: U.length, names: U.map(id => (ix.concept.get(id) || {}).title || id).join(', ') }))}</div>`;
     html += `<div class="df-four">${four.map(c => box(c, false)).join('')}</div>`;
     html += `<div class="df-also">${esc(this._t('def_also'))}</div><div class="df-rest">${rest.map(c => box(c, true)).join('')}</div>`;
     return html;
+  }
+
+  // 🧩 Game models (mig 5119): a model = its pieces; each piece points at its class (concept) and its library pattern.
+  // Grouped by the category its class sits under in the catalogue.
+  _defModelsHtml(esc) {
+    const d = this.data, ix = this._index(), D = d.defending || {};
+    const P = D.pieces || [], M = (D.models || []).filter(m => m.pieces > 0);
+    let html = `<div class="df-lead">${esc(this._t('def_models_lead'))}</div>`;
+    if (!M.length) return html + `<p class="tx-dim">${esc(this._t('def_models_none'))}</p>`;
+    const mid = M.some(m => m.id === this.defModel) ? this.defModel : M[0].id;
+    html += `<div class="tx-pills">` + M.map(m => `<button type="button" class="tx-pill ${m.id === mid ? 'on' : ''}" data-tx="defmodel" data-v="${m.id}">${esc(m.name)}<span class="n">${m.pieces}</span></button>`).join('') + `</div>`;
+    const mine = P.filter(p => p.model_id === mid);
+    const built = (id) => { const c = ix.concept.get(id); return !!c && this._reach(c) === 'played'; };
+    const classes = new Set(mine.map(p => p.concept_id).filter(v => v != null));
+    const nb = [...classes].filter(built).length;
+    html += `<div style="font-weight:700; margin:4px 0 8px;">${esc(this._t('def_models_counts', { pieces: mine.length, classes: classes.size, built: nb,
+      nobuilt: classes.size - nb, none: mine.filter(p => p.concept_id == null).length }))}</div>`;
+    // category of a class: the first catalogue action that holds it
+    const catOf = new Map(), jobCat = new Map((D.jobs || []).map(j => [j.id, j.category_id]));
+    for (const a of D.actions || []) for (const c of a.concepts || []) if (!catOf.has(c)) catOf.set(c, jobCat.get(a.job_id));
+    const cats = (D.categories || []).concat([{ id: -1, word: this._t('def_piece_other'), is_role: false }]);
+    html += `<div class="df-pieces">`;
+    for (const c of cats) {
+      const ps = mine.filter(p => (catOf.get(p.concept_id) ?? -1) === c.id);
+      if (!ps.length) continue;
+      html += `<div class="df-box ${c.is_role ? 'role' : ''}"><div class="df-word">${esc(c.word)} <span class="tx-dim" style="font-size:0.8rem;">${ps.length}</span></div>`;
+      for (const p of ps) {
+        const cc = p.concept_id != null && ix.concept.get(p.concept_id);
+        const cls = cc ? `${this._conceptLink(cc, esc)} <span class="df-badge ${built(cc.id) ? 'on' : 'off'}">${esc(this._t(built(cc.id) ? 'def_piece_built' : 'def_piece_notbuilt'))}</span>`
+                       : `<span class="df-badge none">${esc(this._t('def_piece_noclass'))}</span>`;
+        const roles = (p.roles || []).map(r => `<div class="r"><b>${esc(r.role)}</b> — ${esc(r.job)}</div>`).join('');
+        html += `<details class="df-act df-piece"><summary>${esc(p.title)}${p.vs ? ` <span class="df-vs">${esc(this._t('def_piece_vs', { f: p.vs }))}</span>` : ''}</summary>
+          <div class="v"><b>${esc(this._t('def_piece_when'))}:</b> ${esc(p.trigger || p.situation || '')}</div>
+          ${p.situation && p.trigger ? `<div class="v tx-dim">${esc(p.situation)}</div>` : ''}
+          <div class="v"><b>${esc(this._t('def_piece_so'))}:</b> ${esc(p.action || '')}</div>${roles ? `<div class="v">${roles}</div>` : ''}
+          <div class="c">${cls}</div></details>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
+  }
+
+  // 💭 Beliefs (mig 5119): what a player thinks defending IS; verdict; the classes it makes him overuse / neglect.
+  _defBeliefsHtml(esc) {
+    const d = this.data, ix = this._index(), B = (d.defending || {}).beliefs || [];
+    let html = `<div class="df-lead">${esc(this._t('def_beliefs_lead'))}</div><div class="df-pieces">`;
+    for (const v of ['error', 'model', 'sound']) {
+      const bs = B.filter(b => b.verdict === v);
+      if (!bs.length) continue;
+      html += `<div class="df-box df-v-${v}"><div class="df-word">${esc(this._t('def_verdict_' + v))} <span class="tx-dim" style="font-size:0.8rem;">${bs.length}</span></div>`;
+      for (const b of bs) {
+        const chips = (eff) => (b.concepts || []).filter(x => x.effect === eff).map(x => ix.concept.get(x.id)).filter(Boolean).map(c => this._conceptLink(c, esc)).join(' · ');
+        const line = (eff) => { const h = chips(eff); return h ? `<div class="c"><b>${esc(this._t('def_belief_' + eff))}:</b> ${h}</div>` : ''; };
+        html += `<details class="df-act"><summary>“${esc(b.belief)}”</summary>
+          <div class="v"><b>${esc(this._t('def_belief_does'))}:</b> ${esc(b.does)}</div>
+          ${b.ignores && b.ignores !== '—' ? `<div class="v"><b>${esc(this._t('def_belief_ignores'))}:</b> ${esc(b.ignores)}</div>` : ''}
+          ${line('overuses')}${line('neglects')}${line('uses')}</details>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
   }
 
   // ── 🔀 State machines: the design doc for how a player thinks (game_machines / _states / _transitions,

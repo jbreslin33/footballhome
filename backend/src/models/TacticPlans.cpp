@@ -213,19 +213,37 @@ json TacticPlans::taxonomy() {
           'machines',   (SELECT json_agg(json_build_object('id', id, 'code', code, 'title', title, 'scope', scope, 'moment', moment, 'parent_state_id', parent_state_id,
                                                            'concept_id', concept_id, 'status', status, 'engine', engine_code, 'note', note)
                                          ORDER BY sort_order, id) FROM game_machines),
-          -- 🛡 Defending (mig 5117): category → job → action, each action's concepts
-          'def_categories', (SELECT json_agg(json_build_object('id', id, 'code', code, 'word', coach_word, 'question', question,
-                                                               'meaning', meaning, 'is_role', is_role) ORDER BY sort_order, id) FROM game_def_categories),
-          'def_jobs',       (SELECT json_agg(json_build_object('id', id, 'category_id', category_id, 'code', code, 'title', title,
-                                                               'question', question) ORDER BY sort_order, id) FROM game_def_jobs),
-          'def_actions',    (SELECT json_agg(json_build_object('id', a.id, 'job_id', a.job_id, 'code', a.code, 'title', a.title, 'voice', a.voice,
-                                                               'basic', a.is_basic, 'note', a.note,
-                                                               'concepts', (SELECT json_agg(x.concept_id ORDER BY x.concept_id) FROM game_def_action_concepts x WHERE x.action_id = a.id))
-                                             ORDER BY a.sort_order, a.id) FROM game_def_actions a),
-          'def_unsorted',   (SELECT json_agg(c.id ORDER BY c.title) FROM game_concepts c
-                              WHERE (c.moment IN ('out_of_possession', 'to_defend')
-                                     OR c.name IN ('defend-throw-in', 'press-their-throw', 'corner-zonal', 'corner-man', 'corner-edge-guard', 'set-the-wall'))
-                                AND NOT EXISTS (SELECT 1 FROM game_def_action_concepts x WHERE x.concept_id = c.id)),
+          -- 🛡 Defending (migs 5117, 5119): the catalogue (category → job → action → concepts), the game models'
+          -- pieces (each points at its class and its library pattern), players' beliefs. One key (the object is near
+          -- json_build_object's 100-argument limit).
+          'defending', json_build_object(
+            'categories', (SELECT json_agg(json_build_object('id', id, 'code', code, 'word', coach_word, 'question', question,
+                                                             'meaning', meaning, 'is_role', is_role) ORDER BY sort_order, id) FROM game_def_categories),
+            'jobs',       (SELECT json_agg(json_build_object('id', id, 'category_id', category_id, 'code', code, 'title', title,
+                                                             'question', question) ORDER BY sort_order, id) FROM game_def_jobs),
+            'actions',    (SELECT json_agg(json_build_object('id', a.id, 'job_id', a.job_id, 'code', a.code, 'title', a.title, 'voice', a.voice,
+                                                             'basic', a.is_basic, 'note', a.note,
+                                                             'concepts', (SELECT json_agg(x.concept_id ORDER BY x.concept_id) FROM game_def_action_concepts x WHERE x.action_id = a.id))
+                                           ORDER BY a.sort_order, a.id) FROM game_def_actions a),
+            'unsorted',   (SELECT json_agg(c.id ORDER BY c.title) FROM game_concepts c
+                            WHERE (c.moment IN ('out_of_possession', 'to_defend')
+                                   OR c.name IN ('defend-throw-in', 'press-their-throw', 'corner-zonal', 'corner-man', 'corner-edge-guard', 'set-the-wall'))
+                              AND NOT EXISTS (SELECT 1 FROM game_def_action_concepts x WHERE x.concept_id = c.id)),
+            'pieces',     (SELECT json_agg(json_build_object('id', g.id, 'model_id', g.model_id, 'concept_id', g.concept_id,
+                                                             'title', coalesce(g.title, p.title), 'situation', coalesce(g.situation, p.situation),
+                                                             'trigger', coalesce(g.trigger_text, p.trigger_text), 'action', coalesce(g.action, p.outcome),
+                                                             'vs', coalesce(g.vs_formation, p.vs_formation),
+                                                             'roles', (SELECT json_agg(json_build_object('role', r.role, 'job', r.job) ORDER BY r.sort_order)
+                                                                         FROM coaching_book_pattern_roles r WHERE r.pattern_id = g.pattern_id))
+                                           ORDER BY g.model_id, g.sort_order, g.id)
+                             FROM game_model_pieces g LEFT JOIN coaching_book_patterns p ON p.id = g.pattern_id),
+            'models',     (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'kind', m.kind, 'era', m.era,
+                                                             'pieces', (SELECT count(*) FROM game_model_pieces g WHERE g.model_id = m.id)) ORDER BY m.sort_order, m.id)
+                             FROM game_models m),
+            'beliefs',    (SELECT json_agg(json_build_object('id', b.id, 'code', b.code, 'moment', b.moment, 'belief', b.belief, 'does', b.does,
+                                                             'ignores', b.ignores, 'verdict', b.verdict,
+                                                             'concepts', (SELECT json_agg(json_build_object('id', x.concept_id, 'effect', x.effect)) FROM game_belief_concepts x WHERE x.belief_id = b.id))
+                                           ORDER BY b.sort_order, b.id) FROM game_beliefs b)),
           'machine_states', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'code', code, 'title', title,
                                                                'concept_id', concept_id, 'status', status, 'engine', engine_code)
                                              ORDER BY machine_id, sort_order, id) FROM game_machine_states),
