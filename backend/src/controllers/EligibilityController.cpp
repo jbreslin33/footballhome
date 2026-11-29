@@ -326,8 +326,13 @@ Response EligibilityController::handleGetMatchLineup(const Request& request) {
         formationsJson << "[";
         {
             bool first = true;
-            for (const auto& f : db_->query("SELECT id, code FROM formations ORDER BY sort_order, id")) {
-                formationsJson << (first ? "" : ",") << "{\"id\":" << f["id"].c_str() << ",\"code\":\"" << escapeJson(f["code"].c_str()) << "\"}";
+            // label = every name the board goes by (formation_aliases, mig 4321), else its code.
+            for (const auto& f : db_->query(
+                    "SELECT f.id, f.code, COALESCE((SELECT string_agg(a.name, ' · ' ORDER BY a.sort_order, a.id) "
+                    "  FROM formation_aliases a WHERE a.formation_id = f.id), f.code) AS label "
+                    "  FROM formations f ORDER BY f.sort_order, f.id")) {
+                formationsJson << (first ? "" : ",") << "{\"id\":" << f["id"].c_str() << ",\"code\":\"" << escapeJson(f["code"].c_str())
+                               << "\",\"label\":\"" << escapeJson(f["label"].c_str()) << "\"}";
                 first = false;
             }
         }

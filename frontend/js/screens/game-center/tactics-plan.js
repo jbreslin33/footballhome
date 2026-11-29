@@ -406,10 +406,10 @@ class GameCenterTactics {
         style="font-size:0.72rem; font-weight:700; padding:3px 6px; border-radius:4px; border:1px solid #475569; background:#0f172a; color:#fff;">
         ${options.map(([v, label]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
     const controls = `<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-        ${this._copyTactics('us_game') ? sel('us', [[0, this._copyTactics('us_game', { formation: this.formation || '' })]].concat((this.formations || []).filter(f => f.code !== this.formation).map(f => [f.id, f.code])), p.usFormationId || 0)
+        ${this._copyTactics('us_game') ? sel('us', [[0, this._copyTactics('us_game', { formation: this.formation || '' })]].concat((this.formations || []).filter(f => f.code !== this.formation).map(f => [f.id, f.label || f.code])), p.usFormationId || 0)
           : `<span style="font-size:0.74rem; font-weight:800;">${esc(this.formation)}</span>`}
         <span style="font-size:0.72rem; opacity:0.75;">${esc(this._copyTactics('vs') || 'vs')}</span>
-        ${sel('opp', (this.formations || []).map(f => [f.id, f.code]), p.oppFormationId)}
+        ${sel('opp', (this.formations || []).map(f => [f.id, f.label || f.code]), p.oppFormationId)}
         ${data ? sel('moment', (data.moments || []).map(m => [m.code, m.title]), p.moment) : ''}
         ${data ? sel('block', (data.blocks || []).map(b => [b.code, b.label]), p.block) : ''}
       </div>`;

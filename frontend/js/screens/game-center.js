@@ -2267,7 +2267,7 @@ class GameCenterScreen extends EventScreen {
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <select ${everyone ? 'hidden' : ''} data-lineup-formation-select title="Formation (visual layout only)"
                   style="font-size:0.72rem; font-weight:700; padding:4px 6px; border-radius:4px; border:1px solid #475569; background:#0f172a; color:#fff;">
-            ${Object.keys(this._fieldSpec().formations).map(f => `<option value="${f}" ${f === this.formation ? 'selected' : ''}>${f}</option>`).join('')}
+            ${Object.keys(this._fieldSpec().formations).map(f => `<option value="${f}" ${f === this.formation ? 'selected' : ''}>${this.escapeHtml(this._formationLabel(f))}</option>`).join('')}
           </select>
           ${this._matchupSelectHtml(everyone)}
           <button type="button" id="gl-stats-toggle" class="btn btn-secondary" style="font-size:0.72rem; padding:4px 10px;">
@@ -3849,7 +3849,7 @@ class GameCenterScreen extends EventScreen {
   _openFormationSheet() {
     const cp = (tier, fb) => (window.MessageCopy && MessageCopy.block('event_center', tier)) || fb;
     const grid = Object.keys(this._fieldSpec().formations).map(f => ({
-      label: f, title: f, active: f === this.formation,
+      label: this._formationLabel(f), title: this._formationLabel(f), active: f === this.formation,
       run: () => { if (f === this.formation) return; this.formation = f; this.matchupId = null; this._render(); this._saveLineup(); },
     }));
     this._openSwapSheet({ title: cp('sheet_formation', '📐 Formation'), sub: '', grid, rows: [] });
@@ -4218,6 +4218,13 @@ class GameCenterScreen extends EventScreen {
     const slotIds = this._fieldSpec().slotIds;
     const startingPositions = this.positionList.filter(pos => slotIds.has(pos.id));
     return { rosterById, slotToPlayerId, startingPositions };
+  }
+
+  // A board's picker name: every name it goes by, " · " joined (formation_aliases,
+  // mig 4321 — owner "aliases, 5-4-1 first"), else its code.
+  _formationLabel(code) {
+    const row = (this.formations || []).find(f => f.code === code);
+    return (row && row.label) || code;
   }
 
   // Match opponent (mig 912): the rows this format can draw, and the pick.
