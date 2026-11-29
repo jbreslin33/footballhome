@@ -599,6 +599,8 @@ class FootballTaxonomyScreen extends Screen {
         const ex = /^[\d.]+$/.test(r.value.expr) ? `${r.value.expr} m` : r.value.expr;
         return line(t.type, posP(r.position) + esc(name), esc(ex), [r.value.m != null && r.var !== 'length' ? fromGoal(r.value.m) : '', r.note].filter(Boolean).join(' — '), fromTitle);
       }
+      // a list of men (mig 5116): "their 6 or their 8" — he takes the ball-side one
+      if (Array.isArray(r.value)) return line(t.type, posP(r.position) + esc(name), esc(r.value.join(' or ')), [r.note, r.against ? 'vs ' + r.against : ''].filter(Boolean).join(' — '), fromTitle);
       // a man (or men) of theirs: directOpponent = their LB (derived from the boards, or the coach's call)
       if (r.value && typeof r.value === 'object' && 'their' in r.value) {
         const who = Array.isArray(r.value.their) ? (r.value.their.length ? r.value.their.map(x => 'their ' + x).join(', ') : '—') : 'their ' + r.value.their;

@@ -235,10 +235,12 @@
         c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 4; c.fillText(ln.label, 0, -4); c.restore();
       }
       const me = players[v.from];
+      // two named men (their 6 or 8): bold to the nearer — the one he's on — faint to the other
+      const near = me ? (v.to || []).filter((t) => players[t]).sort((a, b) => Math.hypot(players[a].x - me.x, players[a].y - me.y) - Math.hypot(players[b].x - me.x, players[b].y - me.y))[0] : -1;
       if (me) for (const to of v.to || []) {
         const o = players[to]; if (!o) continue;
         const q = this.toScreen(me.x, me.y), r = this.toScreen(o.x, o.y);
-        c.setLineDash([3, 5]); c.lineWidth = 2; c.strokeStyle = '#ff9f1c';
+        c.setLineDash([3, 5]); c.lineWidth = to === near ? 2.5 : 1; c.strokeStyle = to === near ? '#ff9f1c' : 'rgba(255,159,28,.4)';
         c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(r.x, r.y); c.stroke();
         c.setLineDash([]); c.beginPath(); c.arc(r.x, r.y, 11, 0, Math.PI * 2); c.stroke();
       }
