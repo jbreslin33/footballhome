@@ -363,7 +363,9 @@ json TacticPlans::taxonomy() {
                                  'm', (SELECT count(*) FROM game_models t WHERE t.source_id = s.id)) ORDER BY s.kind, s.title)
                        FROM game_sources s),
           'federations', (SELECT json_agg(json_build_object('name', name, 'confederation', confederation, 'status', principles_status,
-                                 'source_id', source_id, 'url', url, 'note', note) ORDER BY confederation, name) FROM game_federations),
+                                 'source_id', source_id, 'url', url, 'note', note,
+                                 'searched', CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'game_federations' AND column_name = 'searched')
+                                                  THEN to_jsonb(game_federations) ->> 'searched' END) ORDER BY confederation, name) FROM game_federations),
           -- 🧩 Formations (mig 1938): the named systems with popularity, every source's name for them, our board layouts.
           'formation_families', (SELECT json_agg(json_build_object('id', g.id, 'code', g.code, 'title', g.title, 'aka', g.aka, 'phase', g.phase,
                                  'back', g.back, 'parent_id', g.parent_id, 'definition', g.definition, 'sources', pop.sources, 'uses', pop.uses,

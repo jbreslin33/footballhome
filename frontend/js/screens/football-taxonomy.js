@@ -1311,7 +1311,7 @@ class FootballTaxonomyScreen extends Screen {
   _federationsHtml(esc) {
     const feds = this.data.federations || [], srcs = new Map((this.data.sources || []).map(s => [s.id, s]));
     const confs = [...new Set(feds.map(f => f.confederation))];
-    const statuses = ['found', 'known', 'not_published', 'not_searched'];
+    const statuses = ['found', 'known', 'partial', 'not_published', 'not_searched'];   // + partial (11/30 sweep)
     let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('fed_intro'))}</div>`;
     for (const c of confs) {
       const mine = feds.filter(f => f.confederation === c);
@@ -1322,7 +1322,7 @@ class FootballTaxonomyScreen extends Screen {
         html += `<div class="tx-principle">${esc(this._t('fed_' + st))}</div><ul class="tx-list">` + list.map(f => {
           const s = f.source_id != null ? srcs.get(f.source_id) : null;
           const name = f.url ? `<a class="tx-link" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a>` : esc(f.name);
-          return `<li>${name}${s ? ` <span class="tx-dim">— ${esc(s.title)}</span>` : ''}${f.note ? ` <span class="tx-dim">· ${esc(f.note)}</span>` : ''}</li>`;
+          return `<li>${name}${s ? ` <span class="tx-dim">— ${esc(s.title)}</span>` : ''}${f.note ? ` <span class="tx-dim">· ${esc(f.note)}</span>` : ''}${f.searched ? `<div class="tx-dim" style="font-size:0.75rem;">🔍 ${esc(this._t('fed_searched'))}: ${esc(f.searched)}</div>` : ''}</li>`;
         }).join('') + `</ul>`;
       }
     }

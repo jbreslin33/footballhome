@@ -1,0 +1,120 @@
+{
+ "_about": "Principle sources added 11/30 (FIFA, UEFA, federations found in the sweep, clubs with a published academy game model) and how each of their entries maps onto the common principles (game_play_principles.code) — same / part_of / overlaps. Curated from the research agents' reads of the primary sources; see each source's url. Consumed by game/scripts/gen_source_sweep.py.",
+ "bodies": [
+  {"code": "FIFA", "status": "found", "url": "https://www.fifatrainingcentre.com/en/practice/talent-coach-programme/training-framework/scales-of-the-game.php",
+   "note": "FIFA Training Centre — Talent Coach Programme training framework: game-related intentions (in possession build and progress / create and finish / secure possession; out of possession deny and protect / block and prevent / press and regain) at team, unit and player scale; plus the FIFA Football Language phases (build-up, progression, final third, counter-attack; high / mid / low block, counter-press, recovery).",
+   "source": "fifa-tcp-intentions"},
+  {"code": "UEFA", "status": "found", "url": "https://www.uefa.com/uefachampionsleague/news/02a4-207d3e47819e-f92d393cfd51-1000--champions-league-performance-insights-how-semi-finalists-sho/",
+   "note": "UEFA's technical analysis defines the game model by four phases (attacking organisation, defensive transition, defensive organisation, attacking transition); its coaching-convention syllabi (Pro Diploma 2020) only require coaches to apply the club's playing philosophy — UEFA publishes no principles list of its own.",
+   "source": "uefa-four-phases"},
+  {"code": "CONMEBOL", "status": "found", "url": "https://conmebol.com/wp-content/uploads/documents/manual-orientador-esp.pdf",
+   "note": "CONMEBOL Evolución — Manual Orientador, Figura 01 'Principios Tácticos del Juego de Fútbol' (after Teoldo, Guilherme & Garganta 2015): generales, operacionales, fundamentales, específicos; read from the PDF (pp. 34-37). Already in the taxonomy."},
+  {"code": "CONCACAF", "status": "partial", "url": "https://canadasoccer.com/wp-content/uploads/2026/04/Concacaf-Pro-Diploma-Minimum-Content-Syllabus-English.pdf",
+   "note": "Concacaf Pro Diploma minimum syllabus: coaches build and apply a club philosophy, game model, principles and key moments — Concacaf publishes no list of its own.",
+   "searched": "Concacaf coaching convention / Pro Diploma syllabus (text read)"},
+  {"code": "CAF", "status": "not_published", "url": "https://www.cafonline.com/caf-strategy-conference/news/caf-coaching-investment-delivers-record-growth-as-strategy-conference-turns-focus-to-africa-s-technical-future/",
+   "note": "Searched for the CAF licence curriculum and coaching-convention syllabus: no public tactical content, only licence-structure news.",
+   "searched": "CAF licence curriculum, coaching convention syllabus; cafonline.com; member-association licence pages"},
+  {"code": "AFC", "status": "not_published", "url": "https://assets.the-afc.com/downloads/developing-the-game/AFC-Coaching-Convention-Regulations-2024.pdf",
+   "note": "Public AFC documents are regulatory (course pathway, 'coaching principles and methodology' in general terms); course content sits in AFC Coaching Manuals, not public. The 2024 regulations PDF is image-based; its diploma-content annex was not read.",
+   "searched": "AFC Coaching Convention Regulations 2024; AFC CE Policy & Procedures"},
+  {"code": "OFC", "status": "not_published", "url": "https://oceaniafootball.com/technical/education",
+   "note": "OFC coaching courses and the Just Play community programme; no public tactical-principles document.",
+   "searched": "OFC C/B/A licence content; Just Play material"}
+ ],
+ "sources": [
+  {"code": "fifa-tcp-intentions", "kind": "federation", "school": "fifa", "lang": "en",
+   "title": "FIFA Training Centre — Talent Coach Programme: game-related intentions + the FIFA Football Language phases",
+   "url": "https://www.fifatrainingcentre.com/en/practice/talent-coach-programme/training-framework/scales-of-the-game.php",
+   "entries": [
+    ["Build and progress", "operational", "attack", "progress", "same"],
+    ["Create and finish", "operational", "attack", "finish", "same"],
+    ["Secure possession", "operational", "attack", "keep-ball", "same"],
+    ["Deny and protect", "operational", "defend", "protect-goal", "same"],
+    ["Block and prevent", "operational", "defend", "stop-progress", "same"],
+    ["Press and regain", "operational", "defend", "win-back", "same"],
+    ["Counter-press (phase)", "sub", "defend", "immediate-regain", "same"],
+    ["Counter-attack (phase)", "sub", "attack", "x-counter-attack", "same"]
+   ]},
+  {"code": "uefa-four-phases", "kind": "federation", "school": "uefa", "lang": "en",
+   "title": "UEFA — Champions League Performance Insights: 'Defining the game model' (the four phases)",
+   "url": "https://www.uefa.com/uefachampionsleague/news/02a4-207d3e47819e-f92d393cfd51-1000--champions-league-performance-insights-how-semi-finalists-sho/",
+   "entries": [
+    ["The game will always be in one of the four phases", "general", "both", "x-four-phases-of-the-game", "same"],
+    ["Attacking organisation", "general", "attack", "x-moment-attacking-organisation", "same"],
+    ["Attacking transition", "general", "attack", "x-moment-attacking-transition", "same"],
+    ["Defensive organisation", "general", "defend", "x-moment-defensive-organisation", "same"],
+    ["Defensive transition", "general", "defend", "immediate-regain", "overlaps"]
+   ]},
+  {"code": "fed-guyana-gff-2017", "kind": "federation", "school": "fed-guyana", "lang": "en", "federation_id": 68,
+   "title": "Guyana Football Federation — National Playing Philosophy, Academy Training Centres launch (TD Ian Greenwood, 2017)",
+   "url": "https://www.gffonline.com/wp-content/uploads/2017/02/Academy-Training-Centres-Launch-Presentation_TD.pdf",
+   "entries": [
+    ["Ability to play at a high tempo", "operational", "attack", "speed-of-play", "same"],
+    ["Play out from the back", "operational", "attack", "progress", "overlaps"],
+    ["Through the thirds", "operational", "attack", "progress", "same"],
+    ["An efficient based passing game", "operational", "attack", "keep-ball", "overlaps"],
+    ["Transition in / Transition out", "general", "both", "x-four-phases-of-the-game", "overlaps"]
+   ]},
+  {"code": "fed-tahiti-ftf-u15-2023", "kind": "federation", "school": "fff", "lang": "fr", "federation_id": 131,
+   "title": "Fédération Tahitienne de Football — projet de jeu, sélection U15 Inter-Ligues (DTN, 2023)",
+   "url": "https://www.ftf.pf/cms/wp-content/uploads/2023/03/Presentation-Inter-ligues-Parents-U15-G-Avril-2023.pdf",
+   "entries": [
+    ["Produire du jeu avec volonté d'enchaîner depuis le gardien", "operational", "attack", "progress", "overlaps"],
+    ["Prendre des initiatives", "general", "attack", "x-take-the-initiative", "same"],
+    ["Réagir vite sur les transitions et tous défendre", "general", "both", "immediate-regain", "overlaps"],
+    ["Occupation largeur / profondeur", "fundamental", "attack", "width", "same"],
+    ["Jeu entre les lignes / intervalles", "sub", "attack", "x-create-and-occupy-space", "overlaps"],
+    ["Conserver : sécuriser la 1ère passe, jouer à 2 / à 3", "operational", "attack", "keep-ball", "same"],
+    ["Progresser : jouer vers l'avant au sol", "operational", "attack", "progress", "same"],
+    ["Déséquilibrer, finir : fixer et renverser, jeu combiné, joueur lancé", "operational", "attack", "break-organisation", "same"],
+    ["Réformer le bloc équipe", "operational", "defend", "keep-organisation", "same"],
+    ["Freiner la progression", "operational", "defend", "stop-progress", "same"],
+    ["Densifier et être actif dans le couloir de jeu direct", "fundamental", "defend", "compactness", "same"],
+    ["Orienter sur le côté", "sub", "defend", "x-steer-the-opponent-s-attack", "same"],
+    ["Défendre en avançant, presser (si possible)", "fundamental", "defend", "pressure", "overlaps"],
+    ["Protéger le but : gérer la profondeur", "operational", "defend", "protect-goal", "same"]
+   ]},
+  {"code": "club-crystal-palace-academy", "kind": "club", "school": "club-crystal-palace", "lang": "en",
+   "title": "Crystal Palace FC — Academy Playing Philosophy",
+   "url": "https://www.cpfc.co.uk/information/academy-playing-philosophy/",
+   "entries": [
+    ["Attempt to out-press the opposition", "operational", "defend", "win-back", "overlaps"],
+    ["Play as a team and work together (out of possession)", "fundamental", "defend", "defensive-unity", "overlaps"],
+    ["Attempt to out-pass the opposition", "operational", "attack", "keep-ball", "overlaps"],
+    ["Build up from the back", "operational", "attack", "progress", "overlaps"],
+    ["Exploit passing lanes", "fundamental", "attack", "penetration", "overlaps"],
+    ["Create scoring opportunities", "operational", "attack", "finish", "part_of"],
+    ["Understand transitional play", "general", "both", "x-four-phases-of-the-game", "overlaps"]
+   ]},
+  {"code": "club-peterborough-academy", "kind": "club", "school": "club-peterborough", "lang": "en",
+   "title": "Peterborough United — Academy Philosophy: 'Playing On The Front Foot'",
+   "url": "https://www.theposh.com/academy/philosophy",
+   "entries": [
+    ["Owning The Ball, Owning The Pitch", "general", "attack", "keep-ball", "overlaps"],
+    ["Use space to play through, round or over opponents", "fundamental", "attack", "penetration", "overlaps"],
+    ["Press from the front", "operational", "defend", "win-back", "overlaps"],
+    ["Defend with organisation, discipline and a will to defend", "operational", "defend", "keep-organisation", "overlaps"]
+   ]},
+  {"code": "club-stockport-academy", "kind": "club", "school": "club-stockport", "lang": "en",
+   "title": "Stockport County — Academy Playing Philosophy (from the club pages via search index)",
+   "url": "https://www.stockportcounty.com/?p=34844",
+   "entries": [
+    ["Press from the front with intensity", "operational", "defend", "win-back", "overlaps"],
+    ["3 D's: delay, deny, dictate — then re-press", "fundamental", "defend", "pressure", "same"],
+    ["On losing the ball, counter-press and regain possession to quickly attack", "operational", "defend", "immediate-regain", "same"],
+    ["Regroup compact, ready to re-press in the middle third", "fundamental", "defend", "compactness", "overlaps"]
+   ]}
+ ],
+ "partial_clubs": [
+  ["AFC Ajax — Youth Academy (style of play 4-3-3, TIPS player model)", "https://english.ajax.nl/club/youth-academy"],
+  ["FC Barcelona — The foundations of Barça football (methodology)", "https://www.fcbarcelona.com/en/club/news/1475196/the-foundations-of-barca-football"],
+  ["Manchester City — Football programmes methodology ('Beautiful Football')", "https://www.mancity.com/football-programs/methodology/"],
+  ["Southampton FC — the new Southampton Way (club article, 2024)", "https://southamptonfc.com/en/news/article/harwood-bellis-why-the-new-southampton-way-is-the-only-way-to-play"],
+  ["FC Bayern Campus — Leitfaden: Aufgaben und Ziele", "https://fcbayern.com/de/teams/fc-bayern-campus/leitfaden/aufgaben-und-ziele"],
+  ["Villarreal CF — inside the Villarreal Academy project", "https://villarrealcf.es/en/an-inside-look-at-the-villarreal-academy-project/"],
+  ["Brentford FC — Our Values", "https://www.brentfordfc.com/en/our-values"],
+  ["Brighton & Hove Albion — academy pathway article", "https://www.brightonandhovealbion.com/media-article/Ruth:-Our-pathway-sets-us-apart"],
+  ["Red Bull Salzburg — youth and academy", "https://redbullsalzburg.at/en/youth-and-academy"]
+ ]
+}
