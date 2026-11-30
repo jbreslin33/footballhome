@@ -80,7 +80,7 @@ class FootballTaxonomyScreen extends Screen {
     div.className = 'screen';
     div.innerHTML = `
       <style>
-        .tx-wrap { padding: var(--space-4); max-width: 1100px; margin: 0 auto; }
+        .tx-wrap { padding: 0; max-width: none; margin: 0; }   /* 11/30 owner: the room it is given, like every page (#finances) */
         .tx-wrap.wide { max-width: none; }
         /* 🔀 State machines: one box per machine, as many across as the screen allows */
         /* 🛡 Defending (mig 5117): the four states across, the rest smaller underneath */
@@ -186,10 +186,11 @@ class FootballTaxonomyScreen extends Screen {
         .sm-n { display:inline-block; min-width:1.4em; height:1.4em; line-height:1.4em; text-align:center; border-radius:50%;
                 background:var(--primary-color); color:#fff; font-size:0.7rem; margin-right:6px; }
         .sm-cards .tx-link { border:1px solid var(--border-color); border-radius:999px; padding:0 6px; opacity:0.85; }
-        .tx-pills { display:flex; flex-wrap:wrap; gap:6px; margin: 8px 0; }
-        .tx-pill { padding:5px 12px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.8rem; min-height:0; min-width:0;
+        .tx-pills { display:flex; flex-wrap:wrap; gap:8px; margin: 0 0 12px; }   /* = #finances .fn-pills (11/30 owner: consistency) */
+        .tx-pills.sub { margin-top:-4px; padding-left:12px; border-left:3px solid var(--border-color, #374151); }
+        .tx-pill { padding:8px 14px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.9rem; min-width:0;
                    border:1px solid var(--border-color); background:transparent; color:var(--text-primary); }
-        .tx-pill.on { background:var(--primary-color); color:#fff; border-color:transparent; }
+        .tx-pill.on { background:var(--primary-color); color:#fff; border-color:var(--primary-color); }
         .tx-pill .n { opacity:0.7; font-weight:600; margin-left:4px; }
         .tx-search { width:100%; max-width:340px; padding:6px 10px; border-radius:8px; border:1px solid var(--border-color);
                      background:var(--bg-secondary); color:var(--text-primary); font-size:0.85rem; }
@@ -256,7 +257,7 @@ class FootballTaxonomyScreen extends Screen {
         .tx-sync.bad { border-color:#f43f5e; background:rgba(244,63,94,0.08); }
         .tx-sync .d { flex-basis:100%; }
       </style>
-      <div class="tx-wrap" id="tx-body"></div>
+      <div class="screen-content" style="max-width:1400px; margin:0 auto;"><div class="tx-wrap" id="tx-body"></div></div>   <!-- the same container as #finances (11/30 owner: consistency) -->
       <div id="tx-detail"></div>`;
     this.element = div;
     div.addEventListener('change', async (e) => {   // the team sheet: which variant of his position a man plays (mig 5088)
@@ -423,8 +424,9 @@ class FootballTaxonomyScreen extends Screen {
                     ['g_engine', ['machines', 'classes', 'engine']]];
     const open = (groups.find(([, ks]) => ks.includes(this.tab)) || groups[0]);
     const pill = (attr, v, label, on) => `<button type="button" class="tx-pill ${on ? 'on' : ''}" data-tx="${attr}" data-v="${v}">${esc(label)}</button>`;
-    const tabs = `<div class="tx-pills">${groups.map(([g, ks]) => pill('tab', ks[0], this._t('tab_' + g), g === open[0])).join('')}</div>`
-      + `<div class="tx-pills">${open[1].map(k => pill('tab', k, this._t('tab_' + k), this.tab === k)).join('')}</div>`;
+    const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
+    const tabs = `<div class="tx-pills">${groups.map(([g, ks]) => pill('tab', g === 'g_engine' && unsynced ? 'engine' : ks[0], this._t('tab_' + g) + (g === 'g_engine' && unsynced ? ' ⚠' : ''), g === open[0])).join('')}</div>`
+      + `<div class="tx-pills sub">${open[1].map(k => pill('tab', k, this._t('tab_' + k), this.tab === k)).join('')}</div>`;
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
     else if (this.tab === 'formations') body = this._formationsHtml(esc);
@@ -441,7 +443,11 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'machines') body = this._machinesHtml(esc);
     else if (this.tab === 'classes') body = this._classesHtml(esc);
     else body = this._engineHtml(esc);
-    el.innerHTML = head + this._syncHtml(esc) + tabs + body;
+    // 11/30 owner: "too much stuff when you click a pill" · "the comments on c++ agreeing should be under the c++ pill" ·
+    // "same with db": every page is the pills then its content; the C++ ⇄ database agreement (and the intro) live on
+    // ⚙️ Engine → ⚙️ Engine, and the ⚙️ Engine group pill wears ⚠ when they disagree.
+    const head2 = this.tab === 'engine' ? `<div class="tx-dim" style="font-size:0.85rem; margin:0 0 8px; max-width:75ch;">${esc(this._t('intro'))}</div>${this._syncHtml(esc)}` : '';
+    el.innerHTML = tabs + head2 + body;
     if (this.tab === 'concepts') this._renderConceptList();
     this._renderDetail();
   }
