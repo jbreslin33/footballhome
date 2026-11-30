@@ -147,7 +147,7 @@ PersonFines::Map PersonFines::monthsFor(const std::vector<int>& personIds, int m
             << "  LEFT JOIN leagueapps_programs lp ON lp.program_id = c.la_program_id"
             << " WHERE c.person_id IN (" << ids << ") AND c.delta_usd > 0"
             << "   AND c.observed_at >= GREATEST(" << windowStart << ", fh_la_due_log_since())"
-            << "   AND (c.la_program_id IS NULL OR lp.variant IN ('active', 'inactive'))"
+            << "   AND (c.la_program_id IS NULL OR (lp.variant IN ('active', 'inactive') AND lp.is_membership))"
             << "   AND NOT EXISTS (SELECT 1 FROM la_total_due_changes n"
             << "                    WHERE n.person_id = c.person_id AND n.delta_usd = -c.delta_usd"
             << "                      AND n.observed_at > c.observed_at)"

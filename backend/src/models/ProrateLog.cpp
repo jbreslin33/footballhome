@@ -20,7 +20,7 @@ json ProrateLog::dueList() {
               FROM person_la_memberships m
               JOIN leagueapps_programs lp ON lp.program_id = m.la_program_id
              WHERE m.ended_at IS NULL
-               AND lp.variant = 'active'
+               AND lp.variant = 'active' AND lp.is_membership   -- not supporters (mig 4153)
                AND COALESCE(m.la_amount_owed_cents, 0) <= 100
                AND COALESCE(m.la_payment_status, '') <> 'NA_FREE'
              GROUP BY m.person_id)

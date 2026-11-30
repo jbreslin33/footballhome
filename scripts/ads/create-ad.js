@@ -347,6 +347,31 @@ const ADS = {
       instagram_positions: ['stream', 'explore'],
     },
   },
+  // 🥁 The Lighthouse Keepers — supporters' section, Founding Members free (James 11/30 "should work just
+  // like youth, men and women etc. goto leads page for supporters right?" · "ok founding keepers free").
+  // Lead form → #leads column 'Lighthouse Keepers' (lead_form_funnels) → the lead gets the free LA page
+  // (leagueapps_programs category 'supporters', is_membership false — never a player, mig 4153).
+  // Words: message_templates tier 'supporters' (mig 4152).  Photo: drop it at the imageUrl path first.
+  'supporters': {
+    name:    'Lighthouse Keepers — Founding Members (free)',
+    imageUrl: 'https://footballhome.org/images/posts/supporters-ad.png',
+    ctaProgram: { category: 'supporters', utm: 'utm_source=meta&utm_medium=cpc&utm_campaign=supporters_2027&utm_content=founding-keepers' },
+    ctaType: 'SIGN_UP',
+    defaultBudget: 3,
+    leadForm: {
+      questions: [{ type: 'FULL_NAME' }, { type: 'EMAIL' }, { type: 'PHONE' }],
+      context_card:   { style: 'LIST_STYLE' },
+      thank_you_page: { button_type: 'VIEW_WEBSITE' },
+    },
+    targeting: {
+      geo_locations: YEAR_ROUND_GEO,   // homes within 5 mi of the complex — the neighbourhood
+      age_min: 21,
+      age_max: 45,
+      publisher_platforms: ['facebook', 'instagram'],
+      facebook_positions: ['feed'],
+      instagram_positions: ['stream', 'explore'],
+    },
+  },
   'womens-year-round': {
     name:    "Lighthouse Women's Club 1895 — Soccer All Year Round",
     imageUrl: 'https://footballhome.org/images/posts/womens-year-round-ad.png',

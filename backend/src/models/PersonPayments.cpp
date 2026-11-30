@@ -379,6 +379,7 @@ int PersonPayments::syncFromLaOnce() {
             "   WHERE m.ended_at IS NULL"
             "     AND m.la_registration_id IS NOT NULL"
             "     AND m.la_registered_at   IS NOT NULL"
+            "     AND fh_la_program_is_membership(m.la_program_id)"   // no dues cycle for supporters (mig 4153)
             "     AND (m.next_due_source IS DISTINCT FROM 'operator_override'"
             "          OR m.next_due_at IS NULL)"
             "   GROUP BY m.id, m.la_registered_at"

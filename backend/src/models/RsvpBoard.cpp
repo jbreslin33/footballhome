@@ -386,7 +386,7 @@ json RsvpBoard::list(const std::string& sectionCode,
               FROM person_la_memberships plm
               JOIN leagueapps_programs lp ON lp.program_id = plm.la_program_id
              WHERE plm.person_id = p.id AND plm.ended_at IS NULL
-               AND lp.variant IN ('active', 'inactive')
+               AND lp.variant IN ('active', 'inactive') AND lp.is_membership   -- mig 4153
              ORDER BY (lp.variant = 'active') DESC, plm.id DESC LIMIT 1) du ON true
       -- Youth dues are paid from the parent's LeagueApps account.
       LEFT JOIN LATERAL (

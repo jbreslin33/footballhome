@@ -26,7 +26,7 @@ window.LighthouseProgramInfo = (function () {
   // category ('men'/'women'/'boys'/'girls') -> REGISTER_LINKS key. Only
   // 'active' variant rows are used here — the youth/adult recruiting copy
   // always points at the regular membership, never the pickup tier.
-  const CATEGORY_KEY = { men: 'mens', women: 'womens', boys: 'boys', girls: 'girls' };
+  const CATEGORY_KEY = { men: 'mens', women: 'womens', boys: 'boys', girls: 'girls', supporters: 'supporters' };   // supporters: mig 4153
 
   function loadLinks() {
     if (!registerLinksPromise) {

@@ -156,6 +156,7 @@ json WelcomeLog::dueList(int clubId) {
               JOIN leagueapps_programs lp ON lp.program_id = m.la_program_id
               JOIN cut ON m.la_registered_at >= cut.d
              WHERE m.ended_at IS NULL
+               AND lp.is_membership   -- supporters get no player welcome (mig 4153)
              GROUP BY m.person_id)
         SELECT p.id, COALESCE(p.first_name, '') AS first_name, COALESCE(p.last_name, '') AS last_name,
                CASE r.category WHEN 'men' THEN 'mens' WHEN 'women' THEN 'womens' ELSE r.category END AS section,

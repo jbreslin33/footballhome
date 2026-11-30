@@ -1234,6 +1234,7 @@ Response LeadsController::handleUnjoinedMembers(const Request& request, const La
                 "  JOIN leagueapps_programs lp ON lp.program_id = plm.la_program_id "
                 "  JOIN persons p              ON p.id           = plm.person_id "
                 " WHERE plm.ended_at IS NULL "
+                "   AND lp.is_membership "   // supporters aren't members to chase (mig 4153)
                 " ORDER BY lp.category, lp.variant, p.last_name, p.first_name, plm.la_program_id");
 
             for (const auto& row : rs) {

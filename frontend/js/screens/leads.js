@@ -856,6 +856,7 @@ class LeadsScreen extends Screen {
   // instead of no page at all.  Order matters: "Women" contains "men".
   static categoryFromLabel(label) {
     const v = String(label || '').toLowerCase();
+    if (/keeper|supporter/.test(v)) return 'supporters';   // 🥁 Lighthouse Keepers (mig 4154)
     if (/women/.test(v))          return 'womens';
     if (/\bmen\b|mens|men's/.test(v)) return 'mens';
     if (/girls/.test(v))          return 'girls';
@@ -1689,6 +1690,7 @@ class LeadsScreen extends Screen {
       'Girls Club (U11/U12)':      'girls',
       'Youth (Grades K–9)':        'boys',   // combined form, both links
       'Youth (Grades 1–6)':        'boys',   // legacy combined form
+      'Lighthouse Keepers':        'supporters',   // 🥁 supporters' ad (mig 4154)
     };
     const isCombinedU23PR = funnelLabel === 'U23 Men + PR';
     const baseLabel = isCombinedU23PR ? 'U23 Men' : funnelLabel;
@@ -1704,7 +1706,7 @@ class LeadsScreen extends Screen {
     // specific tier that has one: this funnel, its base funnel, the
     // audience, 'parent' (any youth funnel), then 'all'.
     const audience = isLegacyYouth ? 'youth'
-      : ({ mens: 'men', womens: 'women', boys: 'boys', girls: 'girls' }[category] || (isYouth ? 'youth' : 'all'));
+      : ({ mens: 'men', womens: 'women', boys: 'boys', girls: 'girls', supporters: 'supporters' }[category] || (isYouth ? 'youth' : 'all'));
     const tiers = [...new Set([funnelLabel, baseLabel, audience, isYouth ? 'parent' : null, 'all'].filter(Boolean))];
     const fact = (kind, tokens = {}) => {
       const row = LeadsScreen.leadCopy(kind, tiers, tokens);

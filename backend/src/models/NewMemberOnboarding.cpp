@@ -31,7 +31,7 @@ json NewMemberOnboarding::report() {
               JOIN leagueapps_programs lp ON lp.program_id = m.la_program_id
               JOIN pol ON m.la_registered_at >= pol.counts_from
              WHERE m.ended_at IS NULL
-               AND lp.variant = 'active'
+               AND lp.variant = 'active' AND lp.is_membership   -- not supporters (mig 4153)
              GROUP BY m.person_id),
         x AS (
             SELECT r.*, p.first_name, p.last_name,

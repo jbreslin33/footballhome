@@ -926,7 +926,7 @@ Response PaymentsController::handleStanding(const Request& request) {
                    EXISTS (SELECT 1 FROM person_la_memberships m
                              JOIN leagueapps_programs lp ON lp.program_id = m.la_program_id
                             WHERE m.person_id = p.id AND m.ended_at IS NULL
-                              AND lp.variant IN ('active', 'inactive')) AS member,
+                              AND lp.variant IN ('active', 'inactive') AND lp.is_membership) AS member,   -- mig 4153
                    (SELECT d.monthly_dues_usd::float8 FROM dues_policies d
                      WHERE d.club_id = $2::int AND d.club_section_id IS NULL AND d.effective_from <= now()
                      ORDER BY d.effective_from DESC LIMIT 1) AS monthly,

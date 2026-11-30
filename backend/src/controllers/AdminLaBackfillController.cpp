@@ -943,6 +943,7 @@ Response AdminLaBackfillController::handlePeople(const Request& request) {
             "    FROM person_la_memberships plm "
             "    JOIN leagueapps_programs lp ON lp.program_id = plm.la_program_id "
             "   WHERE plm.ended_at IS NULL "
+            "     AND lp.is_membership "   // supporters aren't players to roster (mig 4153)
             "     AND ($1 = '' OR lp.category = $1) "
             "  UNION "
             // Ignores the category filter on purpose: an orphan has no
@@ -964,7 +965,7 @@ Response AdminLaBackfillController::handlePeople(const Request& request) {
             "  SELECT plm.person_id, "
             "         string_agg(DISTINCT lp.category, ',' ORDER BY lp.category) AS categories, "
             "         string_agg(DISTINCT lp.variant,  ',' ORDER BY lp.variant)  AS variants, "
-            "         bool_or(lp.variant = 'active') AS has_active, "
+            "         bool_or(lp.variant = 'active' AND lp.is_membership) AS has_active, "   // mig 4153
             "         bool_or(lp.variant = 'pickup') AS has_pickup "
             "    FROM person_la_memberships plm "
             "    JOIN leagueapps_programs lp ON lp.program_id = plm.la_program_id "
