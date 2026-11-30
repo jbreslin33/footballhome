@@ -16,9 +16,11 @@ class FlyersScreen extends Screen {
             <h3 id="flyer-preview-title">Preview</h3>
             <div style="display:flex;gap:var(--space-2);">
               <button class="btn btn-secondary close-preview-btn">✕ Close</button>
+              <button class="btn btn-primary email-flyer-btn" style="display:none;"></button>
               <button class="btn btn-success download-flyer-btn">⬇️ Download PNG</button>
             </div>
           </div>
+          <div id="flyer-email-panel" style="display:none;margin-bottom:var(--space-3);padding:12px 14px;border-radius:10px;border:1px solid var(--border-color,#374151);background:rgba(37,99,235,0.08);"></div>
           <div id="flyer-fit-box" style="background:#0a0f1e;padding:20px;border-radius:12px;overflow:hidden;">
             <div id="flyer-scale-wrap" style="transform-origin:top left;">
               <div id="flyer-render-area"></div>
@@ -66,6 +68,8 @@ class FlyersScreen extends Screen {
         this.find('#flyer-preview-area').style.display = 'none';
         return;
       }
+      if (e.target.closest('.email-flyer-btn')) { this.toggleEmailPanel(); return; }
+      if (e.target.closest('[data-fe-send]')) { this.sendEmail(); return; }
       if (e.target.closest('.download-flyer-btn')) {
         this.downloadCurrentFlyer();
         return;
@@ -257,6 +261,7 @@ class FlyersScreen extends Screen {
     this.find('#flyer-preview-title').textContent = key === 'custom' ? 'Flyer Preview' : (titles[key] || 'Flyer Preview');
     this.find('#flyer-preview-area').style.display = 'block';
     this.fitPreview();
+    this.loadEmailRecipients(key);
     if (!this._fitWired) { this._fitWired = true; window.addEventListener('resize', () => this.fitPreview()); }
     this.find('#flyer-preview-area').scrollIntoView({ behavior: 'smooth' });
   }
@@ -565,31 +570,19 @@ class FlyersScreen extends Screen {
     });
   }
 
-  async downloadCurrentFlyer() {
-    const btn = this.find('.download-flyer-btn');
-    const originalHTML = btn.innerHTML;
-    btn.innerHTML = '⏳ Generating...';
-    btn.disabled = true;
-
+  // The flyer at full resolution (html2canvas) — ⬇ Download and ✉️ Email both use it.
+  async renderCanvas() {
+    if (typeof html2canvas === 'undefined') throw new Error('html2canvas library not loaded');
+    const element = this.find('#flyer-render-area').firstElementChild;
+    const scaleWrap = this.find('#flyer-scale-wrap');
+    const orig = { t: scaleWrap.style.transform, b: scaleWrap.style.marginBottom, r: scaleWrap.style.marginRight };
+    scaleWrap.style.transform = 'none';
+    scaleWrap.style.marginBottom = '0';
+    scaleWrap.style.marginRight = '0';
     try {
-      if (typeof html2canvas === 'undefined') {
-        throw new Error('html2canvas library not loaded');
-      }
-
-      const element = this.find('#flyer-render-area').firstElementChild;
-      const scaleWrap = this.find('#flyer-scale-wrap');
-      const origTransform = scaleWrap.style.transform;
-      const origMargin = scaleWrap.style.marginBottom;
-      const origMarginR = scaleWrap.style.marginRight;
-
-      scaleWrap.style.transform = 'none';
-      scaleWrap.style.marginBottom = '0';
-      scaleWrap.style.marginRight = '0';
-
       // Allow styles to apply and QR image to finish loading
       await new Promise(resolve => setTimeout(resolve, 300));
-
-      const canvas = await html2canvas(element, {
+      return await html2canvas(element, {
         scale: 1,
         useCORS: true,
         allowTaint: false,
@@ -597,11 +590,21 @@ class FlyersScreen extends Screen {
         width: element.offsetWidth || 1080,    // the school handout is letter portrait (1275 × 1650)
         height: element.offsetHeight || 1080,
       });
+    } finally {
+      scaleWrap.style.transform = orig.t;
+      scaleWrap.style.marginBottom = orig.b;
+      scaleWrap.style.marginRight = orig.r;
+    }
+  }
 
-      scaleWrap.style.transform = origTransform;
-      scaleWrap.style.marginBottom = origMargin;
-      scaleWrap.style.marginRight = origMarginR;
+  async downloadCurrentFlyer() {
+    const btn = this.find('.download-flyer-btn');
+    const originalHTML = btn.innerHTML;
+    btn.innerHTML = '⏳ Generating...';
+    btn.disabled = true;
 
+    try {
+      const canvas = await this.renderCanvas();
       const link = document.createElement('a');
       link.download = `${this.currentFlyerKey || 'flyer'}-${Date.now()}.png`;
       link.href = canvas.toDataURL('image/png');
@@ -612,6 +615,95 @@ class FlyersScreen extends Screen {
     } finally {
       btn.innerHTML = originalHTML;
       btn.disabled = false;
+    }
+  }
+
+  // ✉️ Email (mig 5133): the preset's flyer_email_recipients, ticked by default; Send renders the PNG
+  // and POSTs it — the server mails it as an attachment, one email each, Reply-To the sender.
+  static ui(tier, tokens, fb) {
+    return (window.MessageCopy && MessageCopy.has && MessageCopy.has('flyer_ui', tier)) ? MessageCopy.block('flyer_ui', tier, tokens) : fb;
+  }
+
+  async loadEmailRecipients(key) {
+    const btn = this.find('.email-flyer-btn'), panel = this.find('#flyer-email-panel');
+    this.emailRecipients = [];
+    this.emailMsg = '';
+    panel.style.display = 'none';
+    btn.style.display = 'none';
+    btn.textContent = FlyersScreen.ui('email', {}, '✉️ Email');
+    if (!key || key === 'custom') return;
+    try {
+      const res = await this.auth.fetch(`/api/flyer-email?key=${encodeURIComponent(key)}`);
+      if (!res.ok || this.currentFlyerKey !== key) return;
+      this.emailRecipients = ((await res.json()).recipients || []).map(r => ({ ...r, on: !!r.email }));
+      if (this.emailRecipients.length) btn.style.display = '';
+    } catch (_) { /* not an admin / offline: no button */ }
+  }
+
+  toggleEmailPanel() {
+    const panel = this.find('#flyer-email-panel');
+    if (panel.style.display === 'none') { panel.style.display = 'block'; this.renderEmailPanel(); }
+    else panel.style.display = 'none';
+  }
+
+  renderEmailPanel() {
+    const panel = this.find('#flyer-email-panel');
+    const esc = (t) => this.escapeHtml(t == null ? '' : String(t));
+    const list = this.emailRecipients || [];
+    panel.querySelectorAll('[data-fe-pid]').forEach(cb => {
+      const r = list.find(x => String(x.person_id) === cb.getAttribute('data-fe-pid'));
+      if (r) r.on = cb.checked;
+    });
+    const n = list.filter(r => r.on && r.email).length;
+    const when = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    panel.innerHTML = `
+      <div style="font-weight:700;margin-bottom:8px;">${esc(FlyersScreen.ui('email_head', {}, 'Email this flyer (the PNG is attached)'))}</div>
+      ${list.length ? list.map(r => `
+        <label style="display:flex;gap:8px;align-items:center;margin:4px 0;${r.email ? '' : 'opacity:0.5;'}">
+          <input type="checkbox" data-fe-pid="${r.person_id}" ${r.on && r.email ? 'checked' : ''} ${r.email ? '' : 'disabled'}>
+          <span style="font-weight:600;">${esc(r.name)}</span>
+          <span style="opacity:0.7;font-size:0.85rem;">${esc(r.email || FlyersScreen.ui('email_none', {}, 'no email on file'))}</span>
+          ${r.last_sent_at ? `<span style="font-size:0.75rem;opacity:0.7;">· ${esc(FlyersScreen.ui('email_last', { when: when(r.last_sent_at) }, 'sent ' + when(r.last_sent_at)))}</span>` : ''}
+        </label>`).join('') : `<div style="opacity:0.7;">${esc(FlyersScreen.ui('email_nobody', {}, 'Nobody is set up to get this flyer yet.'))}</div>`}
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary" data-fe-send ${this.emailBusy || !n ? 'disabled' : ''}>${esc(this.emailBusy
+          ? FlyersScreen.ui('email_busy', {}, 'Sending…') : FlyersScreen.ui('email_send', { n }, `✉️ Send to ${n}`))}</button>
+        ${this.emailMsg ? `<span style="font-size:0.9rem;">${esc(this.emailMsg)}</span>` : ''}
+      </div>`;
+    if (!panel._feWired) {
+      panel._feWired = true;
+      panel.addEventListener('change', (e) => { if (e.target.matches('[data-fe-pid]')) this.renderEmailPanel(); });
+    }
+  }
+
+  async sendEmail() {
+    if (this.emailBusy) return;
+    this.renderEmailPanel();   // reads the ticks
+    const key = this.currentFlyerKey;
+    const picked = (this.emailRecipients || []).filter(r => r.on && r.email);
+    if (!picked.length) return;
+    this.emailBusy = true; this.emailMsg = ''; this.renderEmailPanel();
+    try {
+      const canvas = await this.renderCanvas();
+      const res = await this.auth.fetch('/api/flyer-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, image: canvas.toDataURL('image/png'), person_ids: picked.map(r => r.person_id) }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
+      const name = (id) => (this.emailRecipients.find(r => r.person_id === id) || {}).name || id;
+      const sentNames = (d.sent || []).map(name).join(', ');
+      const fails = (d.failed || []).map(f => `${name(f.person_id)}: ${f.error}`).join('; ');
+      this.emailMsg = [sentNames ? FlyersScreen.ui('email_sent', { names: sentNames }, `✅ Sent to ${sentNames}`) : '', fails ? `⚠ ${fails}` : ''].filter(Boolean).join(' · ');
+      const now = new Date().toISOString();
+      for (const r of this.emailRecipients) if ((d.sent || []).includes(r.person_id)) r.last_sent_at = now;
+    } catch (err) {
+      console.error('Flyer email failed:', err);
+      this.emailMsg = `⚠ ${err.message}`;
+    } finally {
+      this.emailBusy = false;
+      this.renderEmailPanel();
     }
   }
 }
