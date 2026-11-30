@@ -43,7 +43,7 @@ void TodoCallScheduler::loop() {
 void TodoCallScheduler::tick() {
     auto* db = Database::getInstance();
     for (const auto& due : db->query(
-             "SELECT d.person_todo_id, d.person_id, d.body, d.club_day, p.first_name, "
+             "SELECT d.person_todo_id, d.person_id, d.body, d.club_day, d.call_tier, p.first_name, "
              "       (SELECT ph.phone_number FROM person_phones ph WHERE ph.person_id = d.person_id "
              "         ORDER BY ph.can_receive_calls DESC NULLS LAST, ph.is_primary DESC NULLS LAST, ph.id LIMIT 1) AS phone "
              "  FROM fh_todo_calls_due d JOIN persons p ON p.id = d.person_id")) {
@@ -62,8 +62,10 @@ void TodoCallScheduler::tick() {
                       {todoId, day, ok ? "true" : "false", sid, err});
         };
         if (phone.empty()) { finish(false, "", "no phone on file"); continue; }
-        const auto say = MessageCopy().render("todo_call", "call", {{"first", col(due, "first_name")}, {"todo", col(due, "body")}});
-        if (!say.ok()) { finish(false, "", "message_templates todo_call/call missing (mig 1944)"); continue; }
+        // mig 5128: 'call' (daily photo item) or 'call_until_done' (one-off item, rung daily until ticked)
+        const std::string tier = col(due, "call_tier").empty() ? "call" : col(due, "call_tier");
+        const auto say = MessageCopy().render("todo_call", tier, {{"first", col(due, "first_name")}, {"todo", col(due, "body")}});
+        if (!say.ok()) { finish(false, "", "message_templates todo_call/" + tier + " missing (mig 1944/5128)"); continue; }
         auto r = TwilioService::getInstance().call(phone, say.body);
         finish(r.ok, r.sid, r.error);
         std::cout << "[TodoCallScheduler] to-do " << todoId << " (person " << col(due, "person_id") << "): "

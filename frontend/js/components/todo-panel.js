@@ -242,6 +242,7 @@ class TodoPanel {
       (t.mine === false && t.from) ? cp('todo_given_by', { name: t.from }, `from ${t.from}`) : '',
       t.photo_proof && !t.photo_id ? cp('todo_photo_need', {}, 'a photo ticks it off') : '',
       t.photo_proof && t.call_at && !t.photo_id ? cp('todo_call_note', { time: this.fmtClock(t.call_at) }, `📞 a call at ${this.fmtClock(t.call_at)} if no photo`) : '',
+      !t.photo_proof && !t.repeat && t.call_at && !t.done_at ? cp('todo_call_until', { time: this.fmtClock(t.call_at) }, `📞 a call every day at ${this.fmtClock(t.call_at)} until you tick it`) : '',   // mig 5128
     ].filter(Boolean).join(' · ');
     const photoBtn = (t, tier, fb, bg, bd) => this.uploading === t.id
       ? `<span style="${btn} background:transparent; border:1px solid var(--border-color, #374151); cursor:default;">${esc(cp('todo_photo_busy', {}, 'Uploading…'))}</span>`

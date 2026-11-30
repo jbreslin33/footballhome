@@ -82,6 +82,7 @@
       x.due_on ? t('todo_by', { when: day(x.due_on) }, `by ${day(x.due_on)}`) : '',
       (!x.mine && x.from) ? t('todo_from', { name: x.from }, `from ${x.from}`) : '',
       x.photo_proof && x.call_at ? t('todo_call_tag', { time: clock(x.call_at) }, `📞 call ${clock(x.call_at)} if no photo`) : '',
+      !x.photo_proof && !x.repeat && x.call_at && !x.done_at ? t('todo_call_until_tag', { time: clock(x.call_at) }, `📞 call ${clock(x.call_at)} daily until done`) : '',   // mig 5128
       x.called_at ? t('todo_called', { time: new Date(x.called_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }, '📞 called') : '',
     ].filter(Boolean).join(' · ');
     const btn = 'min-height:0; padding:4px 8px; border-radius:6px; font:inherit; font-size:0.75rem; font-weight:700; cursor:pointer; background:transparent; color:inherit; border:1px solid #475569;';
