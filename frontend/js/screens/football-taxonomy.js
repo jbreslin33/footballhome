@@ -1278,14 +1278,20 @@ class FootballTaxonomyScreen extends Screen {
     if (this.plevel === 'federations') this.plevel = 'all';
     if (this.plevel === 'sources') return html + this._topicSourcesHtml(esc);
     const rows = (this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel)).filter(p => !this.pmoment || (p.moments || []).includes(this.pmoment));
+    const byP = new Map();   // principle id → every source's own term linked to it as the SAME principle
+    for (const e of d.principle_entries || []) if (e.principle_id != null && e.relation === 'same') { if (!byP.has(e.principle_id)) byP.set(e.principle_id, []); byP.get(e.principle_id).push(e.term); }
     html += `<div class="tx-grid">` + rows.map((p, i) => {
       const verdict = p.verdict ? `<span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
       const built = p.concepts ? esc(this._t('pr_built', { c: p.concepts, e: p.engine, s: p.in_sim })) : esc(this._t('pr_not_built'));
+      // 11/30 owner: "right under the main name we need all the sim names for it … sources etc go at bottom of card": the other
+      // names = every source's own wording linked as the SAME principle (+ the aka), de-duplicated; meta at the bottom.
+      const seen = new Set([p.title.toLowerCase()]), names = [];
+      for (const t of [...(p.aka ? p.aka.split(/[;,·]\s*/) : []), ...(byP.get(p.id) || [])]) { const k = t.trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); names.push(t.trim()); } }
       return `<div class="tx-card" data-reach="${p.verdict === 'reject' ? 'named' : p.concepts ? 'played' : p.sources >= 3 ? 'job' : 'named'}" data-tx-open="principle" data-k="${esc(p.code)}">
         <div class="tx-title">${i + 1}. ${esc(p.title)} ${verdict}</div>
-        <div class="tx-meta">${esc(this._t('pr_meta', { s: p.sources, o: p.overlaps, k: p.schools, l: this._t('pl_' + p.level), side: this._t('side_' + p.side) }))}</div>
-        ${p.aka ? `<div class="tx-cue tx-dim">${esc(p.aka)}</div>` : ''}
-        <div class="tx-line">${built}</div></div>`;
+        ${names.length ? `<div class="tx-cue" style="font-size:0.82rem;">${esc(names.slice(0, 10).join(' · '))}${names.length > 10 ? ` <span class="tx-dim">${esc(this._t('pr_more_names', { n: names.length - 10 }))}</span>` : ''}</div>` : ''}
+        <div class="tx-line">${built}</div>
+        <div class="tx-meta" style="margin-top:6px;">${esc(this._t('pr_meta', { s: p.sources, o: p.overlaps, k: p.schools, l: this._t('pl_' + p.level), side: this._t('side_' + p.side) }))}</div></div>`;
     }).join('') + `</div>`;
     return html;
   }
