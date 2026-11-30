@@ -387,6 +387,76 @@ compound has EMERGED in play (two bits firing in sequence) is also the
 recognition layer's future replay-annotation hook: "that was a 1-2 — Lily
 just learned it."
 
+## The player's brain — source-tagged layers, his own copy of the plan [FH/James 11/30]
+
+James 11/30: "at the end of the day the player brain makes the decision
+right? what his brain is is the question … how was it influenced by his
+upbringing in the game just playing, previous coaches, current coach,
+game situation, role etc." And the semi-pro term for what happens when
+the coach's layer is thin: **vibe ball** — "send the players out in a
+4231 and let them play … the [instructions] we give are prob ignored."
+Picture: the "A Player's Brains" artifact (claude.ai, private to James).
+
+**Every decision is his.** Team phase and role are not orders that arrive
+from outside; they are things HE believes, built from what he sees, hears
+and was taught. His brain is two kinds of input:
+
+- **Slow — who he is (changes between matches), each row source-tagged:**
+  1. *Body* — pace, reactions, technique (PlayerSkill; what he CAN do).
+  2. *Growing up just playing* — habits nobody taught (dribble when
+     pressed, always look for the 9). Oldest, most automatic, strongest
+     at low levels.
+  3. *Previous coaches* — concepts actually drilled, strength by how much
+     and how long ago; they can contradict each other.
+  4. *Current coach* — the plan and its jobs; the newest, thinnest layer
+     unless trained and repeated.
+- **Fast — this tick:** his picture (G4.66 vision, calls heard), his copy
+  of the team phase, his copy of his job, and the match state (pressure
+  today; tiredness, score/clock, a card, confidence not yet).
+
+Each layer OFFERS answers for catalogued concepts (never new behaviours —
+the shelf rule: the engine knows every concept, data sets how often). For
+the situation he thinks he's in, the offers compete; the strongest layer
+wins and the HUD/harness names it: "dribbled — habit (growing up 80) beat
+the plan (coach 25, trained twice)". That extends the knowledge triple
+(sees it / knows it / can do it) with a fourth question: **whose answer?**
+
+**Today's engine is too organized.** One team phase (TeamPhase) and one
+set of jobs (DefendingBlock, Possession runner picks) are worked out
+centrally and handed to all eleven, so everyone always agrees on what
+the team is doing, every phase as tidy as a set restart. Real disorganisation
+lives exactly there: the 9 thinks we're pressing while the 6 thinks we're
+dropping; two men take the same runner, or nobody does. Giving each man
+his own copy makes those gaps emerge instead of being scripted.
+
+**Slices (each measured alone; pro first — PL sides' copies should stay
+nearly in agreement, semi-pro is a scale-down after, never a target):**
+
+1. **Source-tagged knowledge.** A player's concept rating becomes layers
+   (source kind: habit / past coach / current coach; strength; last
+   trained) → effective rating + winning layer per decision. Level bands
+   seed default layers so unedited teams are unchanged. Rows, not code.
+2. **His copy of the team phase.** Each brain switches phase only when
+   HIS picture shows the trigger (turnover, press trigger, ball past a
+   line), with a recognition lag; team-mates' calls ("press!", "drop!")
+   pull copies together. Harness: phase agreement % per team-minute, plus
+   team length / line gaps when copies split.
+3. **His copy of his job.** Assignments computed per man from his picture
+   and his phase copy. Harness: duplicate jobs (two on one man) and gaps
+   (a runner nobody took) per team-match.
+4. **Adherence — which layer wins.** Per player × instruction weight of
+   the current-coach layer = f(level band, times trained, time at the
+   club). Pro: the plan usually wins. Semi-pro: habit and old coaches win,
+   the plan gets the odd look — vibe ball as the emergent baseline; a
+   coached Lighthouse side should visibly differ from it.
+5. **Match-state modifiers** — tiredness, score and clock, a card,
+   confidence — as fast weights on risk and effort.
+
+Data limits: real data shows what pros DID, not their upbringing — for PL
+sides the mined pieces stand in for the summed history of their layers.
+Lighthouse players' layers are authored or level-banded, checked against
+our own film.
+
 ## Mechanics of the registry
 
 - Per-SLOT `u32` bitmask in the live match, admin-editable in-game
