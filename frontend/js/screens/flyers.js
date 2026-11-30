@@ -618,8 +618,7 @@ class FlyersScreen extends Screen {
     }
   }
 
-  // ✉️ Email (mig 5133): the preset's flyer_email_recipients, ticked by default; Send renders the PNG
-  // and POSTs it — the server mails it as an attachment, one email each, Reply-To the sender.
+  // ✉️ Email (mig 5133, 5141): the preset's flyer_email_recipients, ticked by default; opens Gmail.
   static ui(tier, tokens, fb) {
     return (window.MessageCopy && MessageCopy.has && MessageCopy.has('flyer_ui', tier)) ? MessageCopy.block('flyer_ui', tier, tokens) : fb;
   }
@@ -657,7 +656,7 @@ class FlyersScreen extends Screen {
     const n = list.filter(r => r.on && r.email).length;
     const when = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
     panel.innerHTML = `
-      <div style="font-weight:700;margin-bottom:8px;">${esc(FlyersScreen.ui('email_head', {}, 'Email this flyer (the PNG is attached)'))}</div>
+      <div style="font-weight:700;margin-bottom:8px;">${esc(FlyersScreen.ui('email_head', {}, 'Email this flyer from Gmail: the PNG downloads, attach it to the draft'))}</div>
       ${list.length ? list.map(r => `
         <label style="display:flex;gap:8px;align-items:center;margin:4px 0;${r.email ? '' : 'opacity:0.5;'}">
           <input type="checkbox" data-fe-pid="${r.person_id}" ${r.on && r.email ? 'checked' : ''} ${r.email ? '' : 'disabled'}>
@@ -667,7 +666,7 @@ class FlyersScreen extends Screen {
         </label>`).join('') : `<div style="opacity:0.7;">${esc(FlyersScreen.ui('email_nobody', {}, 'Nobody is set up to get this flyer yet.'))}</div>`}
       <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;">
         <button type="button" class="btn btn-primary" data-fe-send ${this.emailBusy || !n ? 'disabled' : ''}>${esc(this.emailBusy
-          ? FlyersScreen.ui('email_busy', {}, 'Sending…') : FlyersScreen.ui('email_send', { n }, `✉️ Send to ${n}`))}</button>
+          ? FlyersScreen.ui('email_busy', {}, 'Preparing…') : FlyersScreen.ui('email_send', { n }, `✉️ Open Gmail to ${n}`))}</button>
         ${this.emailMsg ? `<span style="font-size:0.9rem;">${esc(this.emailMsg)}</span>` : ''}
       </div>`;
     if (!panel._feWired) {
@@ -676,29 +675,33 @@ class FlyersScreen extends Screen {
     }
   }
 
+  // Opens Gmail (mig 5141 — FH never mails the flyer itself): downloads the PNG, then a compose
+  // to every ticked person with the flyer_email words; you attach the PNG and send it.
   async sendEmail() {
     if (this.emailBusy) return;
     this.renderEmailPanel();   // reads the ticks
     const key = this.currentFlyerKey;
     const picked = (this.emailRecipients || []).filter(r => r.on && r.email);
     if (!picked.length) return;
+    // Open the tab inside the click so the popup blocker lets it through; fill it after the render.
+    const win = window.open('', '_blank');
     this.emailBusy = true; this.emailMsg = ''; this.renderEmailPanel();
     try {
       const canvas = await this.renderCanvas();
-      const res = await this.auth.fetch('/api/flyer-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key, image: canvas.toDataURL('image/png'), person_ids: picked.map(r => r.person_id) }),
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(d.error || `HTTP ${res.status}`);
-      const name = (id) => (this.emailRecipients.find(r => r.person_id === id) || {}).name || id;
-      const sentNames = (d.sent || []).map(name).join(', ');
-      const fails = (d.failed || []).map(f => `${name(f.person_id)}: ${f.error}`).join('; ');
-      this.emailMsg = [sentNames ? FlyersScreen.ui('email_sent', { names: sentNames }, `✅ Sent to ${sentNames}`) : '', fails ? `⚠ ${fails}` : ''].filter(Boolean).join(' · ');
-      const now = new Date().toISOString();
-      for (const r of this.emailRecipients) if ((d.sent || []).includes(r.person_id)) r.last_sent_at = now;
+      const link = document.createElement('a');
+      link.download = `${key || 'flyer'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      const firsts = picked.map(r => String(r.name || '').split(' ')[0]).filter(Boolean);
+      const first = firsts.length > 1 ? firsts.slice(0, -1).join(', ') + ' and ' + firsts[firsts.length - 1] : (firsts[0] || '');
+      const me = (this.auth.getUser && this.auth.getUser()) || {};
+      const words = MessageCopy.render('flyer_email', key, { first, sender: me.first_name || String(me.name || '').split(' ')[0] || '' }) || { subject: '', body: '' };
+      const href = this.buildGmailComposeHref({ to: picked.map(r => r.email).join(','), subject: words.subject, body: words.body });
+      if (win && !href.startsWith('mailto:')) win.location.href = href;
+      else { if (win) win.close(); window.location.href = href; }
+      this.emailMsg = FlyersScreen.ui('email_sent', {}, '✅ Gmail opened, attach the downloaded PNG');
     } catch (err) {
+      if (win) win.close();
       console.error('Flyer email failed:', err);
       this.emailMsg = `⚠ ${err.message}`;
     } finally {
