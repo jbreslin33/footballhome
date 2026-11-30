@@ -218,7 +218,8 @@ json TacticPlans::taxonomy() {
           -- 🦶 Skills → Ratings (11/30): every rating, what it scales, and the engine fields it moves (game_rating_effects)
           'attributes', (SELECT json_agg(json_build_object('code', a.code, 'name', a.name, 'category', a.category, 'description', a.description,
                                                            'scales', a.scales, 'status', a.status,
-                                                           'effects', (SELECT coalesce(json_agg(e.field ORDER BY e.field), '[]') FROM game_rating_effects e WHERE e.attribute = a.code))
+                                                           'effects', (SELECT coalesce(json_agg(e.field ORDER BY e.field), '[]') FROM game_rating_effects e WHERE e.attribute = a.code),
+                                                           'live', (SELECT coalesce(json_agg(e.field ORDER BY e.field), '[]') FROM game_rating_effects e WHERE e.attribute = a.code AND e.per_point <> 0))
                                          ORDER BY a.sort_order) FROM game_attributes a),
           'roles',      (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_roles),
           'measures',   (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_measures),

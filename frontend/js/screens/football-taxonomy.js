@@ -1518,13 +1518,16 @@ class FootballTaxonomyScreen extends Screen {
   // (game_rating_effects). From R3 each technique gets its own rating here too.
   _ratingsHtml(esc) {
     const A = this.data.attributes || [];
-    const wired = A.filter(a => (a.effects || []).length).length;
-    let html = `<div class="tx-dim" style="font-size:0.85rem; max-width:80ch; margin-bottom:6px;">${esc(this._t('rt_lead', { n: A.length, w: wired }))}</div>`;
+    // three honest states (11/30): ✅ live — a game_rating_effects row with a fitted strength; 🟡 plumbed, strength 0 (not fitted
+    // to the real between-player spread yet); ⛔ not in the engine
+    const state = (a) => (a.live || []).length ? 'live' : (a.effects || []).length ? 'zero' : 'no';
+    const live = A.filter(a => state(a) === 'live').length, zero = A.filter(a => state(a) === 'zero').length;
+    let html = `<div class="tx-dim" style="font-size:0.85rem; max-width:80ch; margin-bottom:6px;">${esc(this._t('rt_lead', { n: A.length, w: live, z: zero }))}</div>`;
     for (const cat of [...new Set(A.map(a => a.category))]) {
       html += `<div class="tx-h">${esc(this._t('rt_cat_' + cat) || cat)}</div><ul class="tx-list">`;
       for (const a of A.filter(x => x.category === cat)) {
-        const on = (a.effects || []).length;
-        html += `<li><strong>${esc(a.name)}</strong> <span class="df-badge ${on ? 'on' : 'none'}">${esc(this._t(on ? 'rt_engine_yes' : 'rt_engine_no'))}</span> <span class="tx-dim">— ${esc(a.description)}</span>`
+        const st = state(a), on = st !== 'no';
+        html += `<li><strong>${esc(a.name)}</strong> <span class="df-badge ${st === 'live' ? 'on' : st === 'zero' ? 'off' : 'none'}">${esc(this._t(st === 'live' ? 'rt_engine_yes' : st === 'zero' ? 'rt_engine_zero' : 'rt_engine_no'))}</span> <span class="tx-dim">— ${esc(a.description)}</span>`
           + `<div class="tx-dim" style="font-size:0.8rem;">${esc(a.scales)}${on ? ' · ' + esc(this._t('rt_moves', { f: a.effects.join(', ') })) : ''}</div></li>`;
       }
       html += `</ul>`;
