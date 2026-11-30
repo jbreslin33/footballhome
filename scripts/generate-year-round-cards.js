@@ -51,12 +51,13 @@ h1{font-size:112px;font-weight:900;line-height:.95;margin-top:14px;text-shadow:0
 .venue{position:absolute;bottom:44px;left:60px;right:60px;background:rgba(255,255,255,.1);border:3px solid rgba(245,212,66,.65);border-radius:20px;padding:16px 20px;text-align:center}
 .card.leagues .header{margin-top:0}.card.leagues .hero{margin-top:20px}.card.leagues h1{font-size:108px;margin-top:10px}.card.leagues .sub{margin-top:18px;font-size:34px}.card.leagues .pills.tight .pill{font-size:20px;padding:11px 18px}.card.leagues .her{margin-top:8px}.card.leagues .pills{margin-top:10px}.card.leagues .yr{margin-top:12px}.card.leagues .seasons{margin-top:8px}.card.leagues .acts{margin-top:10px}
 .card.many .hero{margin-top:12px}.card.many h1{font-size:96px;margin-top:6px}.card.many .sub{margin-top:12px;font-size:32px}.card.many .her{margin-top:6px}.card.many .pills{margin-top:8px}.card.many .pills.tight{row-gap:8px}.card.many .pills.tight .pill{font-size:19px;padding:9px 16px}.card.many .yr{margin-top:10px}.card.many .s{padding:6px 6px}.card.many .act{padding:9px 6px}.card.leagues .venue{bottom:38px;padding:12px 20px}
+.card.bys .hero{margin-top:14px}.card.bys h1{font-size:96px;margin-top:6px}.card.bys .sub{margin-top:12px;font-size:32px}.card.bys .her{margin-top:6px}.card.bys .pills{margin-top:12px}.card.bys .yr{margin-top:14px}.card.bys .seasons{align-items:stretch}.card.bys .s{justify-content:flex-start;padding:10px 8px}.card.bys .s .i{font-size:28px}.card.bys .s .l{font-size:22px;color:#f5d442}.card.bys .s .d{font-size:17px;font-weight:700;opacity:1;line-height:1.3;margin-top:6px}.card.bys .s .d div+div{margin-top:5px}.card.bys .acts{margin-top:10px}.card.bys .act{padding:9px 6px}.card.bys .venue{bottom:38px;padding:12px 20px}
 .venue .n{font-size:44px;font-weight:900;color:#f5d442}.venue .ad{font-size:30px;font-weight:700;margin-top:8px}`;
-const card = (o) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="card${o.strip ? ' post' : ''}${o.pills.length && !o.strip ? ' leagues' : ''}${o.pills.length > 4 && !o.strip ? ' many' : ''}"><div class="pattern"></div><div class="gb t"></div>
+const card = (o) => `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body><div class="card${o.strip ? ' post' : ''}${o.pills.length && !o.strip ? ' leagues' : ''}${o.pills.length > 4 && !o.strip ? ' many' : ''}${o.bySeason ? ' bys' : ''}"><div class="pattern"></div><div class="gb t"></div>
 <div class="header"><img src="${crest}"><div><div class="club">LIGHTHOUSE 1893 SC</div><div class="since">EST. ${o.est} · PHILADELPHIA</div></div>${o.badge}</div>
 <div class="hero"><div class="kicker"${o.kickerStyle ? ` style="${o.kickerStyle}"` : ''}>${o.kicker}</div><h1>${o.h1}</h1><div class="sub">${o.sub}</div><div class="her">${o.her}</div></div>
 <div class="pills${o.pills.length?' tight':''}">${o.pills.map(p=>`<div class="pill">${p}</div>`).join('')}${o.pills.length?'<div class="brk"></div>':''}<div class="pill price">${PRICE}</div></div>
-<div class="yr">FULL-YEAR PROGRAM</div><div class="seasons">${o.seasons.map(([i,l,d])=>`<div class="s"><div class="i">${i}</div><div class="l">${l}</div>${d?`<div class="d">${d}</div>`:""}</div>`).join("")}</div><div class="acts">${ACTS.map(l=>`<div class="act">${l}</div>`).join("")}</div>
+<div class="yr">FULL-YEAR PROGRAM</div><div class="seasons">${o.seasons.map(([i,l,d])=>`<div class="s"><div class="i">${i}</div><div class="l">${l}</div>${d?`<div class="d">${Array.isArray(d)?d.map(x=>`<div>${x}</div>`).join(""):d}</div>`:""}</div>`).join("")}</div><div class="acts">${ACTS.map(l=>`<div class="act">${l}</div>`).join("")}</div>
 ${o.strip || ''}<div class="venue"><div class="n">LIGHTHOUSE SPORTS COMPLEX</div><div class="ad">199 East Erie Avenue · Philadelphia, PA</div></div>
 <div class="gb b"></div></div></body></html>`;
 // Header badges (owner 2026-10-28): youth ICSL + EPYSA + PPR; women EPSA +
@@ -80,11 +81,13 @@ const cards = {
  'club-year-round-post': {est:'1893', badge:'', strip:`<div class="strip">${[[icsl, 1], [epysa], [ppr], [L('apsl.png')], [L('casa.png')], [L('epsa.png'), 1], [L('tcwsl.png')], ...FED].map(([src, wide]) => `<div class="badge"><img${wide ? ' class="wide"' : ''} src="${src}"></div>`).join('')}</div>`, kicker:'👉 To register: tap the Linktree in our bio', h1:'<span class="ball">⚽</span> <span class="a">ALL YEAR</span> ROUND', sub:'Join Anytime · <strong>All Skill Levels Welcome</strong>', her:"America's oldest active ⚽ club", pills:['MEN 16+','WOMEN 18+','BOYS &amp; GIRLS K–10'],
    seasons:[['🍂','FALL',''],['❄️','WINTER','Indoor'],['🌸','SPRING',''],['☀️','SUMMER','']]},
  'mens-year-round-ad': {est:'1893', badge:badges([[L('apsl.png')], [L('casa.png')], [L('epsa.png'), 1]]), kicker:"Men's Club", h1:'SOCCER <span class="a">ALL</span><br><span class="a">YEAR</span> ROUND', sub:'Join Anytime · <strong>All Skill Levels Welcome</strong>', her:"America's oldest active ⚽ club",
-   // The leagues the men play in (owner 11/13: "for men APSL, CASA Select Liga 1, U23, Grass Roots Cup Puerto Rico").
-   // + cups (owner 11/13: "for men US OPEN CUP, US Amateur CUP, STATE CUP").
-   // + Liga 2 (owner 11/13 "liga 2 to leagues for men", mig 1356).
-   pills:['APSL','CASA SELECT LIGA 1','CASA SELECT LIGA 2','U23','GRASS ROOTS CUP PUERTO RICO','US OPEN CUP','US AMATEUR CUP','STATE CUP'],
-   seasons:[['🍂','FALL',''],['❄️','WINTER','Indoor'],['🌸','SPRING',''],['☀️','SUMMER','']]},
+   // What we play, season by season (owner 11/30: "we want the seasons laid out. of what we play
+   // on graphic and text") — replaces the 11/13 league + cup pills.
+   bySeason:true, pills:[],
+   seasons:[['🍂','FALL',['APSL','CASA Liga 1','US Open Cup','US Amateur Cup']],
+            ['❄️','WINTER',['CASA Temple Indoor 7v7']],
+            ['🌸','SPRING',['APSL','CASA Liga 1','State Cup','CASA Friendlies']],
+            ['☀️','SUMMER',['CASA Grass Roots Cup','U23','CASA Super Cup','APSL Friendlies']]]},
  'womens-year-round-ad': {est:'1895', badge:badges([[L('epsa.png'), 1], [L('tcwsl.png')]]), kicker:"Women's Club", h1:'SOCCER <span class="a">ALL</span><br><span class="a">YEAR</span> ROUND', sub:'Join Anytime · <strong>All Skill Levels Welcome</strong>', her:"Philadelphia's oldest non-profit ⚽ club",
    // Owner 11/13: "for women it should say Tri County Womens League".
    pills:["TRI COUNTY WOMEN'S LEAGUE"],
