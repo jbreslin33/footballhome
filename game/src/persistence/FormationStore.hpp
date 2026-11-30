@@ -107,6 +107,10 @@ std::optional<TeamPlan> loadTeamPlan(const DbConfig& cfg, const std::string& tea
 struct RatingEffect { std::string attribute, field; std::int64_t per_point_milli = 0, centre_milli = 70000;
                       std::int64_t min_milli = INT64_MIN, max_milli = INT64_MAX; };   // the effect's cap, ×1000 (none = uncapped)   // per point off the league mean (centre), both ×1000 (the sim stays integer)
 std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, const std::string& team_name);
+// R3 (11/30) — each man's real rating per technique (game_demo_player_techniques, mig 5156), in roster order like
+// loadTeamRatings: code → 1-99. Empty = none. And every technique's parent code (game_techniques), for the fallback.
+std::vector<std::map<std::string, int>> loadTeamTechniqueRatings(const DbConfig& cfg, const std::string& team_name);
+std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg);
 // Mig 5125 — the pieces each man does NOT hold (game_team_missing_pieces: mastery-0 pieces and those his beliefs
 // neglect), as (roster order, concept id). Empty = everyone holds everything (the default; goldens unchanged).
 std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const std::string& team_name);

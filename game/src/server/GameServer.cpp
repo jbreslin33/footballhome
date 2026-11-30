@@ -7,6 +7,7 @@
 // models, demands and params (PRESETS, CONCEPTS, DEMANDS, PARAMS frames),
 // phases of play (RUN_PHASE) and the corner / phase shapes.
 
+#include "ai/concepts/TechniqueOf.hpp"
 #include "server/GameServer.hpp"
 
 #include <cmath>
@@ -252,6 +253,7 @@ void GameServer::startMatch() {
         world_.setSkillAll(k);
         applyRosters();
         applyRatings(k);   // mig 5093: each man's own numbers from his ratings (all spreads 0 today: the league's)
+        applyTechniqueRatings();   // R3
     }
     // The officials (G4.88): their own judgement numbers; body and speed the
     // default (6.4 m/s, the old 50-rated official's).
@@ -509,6 +511,7 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
                 k.configure(cfg_.model_params);
                 world_.setSkillAll(k);
                 applyRatings(k);
+                applyTechniqueRatings();   // R3
             }
             broadcastTeams();
             broadcastRoster();
@@ -640,13 +643,65 @@ net::Bytes GameServer::buildSnapshotFrame() const {
     return encodeFrame(FrameType::Snapshot, encodeSnapshot(s));
 }
 
+// R3 — load each man's technique ratings (roster order, like applyRatings) and the technique tree.
+void GameServer::applyTechniqueRatings() {
+    tq_on_ = cfg_.model_params.fixed("physics.ratings.techniques", 0).raw > 0;
+    tq_rating_.assign(cfg_.slot_count, {});
+    if (!tq_on_) return;
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) { tq_on_ = false; return; }
+    tq_parent_ = persistence::loadTechniqueParents(*db);
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int n = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto r = persistence::loadTeamTechniqueRatings(*db, team.name);
+        for (std::uint8_t k = 0; k < per_team && k < r.size(); ++k) { tq_rating_[t == 0 ? k : per_team + k] = r[k]; n += static_cast<int>(r[k].size()); }
+    }
+    std::printf("fh-game: technique ratings on — %d rating(s) for this match's men\n", n);
+}
+
+// R3 — the kick he was just ordered, named as its technique the way TechniqueOf names an executed one, and his rating for
+// it (his own, else the nearest ancestor technique he is rated on; none = ×1): rating r → error × (1.5 − r / 100).
+std::uint16_t GameServer::techniqueScale(std::uint8_t slot, const ai::Orders& o) const {
+    if (slot >= tq_rating_.size() || tq_rating_[slot].empty()) return 1000;
+    core::ActionRecord r;
+    r.slot = slot; r.act = o.action; r.first_time = o.first_time; r.die = o.die; r.carry_m = o.carry_m;
+    const auto& me = world_.player(slot);
+    r.from = math::Vec2{me.pos.x, me.pos.y}; r.to = o.target;
+    if (world_.heldRestart()) { r.restart = world_.restartKind(); if (r.restart == core::MatchEventType::ThrowIn) r.done = core::Done::Throw; }
+    if (o.die) {   // past their second-last man (as World names it)
+        const math::Fixed64 sg = me.team == 0 ? math::Fixed64::one() : -math::Fixed64::one();
+        math::Fixed64 d1 = -math::Fixed64::fromInt(999), d2 = d1;
+        for (std::uint8_t j = 0; j < world_.playerCount(); ++j) {
+            if (world_.player(j).team == me.team) continue;
+            const math::Fixed64 v = world_.player(j).pos.x * sg;
+            if (v > d1) { d2 = d1; d1 = v; } else if (v > d2) d2 = v;
+        }
+        r.beyond_line = r.to.x * sg > d2;
+    }
+    const auto tg = ai::concepts::techniqueOf(r, o.why, me.team, world_.pitchHalfX());
+    if (!tg.primary) return 1000;
+    std::string code = tg.primary;
+    for (int depth = 0; depth < 6; ++depth) {
+        const auto it = tq_rating_[slot].find(code);
+        if (it != tq_rating_[slot].end()) return static_cast<std::uint16_t>(1500 - 10 * it->second);
+        const auto p = tq_parent_.find(code);
+        if (p == tq_parent_.end()) break;
+        code = p->second;
+    }
+    return 1000;
+}
+
 void GameServer::applyOrders(std::uint8_t slot, const ai::Orders& o) {
     world_.setIntent(slot, o.move);
     // The brain aims every kick at its order's target (G5.29); a tackle or a dive has none.
     const bool kick = o.action == core::Action::GroundKick || o.action == core::Action::ShortPass ||
                       o.action == core::Action::LoftedKick || o.action == core::Action::Shot;
     if (o.action != core::Action::None)
-        world_.setAction(slot, o.action, o.carry_m, o.passTo(), o.first_time, kick ? &o.target : nullptr, o.aim_z, o.die);
+        world_.setAction(slot, o.action, o.carry_m, o.passTo(), o.first_time, kick ? &o.target : nullptr, o.aim_z, o.die,
+                         kick && tq_on_ ? techniqueScale(slot, o) : static_cast<std::uint16_t>(1000));   // R3
 }
 
 // Tactics trainer step 2: a practice match starts from a goal kick (Law 16) — the ball

@@ -126,6 +126,14 @@ protected:
     void applyPieces(core::ModelParams& mp);   // mig 5125: pieces each man does not hold → brain params
     std::string usage_team_[2];   // mig 5132: the clubs whose mined-piece usage the next report covers
     void applyRatings(const core::PlayerSkill& league);   // mig 5093
+    // R3 (11/30, a rating for every action): each slot's real rating per technique (mig 5156) + the technique tree, loaded
+    // at kick-off; every kick the brain orders is named (ai/concepts/TechniqueOf) and played with his rating for it as an
+    // error scale. physics.ratings.techniques = 0 (the default) = off: every kick ×1, as before.
+    void applyTechniqueRatings();
+    std::uint16_t techniqueScale(std::uint8_t slot, const ai::Orders& o) const;
+    std::vector<std::map<std::string, int>> tq_rating_;
+    std::map<std::string, std::string> tq_parent_;
+    bool tq_on_ = false;
     void practiceStart();   // the goal kick, the pre-roll, then paused
     // Trainer step 3: STEP plays to the next pass, then pauses. 0 = not stepping; 1 = the
     // ball still with its man (or dead), waiting for it to go; 2 = it's travelling.
