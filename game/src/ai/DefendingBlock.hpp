@@ -60,7 +60,10 @@ struct BlockParams {
     // won) — GO: our nearest man of role o goes to him, with probability dp_go / 1000; HOLD: nobody goes for 3 s, dp_hold.
     // "dpiece.t<team>.go_<r>_<z>_<l>_<m>_<o>" / "dpiece.t<team>.hold_<r>_<z>_<l>_<m>" (×1000). All 0 = none (as before).
     static constexpr int kDpSit = 6 * 3 * 2 * 2;          // situations
-    static constexpr int kDpKeys = kDpSit * 6 + kDpSit;   // go keys then hold keys
+    // Mig 5138 (two-sided): LESS — when our man picked to press is of role o, he stands off for 3 s (nobody goes in his
+    // place), dp_less / 1000: "dpiece.t<team>.less_<r>_<z>_<l>_<m>_<o>". Keys: go, then hold, then less.
+    static constexpr int kDpLess = kDpSit * 6 + kDpSit;   // first less key
+    static constexpr int kDpKeys = kDpLess + kDpSit * 6;
     std::uint16_t dp_p[2][kDpKeys]{};
     bool dp_any[2]{};
     math::Fixed64 dp_reach_m = math::Fixed64::fromInt(8);   // a GO piece sends only a man already this near the ball (physics.pieces.go_reach_m)
@@ -201,6 +204,9 @@ private:
     std::uint64_t dp_tick_[2] = {0, 0};
     int dp_go_[2] = {-1, -1};
     bool dp_hold_[2] = {false, false};
+    std::uint8_t dp_less_mask_[2] = {0, 0};   // mig 5138: roles that stand off this spell (bit o)
+    std::uint8_t dp_less_done_[2] = {0, 0};   // … of those, already counted as fired
+    int dp_owner_sit_[2] = {0, 0};             // the spell's situation (dataPieces key)
     int dp_fired_key_[2] = {-1, -1};
     std::uint64_t dp_fired_at_[2] = {0, 0};
     std::uint64_t their_won_at_[2] = {0, 0};

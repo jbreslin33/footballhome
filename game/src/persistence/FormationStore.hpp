@@ -114,9 +114,9 @@ std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const st
 // any formation): e.g. press_stand_off_x, trap_share. Values ×1000. Empty = none.
 std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std::string& team_name);
 // Mig 5132 — a club's mined pieces in the engine's terms (game_team_engine_pieces) and what the engine did with them.
-struct EnginePiece { int their_role, zone, lane, moment; bool hold; int our_role; int p_milli; };
+struct EnginePiece { int their_role, zone, lane, moment; bool hold; int our_role; int p_milli; bool less = false; };   // less: mig 5138
 std::vector<EnginePiece> loadEnginePieces(const DbConfig& cfg, const std::string& team_name);
-struct PieceUsage { int their_role, zone, lane, moment; bool hold; int our_role; std::uint32_t chances, fired, won; };
+struct PieceUsage { int their_role, zone, lane, moment; bool hold; int our_role; std::uint32_t chances, fired, won; bool less = false; };
 void addPieceUsage(const DbConfig& cfg, const std::string& team_name, const std::vector<PieceUsage>& rows);
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —

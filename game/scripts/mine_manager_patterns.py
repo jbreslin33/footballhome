@@ -10,6 +10,10 @@
 # OUR position groups did it, or nobody.
 # OUTCOME — won back within 5 s of the receipt.
 # A PATTERN: count ≥ MIN and its rate in that situation ≥ LIFT × the league's rate (for "nobody": ≥ NONE_LIFT).
+# TWO-SIDED (11/30, after mig 5137: one-sided pieces pushed West Brom to press HIGHER): also what the side did LESS than
+# the league — a press by one of our position groups the league makes in that situation ≥ MIN times at THIS side's
+# volume (league rate × the side's spells) but this side made at ≤ league ÷ LIFT ("direction": "less"). A deep side's
+# identity is mostly what it does not do.
 # Limits: events show only men near the ball — the off-ball shape is not here (no 360 for this season).
 # Run: python3 -I game/scripts/mine_manager_patterns.py ~/football-data/statsbomb/pl1516 out.json
 import collections, json, os, sys
@@ -91,9 +95,35 @@ def main():
         patterns[mk].append(dict(text=text, situation=dict(their=pg, zone=zone, lane=lane, moment=moment),
                                  response=list(resp), count=n, rate=round(100 * rate, 1), league_rate=round(100 * lg, 1),
                                  lift=round(lift, 2), won_back_pct=round(100 * resp_won[(mk, sit, resp)] / n, 1)))
-    for mk in patterns: patterns[mk].sort(key=lambda p: -p['count'] * p['lift'])
+    # the LESS side: presses only (the engine's presser), by the ENGINE's position groups — holding + central midfielder
+    # = one, winger + wide midfielder = one (game_engine_role_code). On the fine groups a side that played wingers came
+    # out "less" on wide midfielders and cancelled its own winger GO piece (Spurs, 11/30 harness).
+    EG = {'DM': 'CM', 'WM': 'W'}
+    EN = {'CM': 'central midfielder (6 or 8)', 'W': 'wide man (winger or wide midfielder)'}
+    m_resp, m_lg, m_won = collections.Counter(), collections.Counter(), collections.Counter()
+    for (mk, sit, resp), n in resp_n.items():
+        if resp[0] == 'Pressure': m_resp[(mk, sit, EG.get(resp[1], resp[1]))] += n; m_won[(mk, sit, EG.get(resp[1], resp[1]))] += resp_won[(mk, sit, resp)]
+    for (sit, resp), n in lg_resp.items():
+        if resp[0] == 'Pressure': m_lg[(sit, EG.get(resp[1], resp[1]))] += n
+    groups = sorted({EG.get(g, g) for g in NAME} - {'GK'})
+    for (mk, sit), sn in sit_n.items():
+        for g in groups:
+            resp = ('Pressure', g)
+            lg = m_lg[(sit, g)] / max(1, lg_sit[sit])
+            if lg * sn < MIN: continue
+            n = m_resp.get((mk, sit, g), 0)
+            rate = n / sn
+            if rate > lg / LIFT: continue
+            pg, zone, lane, moment = sit
+            text = f"Their {NAME[pg]} gets it in {zone}, {lane}, {moment} → our {EN.get(g, NAME[g])} presses less than the league within 3 s"
+            patterns[mk].append(dict(text=text, situation=dict(their=pg, zone=zone, lane=lane, moment=moment),
+                                     response=list(resp), direction='less', count=n, expected=round(lg * sn, 1),
+                                     rate=round(100 * rate, 1), league_rate=round(100 * lg, 1),
+                                     lift=round(rate / lg, 2), won_back_pct=round(100 * m_won[(mk, sit, g)] / n, 1) if n else 0.0))
+    for mk in patterns: patterns[mk].sort(key=lambda p: (p.get('direction') == 'less', -(p.get('expected', p['count']) * (p['lift'] if p.get('direction') != 'less' else 1 / max(0.05, p['lift'])))))
     total = sum(len(v) for v in patterns.values())
-    print(f"{total} patterns across {len(patterns)} manager spells (≥{MIN} times, lift ≥{LIFT}; nobody ≥{NONE_LIFT})\n")
+    less = sum(1 for v in patterns.values() for p in v if p.get('direction') == 'less')
+    print(f"{total} patterns across {len(patterns)} manager spells (≥{MIN} times, lift ≥{LIFT}; nobody ≥{NONE_LIFT}; {less} LESS: expected ≥{MIN}, ≤ league ÷ {LIFT})\n")
     for mk in sorted(patterns, key=lambda k: -len(patterns[k])):
         ps = patterns[mk]
         print(f"{mk}: {len(ps)} patterns")

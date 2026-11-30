@@ -93,7 +93,7 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
             for (const auto& pc : pieces) {
                 const std::string sk = std::to_string(pc.their_role) + "_" + std::to_string(pc.zone) + "_" + std::to_string(pc.lane) + "_" + std::to_string(pc.moment);
                 if (pc.hold) mp.setMilli(d + "hold_" + sk, pc.p_milli);
-                else if (pc.our_role >= 0) mp.setMilli(d + "go_" + sk + "_" + std::to_string(pc.our_role), pc.p_milli);
+                else if (pc.our_role >= 0) mp.setMilli(d + (pc.less ? "less_" : "go_") + sk + "_" + std::to_string(pc.our_role), pc.p_milli);
             }
             if (!pieces.empty()) std::printf("fh-game: %s plays %zu mined piece(s) of its manager\n", team[t]->name.c_str(), pieces.size());
         }
@@ -123,10 +123,11 @@ void GameServer::reportPieceUsage() {
         for (int k = 0; k < ai::BlockParams::kDpKeys; ++k) {
             const auto ch = brain_.block().dpChances(t, k);
             if (!ch) continue;
-            const bool hold = k >= ai::BlockParams::kDpSit * 6;
-            const int sit = hold ? k - ai::BlockParams::kDpSit * 6 : k / 6;
+            const bool less = k >= ai::BlockParams::kDpLess;   // mig 5138
+            const bool hold = !less && k >= ai::BlockParams::kDpSit * 6;
+            const int sit = less ? (k - ai::BlockParams::kDpLess) / 6 : hold ? k - ai::BlockParams::kDpSit * 6 : k / 6;
             rows.push_back(persistence::PieceUsage{sit / 12, (sit / 4) % 3, (sit / 2) % 2, sit % 2, hold, hold ? -1 : k % 6,
-                                                   ch, brain_.block().dpFired(t, k), brain_.block().dpWon(t, k)});
+                                                   ch, brain_.block().dpFired(t, k), brain_.block().dpWon(t, k), less});
         }
         persistence::addPieceUsage(*db, usage_team_[t], rows);
         usage_team_[t].clear();

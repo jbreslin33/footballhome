@@ -355,7 +355,7 @@ std::vector<EnginePiece> loadEnginePieces(const DbConfig& cfg, const std::string
         for (const auto& r : tx.exec_params("SELECT their_role, zone, lane, moment, action, coalesce(our_role, -1), p_milli "
                                             "FROM game_team_engine_pieces($1)", team_name))
             out.push_back(EnginePiece{r[0].as<int>(), r[1].as<int>(), r[2].as<int>(), r[3].as<int>(),
-                                      r[4].as<std::string>() == "hold", r[5].as<int>(), r[6].as<int>()});
+                                      r[4].as<std::string>() == "hold", r[5].as<int>(), r[6].as<int>(), r[4].as<std::string>() == "less"});
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: engine pieces for '%s' load failed: %s\n", team_name.c_str(), e.what());
     }
@@ -375,7 +375,7 @@ void addPieceUsage(const DbConfig& cfg, const std::string& team_name, const std:
                            "ON CONFLICT (team_id, their_role, zone, lane, moment, action, our_role) DO UPDATE SET "
                            "chances = game_piece_engine_usage.chances + EXCLUDED.chances, fired = game_piece_engine_usage.fired + EXCLUDED.fired, "
                            "won_back = game_piece_engine_usage.won_back + EXCLUDED.won_back, matches = game_piece_engine_usage.matches + 1, updated_at = now()",
-                           team_name, u.their_role, u.zone, u.lane, u.moment, std::string(u.hold ? "hold" : "go"), u.our_role,
+                           team_name, u.their_role, u.zone, u.lane, u.moment, std::string(u.hold ? "hold" : u.less ? "less" : "go"), u.our_role,
                            static_cast<std::int64_t>(u.chances), static_cast<std::int64_t>(u.fired), static_cast<std::int64_t>(u.won));
         tx.commit();
     } catch (const std::exception& e) {

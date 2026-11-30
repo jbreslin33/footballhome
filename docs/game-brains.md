@@ -399,6 +399,26 @@ job" (the striker), "get behind the ball". Two kinds of wrong: **wrong against f
 goal-side, diving in at the box) under any coach, and **wrong only against this model** ("my man" under a zonal coach,
 fine under a man-marking one). The second is a mismatch, not a bad player. Beliefs are classes in the same library.
 
+### Mined pieces, both sides (migs 5129–5139)
+
+Every 2015/16 manager spell's defending patterns are mined from the StatsBomb events (`game/scripts/mine_manager_patterns.py`):
+same situation (their man's position · zone · lane · just won / settled) → same response within 3 s.
+
+- **More** (mig 5129): a press / tackle / interception by one of our positions ≥ 10 times and ≥ 1.5× the league rate → engine
+  action GO (our man of that role goes). "Nobody goes" ≥ 1.25× → HOLD.
+- **Less** (mig 5138, 11/30): a press the league would make ≥ 10 times at this side's volume, made at ≤ league ÷ 1.5 → engine
+  action LESS: if the man picked to press is of that role he stands off for 3 s [behaviour: piece_data_less]. Judged on the
+  ENGINE's groups (holding + central midfielder one, winger + wide midfielder one): on the fine groups Spurs (wingers) came
+  out "less" on wide midfielders and cancelled their own winger GO piece.
+- **Fit** (`fit_piece_p.py`, migs 5136 / 5139): each piece's p closes the gap from the club's engine base (harness, pieces off)
+  to the engine league rate × the club's real odds ratio — up for GO, down for LESS.
+
+Result (Spurs v West Brom, 16 matches an arm): one-sided pieces pushed West Brom to press higher (mig 5137 switched them
+off). Two-sided pieces are neutral — goals 2.28 → 2.25, shots 13.1 → 11.8, take-on success 51.5 → 56.8 (real 58.7) — but do
+NOT separate the sides (their third 44 v 44; real 34 v 29). A deep side's identity is spread over every position, below any
+single pattern's bar: it is a TEAM trait (where the side engages, how hard), set from the spell's real profile, with pieces
+as the per-situation layer on top.
+
 ---
 
 ## 11. Open questions for the owner

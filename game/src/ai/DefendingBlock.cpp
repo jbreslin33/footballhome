@@ -299,6 +299,11 @@ void BlockParams::configure(const core::ModelParams& p) {
             const auto h = p.milli(b + "hold_" + k, 0);
             dp_p[t][kDpSit * 6 + sit] = static_cast<std::uint16_t>(h < 0 ? 0 : h > 1000 ? 1000 : h);
             dp_any[t] = dp_any[t] || h > 0;
+            for (int o = 0; o < 6; ++o) {   // mig 5138: two-sided — the role that presses LESS than the league here
+                const auto v = p.milli(b + "less_" + k + "_" + std::to_string(o), 0);
+                dp_p[t][kDpLess + sit * 6 + o] = static_cast<std::uint16_t>(v < 0 ? 0 : v > 1000 ? 1000 : v);
+                dp_any[t] = dp_any[t] || v > 0;
+            }
         }
         double_team.team_share[t] = p.fixed("plan.t" + std::to_string(t) + ".double_team", 0);
         no_close_down[t] = 0;
@@ -540,11 +545,15 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
 
 // [behaviour: piece_data_go]
 // [behaviour: piece_data_hold]
+// [behaviour: piece_data_less]
 // Mig 5132 — the club's mined pieces (its 2015/16 manager's patterns): the moment their man receives (a new spell of
 // his), read the situation the way the miner did — his role, the zone and lane from HIS side, settled or just won — and
 // roll once: HOLD (nobody goes for 3 s) or GO (our nearest man of the piece's role, already near the ball, goes to
 // him), each only as often as the team did it ABOVE the league (game_team_engine_pieces). Counts every chance, every
 // firing and every ball won back within 5 s for the report back (GameServer → game_piece_engine_usage).
+// Mig 5138 — TWO-SIDED: LESS pieces, rolled at the same moment per role: where the side pressed with that position
+// clearly less than the league, our man picked to press — if he is of that position — stands off for 3 s and nobody goes
+// in his place (counted fired the first tick it bites). Mig 5137 found one-sided pieces push a deep side to press higher.
 void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                                 const std::vector<Role>& role_of_slot, int& pr) {
     const int t = team & 1;
@@ -565,7 +574,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
     const int car = static_cast<int>(*ball.owner);
     const std::uint64_t got = world.ownedAtTick();
     if (dp_owner_[t] != car || dp_tick_[t] != got) {   // their man just received: a new spell
-        dp_owner_[t] = car; dp_tick_[t] = got; dp_go_[t] = -1; dp_hold_[t] = false;
+        dp_owner_[t] = car; dp_tick_[t] = got; dp_go_[t] = -1; dp_hold_[t] = false; dp_less_mask_[t] = 0; dp_less_done_[t] = 0;
         const auto& cp = world.player(*ball.owner).pos;
         const Fixed64 csg = owner_team == 0 ? Fixed64::one() : -Fixed64::one();       // he attacks +x when his team is 0
         const Fixed64 from_own = cp.x * csg + world.pitchHalfX();                      // metres from HIS goal line
@@ -574,6 +583,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
         const int l = math::fx_abs(cp.y) > Fixed64::fromFraction(2016, 100) ? 1 : 0;
         const int m = now - their_won_at_[t] <= 150 ? 1 : 0;
         const int sit = ((r * 3 + z) * 2 + l) * 2 + m;
+        dp_owner_sit_[t] = sit;
         const int hk = BlockParams::kDpSit * 6 + sit;
         for (int o = 0; o < 6; ++o) if (params_.dp_p[t][sit * 6 + o]) ++dp_chances_[t][static_cast<std::size_t>(sit * 6 + o)];
         if (params_.dp_p[t][hk]) ++dp_chances_[t][static_cast<std::size_t>(hk)];
@@ -581,6 +591,12 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
             return ((core::detNoise(match_seed_, got, static_cast<std::uint8_t>(car), ch) + Fixed64::one()) * Fixed64::fromFraction(1, 2)).raw
                    * 1000 / Fixed64::one().raw;   // 0 … 999
         };
+        for (int o = 0; o < 6; ++o) {   // mig 5138: the LESS rolls, one per role (own noise channel each)
+            const int lk = BlockParams::kDpLess + sit * 6 + o;
+            if (!params_.dp_p[t][lk]) continue;
+            ++dp_chances_[t][static_cast<std::size_t>(lk)];
+            if (roll(static_cast<std::uint8_t>(160 + 6 * t + o)) < params_.dp_p[t][lk]) dp_less_mask_[t] |= static_cast<std::uint8_t>(1u << o);
+        }
         if (params_.dp_p[t][hk] && roll(static_cast<std::uint8_t>(140 + t)) < params_.dp_p[t][hk]) {
             dp_hold_[t] = true; ++dp_fired_[t][static_cast<std::size_t>(hk)]; dp_fired_key_[t] = hk; dp_fired_at_[t] = now;
         } else {
@@ -606,6 +622,17 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
     }
     if (dp_hold_[t] && now - dp_tick_[t] < 90) pr = -1;
     else if (dp_go_[t] >= 0) pr = dp_go_[t];
+    else if (pr >= 0 && dp_less_mask_[t] && now - dp_tick_[t] < 90) {
+        const int o = static_cast<int>(role_of_slot[static_cast<std::size_t>(pr)]);
+        if (o >= 0 && o < 6 && ((dp_less_mask_[t] >> o) & 1u)) {
+            if (!((dp_less_done_[t] >> o) & 1u)) {
+                const int lk = BlockParams::kDpLess + (dp_owner_sit_[t]) * 6 + o;
+                dp_less_done_[t] |= static_cast<std::uint8_t>(1u << o);
+                ++dp_fired_[t][static_cast<std::size_t>(lk)]; dp_fired_key_[t] = lk; dp_fired_at_[t] = now;
+            }
+            pr = -1;
+        }
+    }
 }
 
 namespace {
