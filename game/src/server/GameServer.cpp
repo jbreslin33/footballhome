@@ -67,6 +67,11 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
     const persistence::DemoTeam* team[2] = {&cfg_.roster_home, &cfg_.roster_away};
     for (int t = 0; t < 2; ++t) {
         if (team[t]->name.empty()) continue;
+        // the coach-model VS test (11/29): one side's plan off, the other's on — "physics.plan.off_t<team>" = 1
+        if (cfg_.model_params.fixed("physics.plan.off_t" + std::to_string(t), 0).raw > 0) {
+            std::printf("fh-game: %s plays no plan (physics.plan.off_t%d)\n", team[t]->name.c_str(), t);
+            continue;
+        }
         const auto plan = persistence::loadTeamPlan(*db, team[t]->name, spec[1 - t]->code);
         if (!plan) continue;
         const bool fits = plan->board.empty() || plan->board == spec[t]->code;   // its spots are drawn on its own board
@@ -81,6 +86,11 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
             if (ps.coach) for (int m : ps.men) if (m > 0) { mp.setMilli("concept.direct.t" + std::to_string(t) + ".pair_" + n + std::to_string(m), 1000); ++named; }
             for (int m : ps.triggers) if (m > 0) { mp.setMilli(k + "trigger_" + n + std::to_string(m), 1000); ++trig; }
             for (int m : ps.shadows) if (m > 0) { mp.setMilli(k + "shadow_" + n + std::to_string(m), 1000); ++hide; }
+        }
+        {   // mig 5126: the plan's press intensity (Klopp: presser 25 % closer, his own 40 % trap share)
+            const auto vars = persistence::loadPlanVars(*db, team[t]->name);
+            if (const auto it = vars.find("press_stand_off_x"); it != vars.end()) mp.setMilli(k + "stand_off_x", it->second);
+            if (const auto it = vars.find("trap_share"); it != vars.end()) mp.setMilli(k + "double_team", it->second);
         }
         mp.setMilli(k + "engage_m", std::llround(plan->engage_m * 1000));
         mp.setMilli(k + "line_shift_m", std::llround(plan->line_shift_m * 1000));

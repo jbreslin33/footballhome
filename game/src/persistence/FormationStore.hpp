@@ -110,6 +110,9 @@ std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, con
 // Mig 5125 — the pieces each man does NOT hold (game_team_missing_pieces: mastery-0 pieces and those his beliefs
 // neglect), as (roster order, concept id). Empty = everyone holds everything (the default; goldens unchanged).
 std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const std::string& team_name);
+// Mig 5126 — a team's plan-wide numeric vars (its plan class and the classes it extends, the nearest wins; position '',
+// any formation): e.g. press_stand_off_x, trap_share. Values ×1000. Empty = none.
+std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std::string& team_name);
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg);
 // G5.40 (§8.140): the Laws at restarts, the club's tactic_restarts (mig 1145) —
 // code → law_m (metres opponents keep from the ball), the one statement the club app

@@ -323,6 +323,28 @@ std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const st
     return out;
 }
 
+std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std::string& team_name) {
+    std::map<std::string, std::int64_t> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_class_vars'").empty()) return out;
+        for (const auto& r : tx.exec_params(
+                 "WITH RECURSIVE chain AS ("
+                 "  SELECT c.id, c.parent_id, 0 AS depth FROM game_classes c JOIN game_demo_teams t ON t.plan_class_id = c.id WHERE t.name = $1"
+                 "  UNION ALL SELECT p.id, p.parent_id, chain.depth + 1 FROM game_classes p JOIN chain ON p.id = chain.parent_id WHERE chain.depth < 10) "
+                 "SELECT DISTINCT ON (v.var) v.var, round((v.value #>> '{}')::numeric * 1000)::bigint "
+                 "FROM game_class_vars v JOIN chain ON chain.id = v.class_id "
+                 "WHERE v.position = '' AND v.against = '' AND jsonb_typeof(v.value) = 'number' ORDER BY v.var, chain.depth",
+                 team_name))
+            out[r[0].as<std::string>()] = r[1].as<std::int64_t>();
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: plan vars for '%s' load failed: %s\n", team_name.c_str(), e.what());
+    }
+    return out;
+}
+
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg) {
     std::vector<RatingEffect> out;
     try {

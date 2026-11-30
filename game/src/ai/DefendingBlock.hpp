@@ -51,6 +51,10 @@ struct BlockParams {
     // Mig 5125 — pieces he does not hold, by his place in his team's roster (bit k): close-down (concept 190). The presser
     // who does not hold it does not go (docs/game-brains.md step 4). "pieces.t<team>.slot<k>.missing_190".
     std::uint32_t no_close_down[2]{};
+    // 11/29 the coach-model VS test — a plan's press INTENSITY (real Klopp pressed ~17 % more everywhere, not only higher):
+    // the presser's stand-off × this ("plan.t<team>.stand_off_x"; 1 = as fitted) and the team's own trap share
+    // ("plan.t<team>.double_team"; 0 = the league dial).
+    math::Fixed64 plan_stand_off_x[2]{math::Fixed64::one(), math::Fixed64::one()};
     // mig 5111: behind the line he contains — his tackle rate × this (1 = as fitted; 0 = never dives in). A real mid block
     // still tackles when it's on: 0 cost ~4 fouls a team-match (8.4 v 12.5 real) and the dead time with them.
     math::Fixed64 plan_contain_tackle = math::Fixed64::one();
@@ -159,7 +163,7 @@ public:
     concepts::PlayerMachines& machines() const { return machines_; }
     // Double-team (ai/concepts/DoubleTeam): the second man who traps their carrier on the touchline, read after assign.
     concepts::DoubleTeam& doubleTeam() const { return double_team_; }
-    bool doubleTeams(std::uint8_t team, int slot) const { return params_.double_team.share.raw > 0 && double_team_.isSecond(team, slot); }
+    bool doubleTeams(std::uint8_t team, int slot) const { return (params_.double_team.share.raw > 0 || params_.double_team.team_share[team & 1].raw > 0) && double_team_.isSecond(team, slot); }
     // physics.mark.mind: the marker's mind for this tick, on the man he was given (a new man, a new mind).
     concepts::MarkView markMind(const PlayerView& v, int man, const core::World& world) const;
     math::Vec2 spot(const PlayerView& v, const core::World& world) const;

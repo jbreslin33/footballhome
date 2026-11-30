@@ -41,6 +41,7 @@ struct DoubleTeamParams {
     F presser_m = F::fromInt(5);            // our presser this close to him: he is engaged
     F join_m = F::fromInt(15);              // the second man this close to the carrier: he can get there
     F inside_m = F::fromFraction(3, 2);     // his spot: this far inside the carrier, toward the middle
+    F team_share[2]{};                      // a side's own trap share from its plan (plan.t<team>.double_team; 0 = share)
 };
 
 struct DoubleTeamRead {

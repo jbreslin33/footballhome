@@ -102,6 +102,9 @@ public:
                           Fixed64::fromFraction(1, 2);   // [0, 1): p25 … p75
         Fixed64 off = u < Fixed64::fromFraction(1, 2) ? q[0] + (q[1] - q[0]) * u * 2
                                                       : q[1] + (q[2] - q[1]) * (u * 2 - Fixed64::one());
+        // [behaviour: press_plan_intensity]
+        // 11/29: his plan's press intensity — closer (stand_off_x < 1) for a side that presses harder (Klopp)
+        off = off * c.block.params().plan_stand_off_x[v.team & 1];
         // [behaviour: press_step_in_pinned_touchline]
         // G5.242 (§8.348) engage-or-contain, "he is pinned on the touchline": within pinned_m of it a real man on the ball has
         // an opponent inside 1.5 m 15% of his time (11% in the middle; DFL, benchmarks_tracking_fbline.py THE ENGAGE CUE).
@@ -281,6 +284,8 @@ void BlockParams::configure(const core::ModelParams& p) {
     for (int k = 0; k < 5; ++k) line_q[k] = p.fixed(("physics.block.line_" + std::string(kLq[k])).c_str(), kLine[k]);
     plan_contain_tackle = p.fixed("physics.plan.contain_tackle", 1000);
     for (int t = 0; t < 2; ++t) {
+        plan_stand_off_x[t] = p.fixed("plan.t" + std::to_string(t) + ".stand_off_x", 1000);
+        double_team.team_share[t] = p.fixed("plan.t" + std::to_string(t) + ".double_team", 0);
         no_close_down[t] = 0;
         for (int k = 0; k < 32; ++k)
             if (p.fixed("pieces.t" + std::to_string(t) + ".slot" + std::to_string(k) + ".missing_190", 0).raw > 0) no_close_down[t] |= 1u << k;

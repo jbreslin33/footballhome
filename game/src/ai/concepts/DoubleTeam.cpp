@@ -40,10 +40,12 @@ void DoubleTeam::read(std::uint8_t team, const core::World& w, const std::vector
     r.spot = Vec2{cp.x, cp.y.raw >= 0 ? cp.y - p_.inside_m : cp.y + p_.inside_m};
     // [behaviour: dt_roll_per_spell]
     // choose: one roll a spell of the carrier's (the tick he got it), per side — the dial is the share trapped.
-    if (p_.share.raw > 0) {
+    // [behaviour: press_plan_intensity]
+    const Fixed64 share = p_.team_share[team & 1].raw > 0 ? p_.team_share[team & 1] : p_.share;   // his plan's own trap share
+    if (share.raw > 0) {
         const Fixed64 u = (core::detNoise(match_seed, w.ownedAtTick(), static_cast<std::uint8_t>(car), static_cast<std::uint8_t>(124 + (team & 1))) + Fixed64::one()) *
                           Fixed64::fromFraction(1, 2);   // [0, 1)
-        r.chosen = u < p_.share;
+        r.chosen = u < share;
     }
     read_[team & 1] = r;
 }
