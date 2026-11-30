@@ -285,6 +285,7 @@ void BlockParams::configure(const core::ModelParams& p) {
     plan_contain_tackle = p.fixed("physics.plan.contain_tackle", 1000);
     for (int t = 0; t < 2; ++t) {
         plan_stand_off_x[t] = p.fixed("plan.t" + std::to_string(t) + ".stand_off_x", 1000);
+        dp_reach_m = p.fixed("physics.pieces.go_reach_m", 8000);
         dp_any[t] = false;
         for (int sit = 0; sit < kDpSit; ++sit) {
             const int r = sit / 12, z = (sit / 4) % 3, l = (sit / 2) % 2, m = sit % 2;
@@ -541,7 +542,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
 // [behaviour: piece_data_hold]
 // Mig 5132 — the club's mined pieces (its 2015/16 manager's patterns): the moment their man receives (a new spell of
 // his), read the situation the way the miner did — his role, the zone and lane from HIS side, settled or just won — and
-// roll once: HOLD (nobody goes for 3 s) or GO (our nearest man of the piece's role, within 25 m of the ball, goes to
+// roll once: HOLD (nobody goes for 3 s) or GO (our nearest man of the piece's role, already near the ball, goes to
 // him), each only as often as the team did it ABOVE the league (game_team_engine_pieces). Counts every chance, every
 // firing and every ball won back within 5 s for the report back (GameServer → game_piece_engine_usage).
 void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
@@ -595,7 +596,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
                 for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
                     if (team_of_slot[j] != team || world.isKeeper(j) || static_cast<int>(role_of_slot[j]) != o) continue;
                     const Fixed64 d = distSq(world.player(j).pos, bp);
-                    if (d > Fixed64::fromInt(625)) continue;   // within 25 m
+                    if (d > params_.dp_reach_m * params_.dp_reach_m) continue;   // already near the ball (11/29: 25 m dragged men across — holes, goals 2.4 → 3.2)
                     if (best < 0 || d < bd) { best = j; bd = d; }
                 }
                 if (best >= 0) { dp_go_[t] = best; ++dp_fired_[t][static_cast<std::size_t>(gk)]; dp_fired_key_[t] = gk; dp_fired_at_[t] = now; }

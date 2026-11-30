@@ -63,6 +63,7 @@ struct BlockParams {
     static constexpr int kDpKeys = kDpSit * 6 + kDpSit;   // go keys then hold keys
     std::uint16_t dp_p[2][kDpKeys]{};
     bool dp_any[2]{};
+    math::Fixed64 dp_reach_m = math::Fixed64::fromInt(8);   // a GO piece sends only a man already this near the ball (physics.pieces.go_reach_m)
     // mig 5111: behind the line he contains — his tackle rate × this (1 = as fitted; 0 = never dives in). A real mid block
     // still tackles when it's on: 0 cost ~4 fouls a team-match (8.4 v 12.5 real) and the dead time with them.
     math::Fixed64 plan_contain_tackle = math::Fixed64::one();
