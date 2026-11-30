@@ -191,7 +191,7 @@ class FootballTaxonomyScreen extends Screen {
         .tx-pill { padding:8px 14px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.9rem; min-width:0;
                    border:1px solid var(--border-color); background:transparent; color:var(--text-primary); }
         .tx-pill.on { background:var(--primary-color); color:#fff; border-color:var(--primary-color); }
-        .tx-pill .n { display:none; }   /* 11/30 owner: simple pills, no counts */
+        .tx-pill .n { opacity:0.7; font-weight:600; margin-left:5px; }   /* 11/30 owner: every pill shows how many things are in it */
         .tx-search { width:100%; max-width:340px; padding:6px 10px; border-radius:8px; border:1px solid var(--border-color);
                      background:var(--bg-secondary); color:var(--text-primary); font-size:0.85rem; }
         .tx-moment { margin: 18px 0 4px; font-size:1.05rem; font-weight:800; }
@@ -424,7 +424,15 @@ class FootballTaxonomyScreen extends Screen {
     const entities = ['principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
                       'clubs', 'managers', 'players', 'machines', 'classes', 'engine', 'measures'];
     const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
-    const tabs = `<div class="tx-pills">${entities.map(k => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(this._t('tab_' + k) + (k === 'engine' && unsynced ? ' ⚠' : ''))}</button>`).join('')}</div>`;
+    // how many of each entity there are (owner 11/30: "every pill should show number of things in there")
+    const P = d.people || {};
+    const count = { principles: (d.play_principles || []).length, concepts: (d.concepts || []).length, styles: (d.styles || []).length,
+                    models: (d.game_models || []).length, formations: (d.formation_families || []).length, roles: (d.roles || []).length,
+                    laws: (d.laws || []).length, techniques: (d.techniques || []).filter(t => t.node === 'technique').length,
+                    ratings: (d.attributes || []).length, learning: (() => { let n = 0; while (n < 40 && this._t(`lm_s${n + 1}_h`)) n++; return n || null; })(), clubs: (P.clubs || []).length, managers: (P.spells || []).length,
+                    players: (P.players || []).length, machines: (d.machines || []).length, classes: (d.plan_player_classes || []).length,
+                    engine: (d.behaviours || []).length, measures: (d.measures || []).length };
+    const tabs = `<div class="tx-pills">${entities.map(k => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(this._t('tab_' + k) + (k === 'engine' && unsynced ? ' ⚠' : ''))}${count[k] != null ? `<span class="n">${count[k]}</span>` : ''}</button>`).join('')}</div>`;
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
     else if (this.tab === 'formations') body = this._formationsHtml(esc);
