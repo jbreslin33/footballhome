@@ -135,6 +135,8 @@ protected:
     std::vector<std::map<std::string, int>> tq_rating_;
     std::map<std::string, std::string> tq_parent_;
     bool tq_on_ = false;
+    std::vector<std::uint16_t> loft_err_slot_;   // R3 (11/30): each man's lofted-kick error × from his long-ball rating (game_technique_effects loft_err)
+    std::uint16_t loft_err_x_ = 1000;   // the lever test: physics.kick.loft_err_x — lofted kicks' error × only, harness only
     std::uint16_t kick_err_x_ = 1000;   // the lever test: physics.kick.err_x — every kick's error ×, harness only
     void practiceStart();   // the goal kick, the pre-roll, then paused
     // Trainer step 3: STEP plays to the next pass, then pauses. 0 = not stepping; 1 = the

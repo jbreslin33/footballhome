@@ -650,6 +650,7 @@ void GameServer::applyTechniqueRatings() {
     tq_on_ = cfg_.model_params.fixed("physics.ratings.techniques", 0).raw > 0;
     // the lever test (11/30): physics.kick.err_x (×1000) = EVERY kick's error scaled alike — does kick error decide passes?
     kick_err_x_ = static_cast<std::uint16_t>(cfg_.model_params.milli("physics.kick.err_x", 1000));
+    loft_err_x_ = static_cast<std::uint16_t>(cfg_.model_params.milli("physics.kick.loft_err_x", 1000));   // long-ball lever test (11/30)
     tq_rating_.assign(cfg_.slot_count, {});
     if (!tq_on_) return;
     const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
@@ -671,6 +672,7 @@ void GameServer::applyTechniqueRatings() {
 // per_point × (rating − 50), clamped; rows on the same effect multiply. Written as brain params tq.slot<s>.<effect>
 // (×1000) the way applyPieces hands over pieces. The R3 finding: kick error does not decide a pass, his choice does.
 void GameServer::applyTechniqueEffects(core::ModelParams& mp) {
+    loft_err_slot_.assign(cfg_.slot_count, 1000);
     const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
     if (!db) return;
     auto effects = persistence::loadTechniqueEffects(*db);
@@ -707,7 +709,11 @@ void GameServer::applyTechniqueEffects(core::ModelParams& mp) {
             }
             for (const auto& [eff, x] : scale) {
                 if (x == 1000) continue;
-                mp.setMilli("tq.slot" + std::to_string(slot) + "." + eff, x < 0 ? 0 : x);
+                if (eff == "loft_err") {   // the World's kick, not the brain: kept here, handed over in applyOrders
+                    if (static_cast<std::size_t>(slot) < loft_err_slot_.size()) loft_err_slot_[slot] = static_cast<std::uint16_t>(x < 0 ? 0 : x > 60000 ? 60000 : x);
+                } else {
+                    mp.setMilli("tq.slot" + std::to_string(slot) + "." + eff, x < 0 ? 0 : x);
+                }
                 ++moved;
             }
         }
@@ -754,7 +760,7 @@ void GameServer::applyOrders(std::uint8_t slot, const ai::Orders& o) {
                       o.action == core::Action::LoftedKick || o.action == core::Action::Shot;
     if (o.action != core::Action::None)
         world_.setAction(slot, o.action, o.carry_m, o.passTo(), o.first_time, kick ? &o.target : nullptr, o.aim_z, o.die,
-                         kick && kick_err_x_ != 1000 ? kick_err_x_ : kick && tq_on_ ? techniqueScale(slot, o) : static_cast<std::uint16_t>(1000));   // R3 (+ the lever test)
+                         kick && kick_err_x_ != 1000 ? kick_err_x_ : o.action == core::Action::LoftedKick && loft_err_x_ != 1000 ? loft_err_x_ : o.action == core::Action::LoftedKick && slot < loft_err_slot_.size() && loft_err_slot_[slot] != 1000 ? loft_err_slot_[slot] : kick && tq_on_ ? techniqueScale(slot, o) : static_cast<std::uint16_t>(1000));   // R3 (+ the lever test)
 }
 
 // Tactics trainer step 2: a practice match starts from a goal kick (Law 16) — the ball

@@ -98,8 +98,13 @@ stronger only saturates the top end. It goes live with the next fh-game image (`
 
 **Long balls are not a choice rating.** Scaling his high-ball risk changes how many he tries, not how many come off (the read
 cannot tell which high balls fail — mig 1645's note): the gap only opens when top passers stop trying (−46 %) and poor ones
-try 38 % more — nothing says real good long passers try fewer. `risk_high` stays 0; the long-ball rating must act on the
-contest (the drop, who wins it). Next.
+try 38 % more — nothing says real good long passers try fewer. `risk_high` stays 0.
+
+**Nor a delivery rating (mig 5188).** Lofted kicks' error ×0.25 → long lofted completion 34.4 → 38.5 %, ×3 → 34.2 % (one-sided,
++4 at best v a real within-position gap ≈ 19). As a per-man effect (`loft_err`, −0.015) over 16 matches the band gap moved
+−1.5 → +2.0 but on the wrong side (top 36.5 → 36.2, bottom 38.0 → 34.2; ±1.8 per band) — noise. `loft_err` stays 0, plumbed.
+Left: **targeting** — the aerial duel is already per man (bodies' aerial share), but the pass read only asks who arrives
+first, so no passer aims his drop at his strong header v their weak one. A long-ball rating weighs that matchup. Next.
 
 ## Where it stands (11/30)
 
