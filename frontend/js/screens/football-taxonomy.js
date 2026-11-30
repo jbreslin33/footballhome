@@ -417,22 +417,14 @@ class FootballTaxonomyScreen extends Screen {
     if (this.error && !this.data) { el.innerHTML = head + `<p>${esc(this._t('failed'))}</p>`; return; }
     if (!this.data) { el.innerHTML = head + `<p class="tx-dim">${esc(this._t('loading'))}</p>`; return; }
     const d = this.data;
-    // The page's menu, the app's way (11/30 owner: "simple pills", "hierarchical menus"): a row of groups, then the open
-    // group's pills — emoji + words from message_templates, no counts.
-    // 11/30 reorganised (owner agreed): Defending is a MOMENT inside Concepts; the Roles · Measures · Laws drawer split
-    // into its three homes; Skills carries the Ratings.
+    // 11/30 owner: "are they not all equal as things we need to model?" — every pill is an ENTITY TYPE (rows, linked to
+    // the others, each to be played by the engine): one flat row, no groups. Defending lives in Concepts (out of possession).
     if (this.tab === 'defending') { this.tab = 'concepts'; this.moment = 'out_of_possession'; if (this.defView === 'concepts') this.defView = 'catalogue'; }
     if (this.tab === 'more') this.tab = 'roles';
-    // 11/30 "why is shape not an idea?" — it is: four groups, one question each (the game · what a player can do · who ·
-    // how our code plays it).
-    const groups = [['g_ideas', ['principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws']],
-                    ['g_skills', ['techniques', 'ratings', 'learning']], ['g_people', ['clubs', 'managers', 'players']],
-                    ['g_engine', ['machines', 'classes', 'engine', 'measures']]];
-    const open = (groups.find(([, ks]) => ks.includes(this.tab)) || groups[0]);
-    const pill = (attr, v, label, on) => `<button type="button" class="tx-pill ${on ? 'on' : ''}" data-tx="${attr}" data-v="${v}">${esc(label)}</button>`;
+    const entities = ['principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
+                      'clubs', 'managers', 'players', 'machines', 'classes', 'engine', 'measures'];
     const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
-    const tabs = `<div class="tx-pills">${groups.map(([g, ks]) => pill('tab', g === 'g_engine' && unsynced ? 'engine' : ks[0], this._t('tab_' + g) + (g === 'g_engine' && unsynced ? ' ⚠' : ''), g === open[0])).join('')}</div>`
-      + `<div class="tx-pills sub">${open[1].map(k => pill('tab', k, this._t('tab_' + k), this.tab === k)).join('')}</div>`;
+    const tabs = `<div class="tx-pills">${entities.map(k => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(this._t('tab_' + k) + (k === 'engine' && unsynced ? ' ⚠' : ''))}</button>`).join('')}</div>`;
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
     else if (this.tab === 'formations') body = this._formationsHtml(esc);
