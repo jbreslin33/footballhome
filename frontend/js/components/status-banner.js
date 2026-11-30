@@ -420,7 +420,7 @@
         return { n: due.length, boxes };
       };
       this.todo = window.TodoPanel
-        ? new TodoPanel(this.$('#sb-todo'), this.ctx({ onChange: (d) => this.set('todo', todoBox(d)) })) : null;
+        ? new TodoPanel(this.$('#sb-todo'), this.ctx({ onChange: (d) => this.set('todo', todoBox(d)), close: () => this.openPanel(null) })) : null;
       const todoLoaded = this.todo ? this.todo.load() : Promise.resolve();
       this.todoAt = Date.now();
 

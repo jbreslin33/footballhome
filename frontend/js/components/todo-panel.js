@@ -15,6 +15,7 @@
 // 📷 mig 1944: a photo_proof item is ticked by uploading the day's photo
 // (shrunk on the phone first); call_at shows "📞 a call at 1 PM if no photo";
 // guide_id adds a 📖 Routine toggle that opens the routine under the item.
+// ➡ mig 5127: link = the #hash screen the item is about; ➡ Open closes the popup and goes there.
 //
 //   const p = new TodoPanel(el, { fetchJson, escapeHtml, onChange(list) });
 //   p.load();   p.render();
@@ -107,10 +108,23 @@ class TodoPanel {
   onClick(e) {
     if (e.target.closest('[data-td-add]')) { this.add(); return; }
     if (e.target.closest('[data-td-allcats]')) { this.category = null; this.render(); return; }
+    const lk = e.target.closest('[data-td-link]');
+    if (lk) { TodoPanel.go(lk.getAttribute('data-td-link'), this.ctx); return; }
     const gb = e.target.closest('[data-td-guide]');
     if (gb) { this.toggleGuide(Number(gb.getAttribute('data-td-guide')), Number(gb.getAttribute('data-td-guide-id'))); return; }
     const b = e.target.closest('[data-td-act]');
     if (b) this.post({ action: b.getAttribute('data-td-act'), id: Number(b.getAttribute('data-td-id')) });
+  }
+
+  // ➡ Open (mig 5127): '#<screen>' or '#<screen>/<entity>' → close the popup, navigation.goTo.
+  static go(link, ctx) {
+    const m = String(link || '').match(/^#([a-z0-9-]+)(?:\/(.+))?$/);
+    if (!m) return;
+    if (ctx.close) ctx.close();
+    const nav = ctx.navigation || (window.app && window.app.navigation);
+    const params = m[2] ? { entity: m[2] } : {};
+    if (m[1] === 'person' && m[2]) { const [id, tab] = m[2].split('/'); Object.assign(params, { personId: id, tab: tab || null }); }   // as app.js #person/<id>[/<tab>]
+    if (nav) nav.goTo(m[1], params); else window.location.hash = link;
   }
 
   // A camera shot → a JPEG data URL, longest side 1600 px (fast on a phone).
@@ -249,6 +263,7 @@ class TodoPanel {
           ${note ? `<div style="font-size:0.75rem; opacity:0.7;">${esc(note)}</div>` : ''}
         </div>
         ${x.guide}
+        ${t.link && !t.done_at ? `<button type="button" data-td-link="${esc(t.link)}" style="${btn} background:#2563eb; color:#fff; border:1px solid #1d4ed8;">${esc(cp('todo_open', {}, '➡ Open'))}</button>` : ''}
         ${t.photo_proof
           ? (t.done_at && t.photo_id ? photoBtn(t, 'todo_photo_again', '📷 Replace', '#374151', '#4b5563') : photoBtn(t, 'todo_photo', '📷 Upload photo', '#16a34a', '#15803d'))
           : t.done_at

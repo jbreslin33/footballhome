@@ -47,6 +47,9 @@ class FlyersScreen extends Screen {
 
     this.renderFlyersList();
 
+    // #flyers/<key> (mig 5127: a to-do's ➡ Open) opens that preset's preview straight away.
+    if (params?.entity) setTimeout(() => this.openFlyer(params.entity), 0);
+
     this.element.addEventListener('click', e => {
       if (e.target.closest('#create-flyer-btn')) {
         this.openCreateFlyerForm();
