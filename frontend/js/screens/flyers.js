@@ -656,7 +656,7 @@ class FlyersScreen extends Screen {
     const n = list.filter(r => r.on && r.email).length;
     const when = (iso) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
     panel.innerHTML = `
-      <div style="font-weight:700;margin-bottom:8px;">${esc(FlyersScreen.ui('email_head', {}, 'Email this flyer from Gmail: the PNG downloads, attach it to the draft'))}</div>
+      <div style="font-weight:700;margin-bottom:8px;">${esc(FlyersScreen.ui('email_head', {}, 'Email this flyer from Gmail: the draft carries a link to the flyer picture'))}</div>
       ${list.length ? list.map(r => `
         <label style="display:flex;gap:8px;align-items:center;margin:4px 0;${r.email ? '' : 'opacity:0.5;'}">
           <input type="checkbox" data-fe-pid="${r.person_id}" ${r.on && r.email ? 'checked' : ''} ${r.email ? '' : 'disabled'}>
@@ -675,8 +675,26 @@ class FlyersScreen extends Screen {
     }
   }
 
-  // Opens Gmail (mig 5141 — FH never mails the flyer itself): downloads the PNG, then a compose
-  // to every ticked person with the flyer_email words; you attach the PNG and send it.
+  // The rendered PNG uploaded once per preview as a public club_files row → its public URL.
+  async flyerLink(key) {
+    if (this.flyerLinkFor === key && this.flyerLinkUrl) return this.flyerLinkUrl;
+    const canvas = await this.renderCanvas();
+    const filename = `${key || 'flyer'}.png`;
+    const title = (this.find('#flyer-preview-title') || {}).textContent || filename;
+    const res = await this.auth.fetch('/api/files/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: canvas.toDataURL('image/png'), filename, title: `Flyer: ${title}`, visibility: 'public' }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.id) throw new Error(d.error || `upload failed (HTTP ${res.status})`);
+    this.flyerLinkFor = key;
+    this.flyerLinkUrl = `${location.origin}/api/files/dl/${d.id}/${encodeURIComponent(filename)}`;
+    return this.flyerLinkUrl;
+  }
+
+  // Opens Gmail (mig 5141 — FH never mails the flyer itself): a compose to every ticked person
+  // with the flyer_email words, {link} = the flyer picture as a public file (mig 5142).
   async sendEmail() {
     if (this.emailBusy) return;
     this.renderEmailPanel();   // reads the ticks
@@ -687,19 +705,15 @@ class FlyersScreen extends Screen {
     const win = window.open('', '_blank');
     this.emailBusy = true; this.emailMsg = ''; this.renderEmailPanel();
     try {
-      const canvas = await this.renderCanvas();
-      const link = document.createElement('a');
-      link.download = `${key || 'flyer'}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
+      const link = await this.flyerLink(key);
       const firsts = picked.map(r => String(r.name || '').split(' ')[0]).filter(Boolean);
       const first = firsts.length > 1 ? firsts.slice(0, -1).join(', ') + ' and ' + firsts[firsts.length - 1] : (firsts[0] || '');
       const me = (this.auth.getUser && this.auth.getUser()) || {};
-      const words = MessageCopy.render('flyer_email', key, { first, sender: me.first_name || String(me.name || '').split(' ')[0] || '' }) || { subject: '', body: '' };
+      const words = MessageCopy.render('flyer_email', key, { first, link, sender: me.first_name || String(me.name || '').split(' ')[0] || '' }) || { subject: '', body: '' };
       const href = this.buildGmailComposeHref({ to: picked.map(r => r.email).join(','), subject: words.subject, body: words.body });
       if (win && !href.startsWith('mailto:')) win.location.href = href;
       else { if (win) win.close(); window.location.href = href; }
-      this.emailMsg = FlyersScreen.ui('email_sent', {}, '✅ Gmail opened, attach the downloaded PNG');
+      this.emailMsg = FlyersScreen.ui('email_sent', {}, '✅ Gmail opened with the flyer link');
     } catch (err) {
       if (win) win.close();
       console.error('Flyer email failed:', err);
