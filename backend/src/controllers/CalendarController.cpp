@@ -1283,6 +1283,17 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                                   JOIN leagues       l   ON l.id  = s.league_id
                                   JOIN fh_event_leagues fel
                                        ON fel.organization_id = l.organization_id
+                            -- 📣 Roll call on the event's 📇 CONTACT (owner 11/30 "what
+                            -- happended to the role caall into gm featuer. should be in
+                            -- contact for the event right?"): the section's policy
+                            -- (club_sections.rsvp_roll_call, mig 543) and whether it has
+                            -- a GroupMe to post to (rsvp_roll_call_chat_slug — Men).
+                            'roll_call',       COALESCE((SELECT cs.rsvp_roll_call FROM club_sections cs WHERE cs.id = t.club_section_id), false),
+                            'roll_call_groupme', EXISTS (SELECT 1 FROM club_sections cs
+                                                   JOIN chats c ON c.slug = cs.rsvp_roll_call_chat_slug
+                                                   JOIN chat_integrations ci ON ci.chat_id = c.id AND ci.post_messages
+                                                   JOIN chat_providers p ON p.id = ci.provider_id AND p.name = 'groupme' AND p.is_active
+                                                  WHERE cs.id = t.club_section_id),
                                       AND fel.fh_event_id     = fe.id
                                  WHERE d.id = t.division_id
                             )

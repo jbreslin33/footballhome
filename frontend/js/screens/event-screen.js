@@ -483,7 +483,7 @@ class EventScreen extends Screen {
     const rows = open ? this._contactGroups().map(([key, label, list]) => {
       const h = this._groupContactHtml(key, label, list);
       return h ? `<div style="font-size:0.74rem; font-weight:800; margin:6px 0 2px;">${this.escapeHtml(label)}</div>${h}` : '';
-    }).join('') : '';
+    }).join('') + this._rollCallHtml() : '';
     return `<div style="width:100%; margin:2px 0 8px; display:flex; flex-direction:column; align-items:center;">
         <button type="button" data-ec-contact-pill aria-expanded="${open}"
                 style="padding:6px 16px; border-radius:999px; font-weight:800; font-size:13px; cursor:pointer;
@@ -491,6 +491,75 @@ class EventScreen extends Screen {
         ${rows ? `<div style="max-width:100%; text-align:left; margin-top:6px; padding:4px 10px 6px;
                               border-radius:8px; background:rgba(0,0,0,0.25);">${rows}</div>` : ''}
       </div>`;
+  }
+
+  // 📣 Roll call under 📇 CONTACT (owner 11/30 "what happended to the role
+  // caall into gm featuer. should be in contact for the event right?" ·
+  // "for men at least since they use gm").  It lived only on the #rsvps
+  // board and was left behind when the event page took over.  Where the
+  // event's section has it on (teams[].roll_call — club_sections
+  // .rsvp_roll_call, mig 543): the whole Going / Not going / still-to-answer
+  // card as one text, a GroupMe post (teams[].roll_call_groupme — a section
+  // with a chat, the Men) or a copy.  Same POST /api/rsvp-board/roll-call;
+  // words = message_templates rsvp_roll_call.
+  _rollCallScope() {
+    const ev = this.ev || {};
+    const teams = (Array.isArray(ev.teams) ? ev.teams : []).filter(t => t && t.roll_call && t.section);
+    if (!teams.length || !this.eventId()) return null;
+    const section = String(teams[0].section).toLowerCase();   // Mens → mens (RsvpBoard section keys)
+    const mine = teams.filter(t => String(t.section).toLowerCase() === section);
+    return { section, teamIds: mine.map(t => Number(t.id)).filter(Boolean), groupme: mine.some(t => t.roll_call_groupme) };
+  }
+  _rollCallHtml() {
+    const sc = this._rollCallScope();
+    if (!sc) return '';
+    const c = (tier, fb) => (window.MessageCopy && MessageCopy.block('rsvp_roll_call', tier)) || fb;
+    const b = (ch, label, bg) => `<button type="button" class="ec-send" data-ec-rollcall="${ch}"
+        style="background:${bg}; padding:3px 10px; font-size:0.74rem;">${this.escapeHtml(label)}</button>`;
+    const rc = this._rollCall && this._rollCall.eventId === this.eventId() ? this._rollCall : null;
+    return `<div style="font-size:0.74rem; font-weight:800; margin:8px 0 2px;">${this.escapeHtml(c('page_title', 'Roll call'))}</div>
+      <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0 0 6px;">
+        ${sc.groupme ? b('groupme', c('btn_groupme', '📣 ROLL CALL → GROUPME'), '#0f766e') : ''}
+        ${b('sms', c('btn_sms', '📣 ROLL CALL TEXT'), '#b45309')}
+        ${b('copy', c('btn_copy', '📋 COPY ROLL CALL'), '#475569')}
+      </div>
+      ${rc ? `<div style="font-size:0.74rem; margin:0 0 4px;">${rc.html}</div>
+              ${rc.body ? `<pre style="white-space:pre-wrap; font:inherit; font-size:0.74rem; opacity:0.85; margin:0 0 6px; padding:6px 8px; border:1px solid rgba(255,255,255,0.25); border-radius:6px; max-width:420px;">${this.escapeHtml(rc.body)}</pre>` : ''}` : ''}`;
+  }
+  async _onRollCall(btn) {
+    const sc = this._rollCallScope();
+    if (!sc || btn.disabled) return;
+    const channel = btn.dataset.ecRollcall;
+    const c = (tier, tokens, fb) => (window.MessageCopy && MessageCopy.block('rsvp_roll_call', tier, tokens)) || fb;
+    const eventId = this.eventId();
+    btn.disabled = true; btn.textContent = '⏳';
+    try {
+      const res = await this.auth.fetch('/api/rsvp-board/roll-call', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ section: sc.section, fh_event_id: Number(eventId), team_ids: sc.teamIds, channel }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      let html;
+      if (channel === 'sms') {
+        const chunks = Screen.chunkContacts(data.contacts || [], data.kids, 10);   // parents of one kid never split (mig 682)
+        const hrefs = chunks.map(ch => this.buildSmsComposeHref({ to: ch.join(','), body: data.body }));
+        html = chunks.length <= 1
+          ? this.escapeHtml(c('done_sms', { n: (data.contacts || []).length }, 'Roll call text drafted.'))
+          : hrefs.map((h, i) => `<a class="ec-send" style="background:#b45309; padding:3px 10px; display:inline-block; margin:2px;" href="${this.escapeHtml(h)}">📣 ${i + 1}/${chunks.length} (${chunks[i].length})</a>`).join(' ');
+        if (chunks.length === 1) (window.DesktopSms ? DesktopSms.open(hrefs[0]) : (window.location.href = hrefs[0]));
+      } else if (channel === 'groupme') {
+        html = this.escapeHtml(c('done_groupme', {}, 'Roll call posted to GroupMe.'));
+      } else {
+        try { await navigator.clipboard.writeText(data.body); } catch (_e) { /* the preview is selectable */ }
+        html = this.escapeHtml(c('done_copy', {}, 'Roll call copied.'));
+      }
+      this._rollCall = { eventId, html, body: data.body || '' };
+    } catch (err) {
+      console.warn('[event] roll call failed:', err);
+      this._rollCall = { eventId, html: `<span style="color:#fca5a5;">${this.escapeHtml(err.message)}</span>`, body: '' };
+    }
+    this._render();
   }
 
   // Who answered what, for a graphic's lists (the same cut as the 👥
@@ -1983,6 +2052,7 @@ class EventScreen extends Screen {
       let el;
       if ((el = t('[data-ec-tap-person]'))) { this._openPersonSheet(Number(el.dataset.ecTapPerson)); return; }
       if ((el = t('[data-ec-group-msg]'))) { this._onGroupMessage(el); return; }
+      if ((el = t('[data-ec-rollcall]'))) { this._onRollCall(el); return; }
       if ((el = t('[data-ec-contact-pill]'))) { this._contactOpen = !this._contactOpen; this._render(); return; }
       if ((el = t('[data-ec-see-as]'))) { this.seeAs = el.dataset.ecSeeAs || null; this._render(); return; }
       if ((el = t('[data-ec-post]'))) { this._onPostAction(el); return; }
