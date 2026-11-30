@@ -212,6 +212,11 @@ json TacticPlans::taxonomy() {
                                          ORDER BY g.sort_order, g.id)
                            FROM game_techniques g LEFT JOIN game_technique_real r ON r.technique_id = g.id
                            LEFT JOIN game_technique_engine e ON e.technique_id = g.id),
+          -- 🦶 Skills → Ratings (11/30): every rating, what it scales, and the engine fields it moves (game_rating_effects)
+          'attributes', (SELECT json_agg(json_build_object('code', a.code, 'name', a.name, 'category', a.category, 'description', a.description,
+                                                           'scales', a.scales, 'status', a.status,
+                                                           'effects', (SELECT coalesce(json_agg(e.field ORDER BY e.field), '[]') FROM game_rating_effects e WHERE e.attribute = a.code))
+                                         ORDER BY a.sort_order) FROM game_attributes a),
           'roles',      (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_roles),
           'measures',   (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_measures),
           'laws',       (SELECT json_agg(json_build_object('number', number, 'title', title, 'summary', summary) ORDER BY number) FROM game_ref_laws),

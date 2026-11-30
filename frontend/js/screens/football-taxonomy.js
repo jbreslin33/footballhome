@@ -57,7 +57,7 @@ class FootballTaxonomyScreen extends Screen {
     this.smMoment = '';     // 🔀 State machines: '' | a game_moments code | every
     this.smStatus = 'all';  // all | engine | design
     this.defShow = 'all';   // 🛡 Defending: all | basic | exotic (mig 5117)
-    this.defView = 'catalogue';   // 🛡 Defending: catalogue | models | beliefs (mig 5119)
+    this.defView = 'concepts';   // Concepts → Out of possession: concepts | catalogue | models | beliefs (mig 5119; folded in 11/30)
     this.defModel = null;   // 🛡 Game models: the model shown (null = the first with pieces)
     this.club = null;       // 🏟 Clubs: the club open (game_demo_teams.id)
     this.plClub = null;     // 🏃 Players: the club filter (null = all)
@@ -191,7 +191,7 @@ class FootballTaxonomyScreen extends Screen {
         .tx-pill { padding:8px 14px; border-radius:999px; cursor:pointer; font-weight:700; font-size:0.9rem; min-width:0;
                    border:1px solid var(--border-color); background:transparent; color:var(--text-primary); }
         .tx-pill.on { background:var(--primary-color); color:#fff; border-color:var(--primary-color); }
-        .tx-pill .n { opacity:0.7; font-weight:600; margin-left:4px; }
+        .tx-pill .n { display:none; }   /* 11/30 owner: simple pills, no counts */
         .tx-search { width:100%; max-width:340px; padding:6px 10px; border-radius:8px; border:1px solid var(--border-color);
                      background:var(--bg-secondary); color:var(--text-primary); font-size:0.85rem; }
         .tx-moment { margin: 18px 0 4px; font-size:1.05rem; font-weight:800; }
@@ -314,7 +314,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'player') { const [tm, sh] = v.split(':').map(Number); this.tab = 'players'; this.plClub = tm;
                                  this.player = this.player && this.player.team === tm && this.player.shirt === sh ? null : { team: tm, shirt: sh };
                                  if (this.player) this._loadPlayer(tm, sh); }
-      else if (k === 'openmodel') { this.tab = 'defending'; this.defView = 'models'; this.defModel = Number(v); }
+      else if (k === 'openmodel') { this.tab = 'concepts'; this.moment = 'out_of_possession'; this.defView = 'models'; this.defModel = Number(v); }
       else if (k === 'engine') this.engine = v;
       this._render();
     });
@@ -419,9 +419,13 @@ class FootballTaxonomyScreen extends Screen {
     const d = this.data;
     // The page's menu, the app's way (11/30 owner: "simple pills", "hierarchical menus"): a row of groups, then the open
     // group's pills — emoji + words from message_templates, no counts.
-    const groups = [['g_ideas', ['principles', 'styles', 'models', 'concepts', 'defending']], ['g_shape', ['formations', 'more']],
-                    ['g_skills', ['techniques', 'learning']], ['g_people', ['clubs', 'managers', 'players']],
-                    ['g_engine', ['machines', 'classes', 'engine']]];
+    // 11/30 reorganised (owner agreed): Defending is a MOMENT inside Concepts; the Roles · Measures · Laws drawer split
+    // into its three homes; Skills carries the Ratings.
+    if (this.tab === 'defending') { this.tab = 'concepts'; this.moment = 'out_of_possession'; if (this.defView === 'concepts') this.defView = 'catalogue'; }
+    if (this.tab === 'more') this.tab = 'roles';
+    const groups = [['g_ideas', ['principles', 'concepts', 'styles', 'models', 'laws']], ['g_shape', ['formations', 'roles']],
+                    ['g_skills', ['techniques', 'ratings', 'learning']], ['g_people', ['clubs', 'managers', 'players']],
+                    ['g_engine', ['machines', 'classes', 'engine', 'measures']]];
     const open = (groups.find(([, ks]) => ks.includes(this.tab)) || groups[0]);
     const pill = (attr, v, label, on) => `<button type="button" class="tx-pill ${on ? 'on' : ''}" data-tx="${attr}" data-v="${v}">${esc(label)}</button>`;
     const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
@@ -434,7 +438,10 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'models') body = this._modelsHtml(esc);
     else if (this.tab === 'concepts') body = this._conceptsHtml(esc);
     else if (this.tab === 'techniques') body = this._techniquesHtml(esc);
-    else if (this.tab === 'more') body = this._moreHtml(esc);
+    else if (this.tab === 'ratings') body = this._ratingsHtml(esc);
+    else if (this.tab === 'laws') body = this._lawsHtml(esc);
+    else if (this.tab === 'roles') body = this._rolesHtml(esc);
+    else if (this.tab === 'measures') body = this._measuresHtml(esc);
     else if (this.tab === 'learning') body = this._learningHtml(esc);
     else if (this.tab === 'defending') body = this._defendingHtml(esc);
     else if (this.tab === 'clubs') body = this._clubsHtml(esc);
@@ -456,11 +463,16 @@ class FootballTaxonomyScreen extends Screen {
   // basic things a player can be doing … then see how we can categorize them … and what to do with the exotic ones".
   // category (Pressure / Cover / Balance / Recovery = the four states; Keeper; Every moment, Team calls, Their restart =
   // not states) → job → action (title, the player's own words, basic/exotic, the concepts under it).
+  // Concepts → Out of possession (11/30: Defending folded into Concepts as a moment): its own pills — the concepts, and the
+  // defending catalogue, game models and beliefs (migs 5117–5119).
+  _defViewsRow(esc) {
+    return `<div class="tx-pills sub">` + [['concepts', 'def_v_concepts'], ['catalogue', 'def_v_catalogue'], ['models', 'def_v_models'], ['beliefs', 'def_v_beliefs']]
+      .map(([k, l]) => `<button type="button" class="tx-pill ${this.defView === k ? 'on' : ''}" data-tx="defview" data-v="${k}">${esc(this._t(l))}</button>`).join('') + `</div>`;
+  }
   _defendingHtml(esc) {
     // Owner 11/29 "the page is confusing": an outline only — the four states across, job and action NAMES; tap an
     // action for his words and its concepts. Keeper and the non-states sit in a smaller row underneath.
-    const views = `<div class="tx-pills">` + [['catalogue', 'def_v_catalogue'], ['models', 'def_v_models'], ['beliefs', 'def_v_beliefs']]
-      .map(([k, l]) => `<button type="button" class="tx-pill ${this.defView === k ? 'on' : ''}" data-tx="defview" data-v="${k}">${esc(this._t(l))}</button>`).join('') + `</div>`;
+    const views = this._defViewsRow(esc);
     if (this.defView === 'models') return views + this._defModelsHtml(esc);
     if (this.defView === 'beliefs') return views + this._defBeliefsHtml(esc);
     const d = this.data, ix = this._index(), D = d.defending || {};
@@ -1065,7 +1077,9 @@ class FootballTaxonomyScreen extends Screen {
     const kinds = ['', 'behaviour', 'style', 'call']
       .map(k => `<button type="button" class="tx-pill ${this.kind === k ? 'on' : ''}" data-tx="kind" data-v="${k}">${esc(this._t(k ? 'kind_' + k : 'kind_all'))}<span class="n">${inMoment.filter(c => !k || c.kind === k).length}</span></button>`).join('');
     const legend = this._t('legend'), where = this._t('where_legend');
-    return `<div class="tx-pills">${moments}</div><div class="tx-pills">${kinds}</div>${legend ? `<div class="tx-legend">${esc(legend)}</div>` : ''}<div class="tx-pills">${reaches}</div>
+    const oop = this.moment === 'out_of_possession';
+    if (oop && this.defView !== 'concepts') return `<div class="tx-pills">${moments}</div>` + this._defendingHtml(esc);
+    return `<div class="tx-pills">${moments}</div>${oop ? this._defViewsRow(esc) : ''}<div class="tx-pills">${kinds}</div>${legend ? `<div class="tx-legend">${esc(legend)}</div>` : ''}<div class="tx-pills">${reaches}</div>
       ${where ? `<div class="tx-legend" style="margin:0 0 8px;">${esc(where)}</div>` : ''}
       <input type="search" class="tx-search" data-tx-search placeholder="${esc(this._t('search'))}" value="${esc(this.search)}">
       <div id="tx-concepts"></div>`;
@@ -1474,14 +1488,36 @@ class FootballTaxonomyScreen extends Screen {
   }
 
   // ── 📏 Roles · measures · Laws · placement rules ──────────────────────
-  _moreHtml(esc) {
-    const d = this.data;
+  _lawsHtml(esc) {
     const list = (rows, f) => `<ul class="tx-list">${(rows || []).map(r => `<li>${f(r)}</li>`).join('')}</ul>`;
-    return `<div class="tx-h">${esc(this._t('h_roles'))}</div>${list(d.roles, r => esc(r.title))}
-      <div class="tx-h">${esc(this._t('h_measures'))}</div>${list(d.measures, r => esc(r.title))}
-      <div class="tx-h">${esc(this._t('h_rules'))}</div>${list(d.rules, r => esc(r.label))}
-      <div class="tx-h">${esc(this._t('h_laws'))}</div>${list(d.laws, r => `<strong>${esc(r.number)}</strong> ${esc(r.title)}${r.summary ? ` <span class="tx-dim">— ${esc(r.summary)}</span>` : ''}`)}`;
+    return list(this.data.laws, r => `<strong>${esc(r.number)}</strong> ${esc(r.title)}${r.summary ? ` <span class="tx-dim">— ${esc(r.summary)}</span>` : ''}`);
   }
+  _rolesHtml(esc) {
+    const d = this.data, list = (rows, f) => `<ul class="tx-list">${(rows || []).map(r => `<li>${f(r)}</li>`).join('')}</ul>`;
+    return list(d.roles, r => esc(r.title)) + `<div class="tx-h">${esc(this._t('h_rules'))}</div>` + list(d.rules, r => esc(r.label));
+  }
+  _measuresHtml(esc) {
+    return `<ul class="tx-list">${(this.data.measures || []).map(r => `<li>${esc(r.title)}</li>`).join('')}</ul>`;
+  }
+  // 🦶 Skills → Ratings (11/30 owner: "way more ratings … all ratings need to also work in engine"): every rating a player
+  // has today, by family, with what it does in the engine (✅ drives it / ⛔ not yet) and the engine numbers it moves
+  // (game_rating_effects). From R3 each technique gets its own rating here too.
+  _ratingsHtml(esc) {
+    const A = this.data.attributes || [];
+    const wired = A.filter(a => (a.effects || []).length).length;
+    let html = `<div class="tx-dim" style="font-size:0.85rem; max-width:80ch; margin-bottom:6px;">${esc(this._t('rt_lead', { n: A.length, w: wired }))}</div>`;
+    for (const cat of [...new Set(A.map(a => a.category))]) {
+      html += `<div class="tx-h">${esc(this._t('rt_cat_' + cat) || cat)}</div><ul class="tx-list">`;
+      for (const a of A.filter(x => x.category === cat)) {
+        const on = (a.effects || []).length;
+        html += `<li><strong>${esc(a.name)}</strong> <span class="df-badge ${on ? 'on' : 'none'}">${esc(this._t(on ? 'rt_engine_yes' : 'rt_engine_no'))}</span> <span class="tx-dim">— ${esc(a.description)}</span>`
+          + `<div class="tx-dim" style="font-size:0.8rem;">${esc(a.scales)}${on ? ' · ' + esc(this._t('rt_moves', { f: a.effects.join(', ') })) : ''}</div></li>`;
+      }
+      html += `</ul>`;
+    }
+    return html;
+  }
+
 
   // ── ⚙️ Engine: every behaviour it has, its classes, its vocabulary ──────
   _engineHtml(esc) {
