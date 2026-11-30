@@ -68,6 +68,7 @@ class App {
       attendanceCalls: new AttendanceCallsScreen(this.navigation, this.auth),
       dualRostering: new DualRosteringScreen(this.navigation, this.auth),
       texts: new SmsOptInBoardScreen(this.navigation, this.auth),
+      fhTexts: new FhTextsScreen(this.navigation, this.auth),
       contacts: new ContactsScreen(this.navigation, this.auth),
       leagueSchedules: new LeagueSchedulesScreen(this.navigation, this.auth),
       security: new SecurityScreen(this.navigation, this.auth),
@@ -205,6 +206,8 @@ class App {
     this.screenManager.register('kit', this.screens.kit);
     // Texts (#texts, mig 537) — who has opted in to club texts, nudge the rest. See screens/texts.js.
     this.screenManager.register('texts', this.screens.texts);
+    // FH Texts (#fh-texts, mig 5143) — every text to and from the club number. See screens/fh-texts.js.
+    this.screenManager.register('fh-texts', this.screens.fhTexts);
     // Contacts (#contacts, mig 541) — the club's people into the operator's phone as a vCard. See screens/contacts.js.
     this.screenManager.register('contacts', this.screens.contacts);
     // League Schedules (#league-schedules, mig 566) — the leagues' own schedule pages as saved links. See screens/league-schedules.js.
@@ -422,6 +425,12 @@ class App {
       const proposalLink = (window.location.hash || '').match(/^#proposals(?:\/([a-z0-9-]+))?$/);
       if (proposalLink) {
         this.navigation.goTo('proposals', proposalLink[1] ? { entity: proposalLink[1] } : {});
+        return;
+      }
+      // 📱 #fh-texts/<10 digits> (mig 5143: a text's to-do ➡ Open) opens that conversation.
+      const fhTextLink = (window.location.hash || '').match(/^#fh-texts\/(\d{10})$/);
+      if (fhTextLink) {
+        this.navigation.goTo('fh-texts', { entity: fhTextLink[1] });
         return;
       }
       // 🖨 #flyers/<preset key> (mig 5127: a to-do's ➡ Open) opens that flyer's preview.

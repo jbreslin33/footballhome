@@ -49,6 +49,7 @@
 #include "controllers/PersonSheetController.h"
 #include "controllers/PersonTodoController.h"
 #include "controllers/FlyerEmailController.h"
+#include "controllers/FhTextsController.h"
 #include "controllers/PersonSeesController.h"
 #include "controllers/PracticeCriteriaController.h"
 #include "controllers/JobsController.h"
@@ -175,6 +176,7 @@ private:
     std::shared_ptr<PersonSheetController> person_sheet_controller_;
     std::shared_ptr<PersonTodoController> person_todo_controller_;
     std::shared_ptr<FlyerEmailController> flyer_email_controller_;
+    std::shared_ptr<FhTextsController> fh_texts_controller_;
     std::shared_ptr<PersonSeesController> person_sees_controller_;
     std::shared_ptr<PracticeCriteriaController> practice_criteria_controller_;
     std::shared_ptr<JobsController> jobs_controller_;
@@ -307,6 +309,7 @@ public:
         person_sheet_controller_ = std::make_shared<PersonSheetController>();
         person_todo_controller_ = std::make_shared<PersonTodoController>();
         flyer_email_controller_ = std::make_shared<FlyerEmailController>();
+        fh_texts_controller_ = std::make_shared<FhTextsController>();
         person_sees_controller_ = std::make_shared<PersonSeesController>();
         practice_criteria_controller_ = std::make_shared<PracticeCriteriaController>();
         jobs_controller_ = std::make_shared<JobsController>();
@@ -674,6 +677,7 @@ private:
         router_.useController("/api/person-sheet", person_sheet_controller_);
         router_.useController("/api/person-todos", person_todo_controller_);
         router_.useController("/api/flyer-email", flyer_email_controller_);   // ✉️ #flyers (mig 5133)
+        router_.useController("/api/fh-texts", fh_texts_controller_);         // 📱 #fh-texts (mig 5143)
         router_.useController("/api/person-sees", person_sees_controller_);  // 👁 SEES + 📋 ROSTERS (mig 1435)
         router_.useController("/api/practice-criteria", practice_criteria_controller_);
         // #jobs (mig 625): auto-assigned event jobs, sticky homes, default-done check-off.

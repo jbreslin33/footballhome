@@ -167,6 +167,7 @@ set(SOURCES
     src/controllers/PersonSheetController.cpp
     src/controllers/PersonTodoController.cpp
     src/controllers/FlyerEmailController.cpp
+    src/controllers/FhTextsController.cpp
     src/controllers/PracticeCriteriaController.cpp
     src/controllers/JobsController.cpp
     src/controllers/CoachScheduleController.cpp
