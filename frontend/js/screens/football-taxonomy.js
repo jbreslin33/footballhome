@@ -423,7 +423,9 @@ class FootballTaxonomyScreen extends Screen {
     // into its three homes; Skills carries the Ratings.
     if (this.tab === 'defending') { this.tab = 'concepts'; this.moment = 'out_of_possession'; if (this.defView === 'concepts') this.defView = 'catalogue'; }
     if (this.tab === 'more') this.tab = 'roles';
-    const groups = [['g_ideas', ['principles', 'concepts', 'styles', 'models', 'laws']], ['g_shape', ['formations', 'roles']],
+    // 11/30 "why is shape not an idea?" — it is: four groups, one question each (the game · what a player can do · who ·
+    // how our code plays it).
+    const groups = [['g_ideas', ['principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws']],
                     ['g_skills', ['techniques', 'ratings', 'learning']], ['g_people', ['clubs', 'managers', 'players']],
                     ['g_engine', ['machines', 'classes', 'engine', 'measures']]];
     const open = (groups.find(([, ks]) => ks.includes(this.tab)) || groups[0]);
