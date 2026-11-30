@@ -1290,7 +1290,7 @@ class FootballTaxonomyScreen extends Screen {
       const seen = new Set([p.title.toLowerCase()]), names = [];
       for (const t of [...(p.aka ? p.aka.split(/[;,·]\s*/) : []), ...(byP.get(p.id) || [])]) { const k = t.trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); names.push(t.trim()); } }
       return `<div class="tx-card" data-reach="${p.verdict === 'reject' ? 'named' : p.concepts ? 'played' : p.sources >= 3 ? 'job' : 'named'}" data-tx-open="principle" data-k="${esc(p.code)}">
-        <div class="tx-title">${i + 1}. ${esc(p.title)} ${verdict}</div>
+        <div class="tx-title">${i + 1}. ${esc(p.title)} <span class="tx-dim" style="font-weight:normal;">${esc(this._t('pr_title_n', { n: p.sources }))}</span> ${verdict}</div>
         ${lab('pr_l_names', names.length ? esc(names.slice(0, 10).join(' · ')) + (names.length > 10 ? ` <span class="tx-dim">${esc(this._t('pr_more_names', { n: names.length - 10 }))}</span>` : '') : '<span class="tx-dim">—</span>')}
         ${lab('pr_l_definition', p.definition ? esc(p.definition) : '<span class="tx-dim">—</span>')}
         ${lab('pr_l_sources', esc(this._t('pr_meta', { s: p.sources, o: p.overlaps, k: p.schools, l: this._t('pl_' + p.level), side: this._t('side_' + p.side) })))}
