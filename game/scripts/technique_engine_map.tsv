@@ -1,0 +1,47 @@
+code	engine	where	how
+pass-push-short	yes	ai/Possession.cpp:855	ShortPass if d < kSoftPass; carry_m weight (Brain.cpp:1016)
+pass-driven-medium	yes	ai/Possession.cpp:855	GroundKick + carry_m (passSpeed World.cpp:652)
+pass-driven-long	yes	ai/Possession.cpp:855	GroundKick + carry_m; no driven style apart from the weighted pass
+pass-lofted-long	yes	ai/Possession.cpp:536	poss_pass_high_or_ground: LoftedKick + carry_m (first bounce); loftLevel World.cpp:686
+pass-chip	partial	ai/Possession.cpp:576	poss_pass_chip_blocked_lane: a loft over a blocked lane, no chip technique
+pass-through	yes	ai/Possession.cpp:823	GroundKick die=true, why=IntoSpace (poss_space_die_at_weight :767)
+pass-switch	partial	ai/Possession.cpp:409	poss_pass_far_wing share; no switch action of its own
+pass-header	yes	core/World.cpp:1830	headIt: headed pass to a mate 5-25 m (pass_to)
+pass-one-touch	yes	ai/Brain.cpp:947	pass_first_time_when_pressed: first_time=true
+cross-inswinging	no	-	no curve/spin model (backspin only)
+cross-outswinging	no	-	no curve/spin model
+cross-driven-low	no	-	ground/short kicks have vel.z = 0; no low driven ball
+cross-driven-high	partial	ai/Possession.cpp:851	LoftedKick why=Cross; one loft, no whipped/floated
+cross-lofted-far-post	partial	ai/Possession.cpp:814	LoftedKick why=Cross to space
+cross-cutback	no	concepts/Recognize.cpp:282	only a label on a cross < 6 m off the line
+gk-throw	no	-	keeper always kicks
+gk-drop-kick	partial	ai/Possession.cpp:864	why=KeeperPunt LoftedKick; no drop-kick physics
+restart-goal-kick	yes	ai/Possession.cpp:316	gk_long_kick share LoftedKick; short = ordinary pass
+restart-throw-in	yes	ai/Brain.cpp:615	playThrow; World.cpp:644 forced throw
+restart-corner	partial	ai/Brain.cpp:736	playCorner -> boxDelivery; no in/out swing, no short corner
+shot-placed	yes	ai/Possession.cpp:275	poss_shot_aim: crossing point + aim_z
+shot-long-range	yes	ai/Possession.cpp:250	same shot from range
+shot-first-time	partial	core/World.cpp:1916	zero-length hold then shot; first_time scale unused for aimed shots
+shot-half-volley	no	-	shots only from an owned ball on the ground
+shot-volley	no	-	-
+shot-bicycle	no	-	-
+shot-chip	no	-	aim_z height only; no lob over the keeper
+shot-backheel	no	-	-
+header-attacking	yes	core/World.cpp:1837	aerial_goal_speed
+header-diving	no	-	-
+restart-penalty	yes	ai/Brain.cpp:664	playPenalty
+restart-direct-free-kick	partial	ai/Brain.cpp:747	falls to the open-play shot roll
+dribble-take-on	partial	ai/Possession.cpp:188	carries away from the nearest man; no decision to beat him
+dribble-nutmeg	no	-	-
+def-tackle	yes	core/World.cpp:326	Action::Tackle tickTackles; no standing/sliding split
+def-aerial-duel	yes	core/World.cpp:1764	aerialWinner 50% +/- aerial diff
+def-header-clear	yes	core/World.cpp:1843	incl. glance behind for a corner
+def-clear-foot	yes	ai/Possession.cpp:344	poss_clear_* LoftedKick first_time why=Clear
+def-intercept	yes	core/World.cpp:1120	capture with cut_share, intercept_control_pct
+def-block	yes	core/World.cpp:1013	body sweep > 20 m/s below 1.8 m; deflectOffBody
+recv-control	yes	core/World.cpp:998	capture + settleControl :1896; bobble when faster than control_speed
+gk-set-save	yes	core/World.cpp:1091	keeper reach catch
+gk-dive-save	yes	core/World.cpp:303	Action::Dive tickDives
+gk-claim-cross	partial	core/World.cpp:1749	aerialWinner excludes keepers; outfielder beats him
+gk-punch	no	-	-
+gk-sweeper	partial	ai/Players.cpp:56	keeper can chase a loose ball, leashed (Formation.cpp:91)

@@ -202,8 +202,16 @@ json TacticPlans::taxonomy() {
                              'books_any', (SELECT count(*) FROM coaching_book_pattern_concepts x WHERE x.concept_id = c.id))
                            ORDER BY c.title) FROM game_concepts c),
           'rules',      (SELECT json_agg(json_build_object('code', code, 'label', label) ORDER BY sort_order) FROM tactic_job_rules),
-          'techniques', (SELECT json_agg(json_build_object('id', id, 'parent_id', parent_id, 'node', node, 'title', title, 'how', how)
-                                         ORDER BY sort_order, id) FROM game_techniques),
+          -- 🦶 + mig 5149 (R1 of a rating for every action): each node's real numbers (StatsBomb PL 2015/16) and the engine's status
+          'techniques', (SELECT json_agg(json_build_object('id', g.id, 'parent_id', g.parent_id, 'node', g.node, 'title', g.title, 'how', g.how,
+                                                           'code', g.code, 'status', g.status, 'taught_from', g.taught_from,
+                                                           'real', CASE WHEN r.technique_id IS NULL THEN NULL ELSE json_build_object('per_match', r.per_team_match,
+                                                                     'success', r.success_pct, 'n', r.n, 'measure', r.measure, 'source', r.source) END,
+                                                           'engine', CASE WHEN e.technique_id IS NULL THEN NULL ELSE json_build_object('status', e.engine,
+                                                                     'file', e.file, 'line', e.line, 'how', e.how, 'checked', e.checked_at) END)
+                                         ORDER BY g.sort_order, g.id)
+                           FROM game_techniques g LEFT JOIN game_technique_real r ON r.technique_id = g.id
+                           LEFT JOIN game_technique_engine e ON e.technique_id = g.id),
           'roles',      (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_roles),
           'measures',   (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_measures),
           'laws',       (SELECT json_agg(json_build_object('number', number, 'title', title, 'summary', summary) ORDER BY number) FROM game_ref_laws),

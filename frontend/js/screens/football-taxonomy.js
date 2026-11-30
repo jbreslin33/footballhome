@@ -1424,19 +1424,47 @@ class FootballTaxonomyScreen extends Screen {
   }
 
   // ── 🦶 Techniques: the tree as nested lists ────────────────────────────
+  // 🦶 Techniques — every action a player can do (owner 11/30: "every action a player can do needs a rating"), the tree with,
+  // per node: the REAL numbers (mig 5149, StatsBomb PL 2015/16 — on the node the source tells apart; children inherit) and
+  // what the ENGINE does with it (✅ yes / 🟡 partial / ⛔ no → its C++). Tap a technique for its sheet.
   _techniquesHtml(esc) {
-    const kids = new Map();
-    for (const t of this.data.techniques || []) {
-      const k = t.parent_id == null ? 0 : t.parent_id;
-      if (!kids.has(k)) kids.set(k, []);
-      kids.get(k).push(t);
-    }
+    const T = this.data.techniques || [], byId = new Map(T.map(t => [t.id, t])), kids = new Map();
+    for (const t of T) { const k = t.parent_id == null ? 0 : t.parent_id; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(t); }
+    const tech = T.filter(t => t.node === 'technique');
+    const eng = (s) => tech.filter(t => t.engine && t.engine.status === s).length;
+    const lead = this._t('tq_lead', { n: tech.length, real: T.filter(t => t.real).length, yes: eng('yes'), part: eng('partial'), no: eng('no'),
+                                     unchecked: tech.filter(t => !t.engine).length });
+    const badge = (t) => t.engine ? `<span class="df-badge ${t.engine.status === 'yes' ? 'on' : t.engine.status === 'partial' ? 'off' : 'none'}">${esc(this._t('tq_engine_' + t.engine.status))}</span>` : '';
+    const real = (t) => {
+      if (t.real) return ` <span class="df-vs">${esc(this._t('tq_real', { m: t.real.per_match, s: t.real.success != null ? t.real.success + '%' : '—' }))}</span>`;
+      for (let p = byId.get(t.parent_id); p; p = byId.get(p.parent_id)) if (p.real) return ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('tq_inherits', { from: p.title }))}</span>`;
+      return '';
+    };
     const tree = (parent, depth) => {
       const list = kids.get(parent) || [];
       if (!list.length) return '';
-      return `<ul class="tx-list">${list.map(t => `<li>${depth === 0 ? `<strong>${esc(t.title)}</strong>` : esc(t.title)}${t.how ? ` <span class="tx-dim">— ${esc(t.how)}</span>` : ''}${tree(t.id, depth + 1)}</li>`).join('')}</ul>`;
+      return `<ul class="tx-list">${list.map(t => `<li><button type="button" class="tx-link" data-tx-open="technique" data-k="${t.id}">${depth === 0 ? `<strong>${esc(t.title)}</strong>` : esc(t.title)}</button>${real(t)} ${badge(t)}${t.how && t.node === 'technique' ? ` <span class="tx-dim">— ${esc(t.how)}</span>` : ''}${tree(t.id, depth + 1)}</li>`).join('')}</ul>`;
     };
-    return tree(0, 0);
+    return `<div class="tx-dim" style="font-size:0.85rem; max-width:80ch; margin-bottom:6px;">${esc(lead)}</div>` + tree(0, 0);
+  }
+  _techniqueSheet(id, esc) {
+    const T = this.data.techniques || [], byId = new Map(T.map(t => [t.id, t])), t = byId.get(id);
+    if (!t) return '';
+    const chain = []; for (let p = byId.get(t.parent_id); p; p = byId.get(p.parent_id)) chain.unshift(p);
+    let inh = null; if (!t.real) for (let p = byId.get(t.parent_id); p && !inh; p = byId.get(p.parent_id)) if (p.real) inh = p;
+    const r = t.real || (inh && inh.real), e = t.engine;
+    this._want = e && e.file ? { file: e.file, from: Math.max(1, (e.line || 1) - 6), to: (e.line || 1) + 44, hit: e.line || 0 } : null;
+    const kids = T.filter(k => k.parent_id === t.id);
+    return `<h3>${esc(t.title)}</h3><div class="tx-dim tx-code">game_techniques · ${esc(t.code)}</div>
+      <div class="tx-dim">${chain.map(p => `<button type="button" class="tx-link" data-tx-open="technique" data-k="${p.id}">${esc(p.title)}</button>`).join(' → ')}</div>
+      ${t.how ? `<p>${esc(t.how)}</p>` : ''}
+      <h4>${esc(this._t('tq_h_real'))}</h4>` + (r ? this._kv([[this._t('tq_f_per_match'), String(r.per_match)], [this._t('tq_f_success'), r.success != null ? r.success + '%' : '—'],
+        [this._t('tq_f_n'), String(r.n)], [this._t('tq_f_measure'), r.measure], [this._t('tq_f_source'), r.source],
+        [this._t('tq_f_from'), inh ? this._t('tq_inherits', { from: inh.title }) : this._t('tq_own')]], esc) : `<p class="tx-dim">${esc(this._t('tq_no_real'))}</p>`)
+      + `<h4>${esc(this._t('tq_h_engine'))}</h4>` + (e ? this._kv([[this._t('tq_f_engine'), this._t('tq_engine_' + e.status)], [this._t('tq_f_how'), e.how],
+        [this._t('tq_f_where'), e.file ? `${e.file}:${e.line || ''}` : null], [this._t('tq_f_checked'), e.checked]], esc) : `<p class="tx-dim">${esc(this._t('tq_no_engine'))}</p>`)
+      + (kids.length ? `<h4>${esc(this._t('tq_h_kids'))}</h4><div>${kids.map(k => `<button type="button" class="tx-link" data-tx-open="technique" data-k="${k.id}">${esc(k.title)}</button>`).join(' · ')}</div>` : '')
+      + (this._want ? `<h4>${esc(this._t('s_source'))}</h4><pre class="tx-src" data-tx-src>${esc(this._t('loading'))}</pre>` : '');
   }
 
   // ── 📏 Roles · measures · Laws · placement rules ──────────────────────
@@ -1509,13 +1537,14 @@ class FootballTaxonomyScreen extends Screen {
     const inner = type === 'principle' ? this._principleSheet(key, esc) : type === 'family' ? this._familySheet(Number(key), esc)
       : type === 'style' ? this._styleSheet(Number(key), esc) : type === 'model' ? this._modelSheet(Number(key), esc) : type === 'concept' ? this._conceptSheet(Number(key), esc) : type === 'db' ? this._dbSheet(Number(key), esc)
       : type === 'game' ? this._gameSheet(Number(key), esc)
+      : type === 'technique' ? this._techniqueSheet(Number(key), esc)
       : type === 'behaviour' ? this._behaviourSheet(key, esc) : this._classSheet(key, esc);
     host.innerHTML = `<div class="tx-sheet-back" data-tx="close"></div><div class="tx-sheet" role="dialog">
       <div class="tx-pills" style="margin-top:0;">${this.trail.length ? `<button type="button" class="tx-pill" data-tx="back">${esc(this._t('back'))}</button>` : ''}
         <button type="button" class="tx-pill" data-tx="close">${esc(this._t('close'))}</button></div>${inner}</div>`;
     if (type === 'db') this._loadDb(Number(key));
     else if (type === 'concept') this._loadBooks(Number(key));
-    else if (!['concept', 'game', 'principle', 'family', 'style', 'model'].includes(type)) this._loadSource();
+    else if (!['concept', 'game', 'principle', 'family', 'style', 'model'].includes(type) && (type !== 'technique' || this._want)) this._loadSource();
     const at = this.detail.sec && host.querySelector(`[data-tx-sec="${this.detail.sec}"]`);
     if (at) at.scrollIntoView({ block: 'start' });
   }
