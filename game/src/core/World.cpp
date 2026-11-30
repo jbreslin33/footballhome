@@ -448,10 +448,12 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
             tackler.recovery_ticks = kTackleWinRecovery;
             tackler.recovery_kind = 1;
             events.push_back({MatchEventType::TackleWon, tackler.team});
+            { ActionRecord r; r.slot = static_cast<std::uint8_t>(i); r.done = Done::TackleWon; r.act = Action::Tackle; r.from = Vec2{tackler.pos.x, tackler.pos.y}; action_log_.push_back(r); }   // R2
         } else {
             tackler.recovery_ticks = kTackleMissRecovery;  // beaten
             tackler.recovery_kind = 1;
             events.push_back({MatchEventType::TackleLost, tackler.team});
+            { ActionRecord r; r.slot = static_cast<std::uint8_t>(i); r.done = Done::TackleLost; r.act = Action::Tackle; r.from = Vec2{tackler.pos.x, tackler.pos.y}; action_log_.push_back(r); }   // R2
         }
     }
 }
@@ -691,6 +693,15 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 const Fixed64 v = kLoftKickSpeed * power_scale;
                 ball_.vel = Vec3{dir.x * v, dir.y * v,
                                  kLoftKickRise * power_scale};
+            }
+            {   // R2: what he just did, for the technique classifier (record only)
+                ActionRecord r;
+                r.slot = static_cast<std::uint8_t>(kicker); r.done = held && kind == MatchEventType::ThrowIn ? Done::Throw : Done::Kick;
+                r.act = act; r.first_time = ft_kick; r.die = die_[kicker] != 0; r.weak = last_kick_weak_; r.aimed = has_aim_[kicker] != 0;
+                r.restart = held ? kind : MatchEventType::FullTime; r.carry_m = carry_m_[kicker];
+                r.from = Vec2{o.pos.x, o.pos.y}; r.speed = math::length(Vec2{ball_.vel.x, ball_.vel.y}); r.rise = ball_.vel.z;
+                r.to = carry_m_[kicker] > 0 ? Vec2{o.pos.x + dir.x * Fixed64::fromInt(carry_m_[kicker]), o.pos.y + dir.y * Fixed64::fromInt(carry_m_[kicker])} : r.from;
+                action_log_.push_back(r);
             }
             ball_.owner.reset();
             box_clear_team_ = 0xFF;  // kicked: the goal kick is in play
@@ -1250,6 +1261,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         if (keeper_[best]) ctrl += kKeeperHandsBonus;
         else ctrl = controlSpeedAt(ctrl, ball_.pos.z);   // G4.94: a thigh / chest cushion
         if (fumbled || reaction || planar_speed_sq > ctrl * ctrl) {
+            recordTouch(best, false);   // R2: a receive / interception / save that got away (record only)
             const Fixed64 n =
                 detNoise(match_seed_, clock_.tick(), best, 5);
             const Fixed64 ang = n * Fixed64::fromFraction(71, 4068) *
@@ -1303,6 +1315,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         turnover_tick_ = clock_.tick();
         turnover_ball_x_ = ball_.pos.x;
     }
+    recordTouch(best, true);   // R2: a pass received / intercepted, a shot held (record only)
     ball_.owner = best;
     owned_at_tick_ = clock_.tick();
     settleControl(best, math::fx_sqrt(planar_speed_sq));
@@ -1464,7 +1477,22 @@ void World::tickBallOut(std::vector<MatchEvent>& events) {
 
 // Body block (G4.25; G5.163-G5.165): the ball comes off a man who did not play it — a shot above the capture cap
 // (the sweep in tickFreeBall), or their kick that reaches him inside his reaction (§8.271).
+// R2 (11/30): a ball he took (ok) or failed to take — named for the technique classifier. A shot's flight and a keeper =
+// a save (in a dive or not); the flight of a pass from his own side = a receive; from theirs = an interception. Record only.
+void World::recordTouch(SlotIndex slot, bool ok) {
+    const bool shot = shot_flight_tick_ == flight_tick_, pass = flight_tick_ == pass_kick_tick_;
+    const bool ours = ball_.last_kicker < players_.size() && players_[ball_.last_kicker].team == players_[slot].team;
+    ActionRecord r;
+    r.slot = static_cast<std::uint8_t>(slot); r.ok = ok; r.from = Vec2{ball_.pos.x, ball_.pos.y};
+    if (shot && keeper_[slot]) { r.done = Done::KeeperSave; r.dive = players_[slot].dive_ticks > 0; }
+    else if (pass && ours) r.done = Done::Receive;
+    else if (pass && !ours && ball_.last_kicker < players_.size()) r.done = Done::Intercept;
+    else return;   // a loose ball (a recovery) — not named yet
+    action_log_.push_back(r);
+}
+
 void World::deflectOffBody(SlotIndex blocker) {
+    { ActionRecord r; r.slot = static_cast<std::uint8_t>(blocker); r.done = Done::Block; r.from = Vec2{ball_.pos.x, ball_.pos.y}; action_log_.push_back(r); }   // R2 (record only)
     const Fixed64 n = detNoise(match_seed_, clock_.tick(), blocker, 15);
     // G5.9 (§8.107): off a body the ball goes every way — real
     // blocked passes turned under 45° 26%, back over 135° 31%
@@ -1866,6 +1894,14 @@ void World::headIt(SlotIndex slot, bool duel) {
         speed = math::length(Vec2{ball_.vel.x, ball_.vel.y}) * aerial_nod_keep_;
         err = aerial_clear_err_;
     }
+    {   // R2: the header he just won, for the technique classifier (record only)
+        ActionRecord r;
+        r.slot = static_cast<std::uint8_t>(slot); r.duel = duel; r.glance = glance;
+        r.done = pass_to != 0xFF ? Done::HeadPass : headRangeOfGoal(p.team) ? Done::HeadGoal
+               : (headRangeOfOwn(p.team) || half_x_ + ball_.pos.x * sg < aerial_clear_range_) ? Done::HeadClear : Done::HeadNod;
+        r.from = Vec2{ball_.pos.x, ball_.pos.y}; r.speed = speed; r.rise = up;
+        action_log_.push_back(r);
+    }
     const Fixed64 ang = n * rad * err;
     const Fixed64 c = math::fx_cos(ang), sn = math::fx_sin(ang);
     ball_.spin = false;   // G5.156: only an aimed loft carries backspin
@@ -2172,6 +2208,7 @@ void World::tickClock(std::vector<MatchEvent>& events) {
 
 std::vector<MatchEvent> World::tick() {
     std::vector<MatchEvent> events;
+    action_log_.clear();   // R2
     tickDives();
     tickPlayers();
     officials_.tick(*this);   // G4.88: the crew moves after the players

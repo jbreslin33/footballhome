@@ -18,6 +18,7 @@
 // GAME_GS_TRACE=1 (the defending side at 5 Hz with the ball inside 12 m of its goal: each man
 // pos>target@speed/toward target/asked and his order; =all: out to 30 m; §8.186).
 
+#include "ai/concepts/TechniqueOf.hpp"
 #include "ai/Brain.hpp"
 #include "ai/Players.hpp"
 #include "ai/Reads.hpp"
@@ -179,7 +180,8 @@ struct Stats {
     long bhh_n[2] = {}, bhh_ok[2] = {}, bhh_who[2][3] = {}; std::vector<double> bhh_tl[2];   // §8.266 IN BEHIND BY HEIGHT
     long spd_n[3] = {}, spd_g[3] = {}, spd_k[3][5] = {}; std::vector<double> spd_b2[3], spd_b4[3];   // §8.265 SHOTS PAST THE DEFENCE
     long side_press[2] = {}, side_press_hi[2] = {}, side_pass[2] = {};   // the coach-model VS test (benchmarks_lfc_coach_change.py): per side (0 home, 1 away)
-    long ppda_pass[2] = {}, ppda_act[2] = {};   // 11/30 PPDA per side (benchmarks_team_manager_profiles.py): passes in the passer's own 60 % / the other side's tackles + interceptions + fouls there
+    long ppda_pass[2] = {}, ppda_act[2] = {};
+    std::map<std::string, long> tq_n, tq_ok;   // R2 (11/30): our executed actions named as taxonomy techniques (ai/concepts/TechniqueOf) — GAME_TECHNIQUES   // 11/30 PPDA per side (benchmarks_team_manager_profiles.py): passes in the passer's own 60 % / the other side's tackles + interceptions + fouls there
     long press = 0, cpress = 0, passes = 0, switches = 0, crosses = 0, crosses_ok = 0, crosses_why = 0, cutbacks = 0, takeon = 0, takeon_ok = 0, fc[5] = {}, dm_sp[6] = {}, dm_cnt[6] = {}, dmp_cnt[6][5] = {}, dm_men = 21, stall_n = 0, stall_10 = 0; double stall_s = 0, dm_sum[6] = {}, dm_mov[6] = {}, dmp_sum[6][5] = {}, dmp_mov[6][5] = {}; long stall_pad = 0,   /* G5.262 (§8.368) FACED: past him / lost clean / knocked loose / kicked it away / other */ toe_n[5][4] = {}, toe_x[5][4] = {}, toe_why[64] = {}, tko_n[5] = {}, tko_ok[5] = {},   // §8.366 TAKE-ON ENDS: failed by cause x next ball; by band
          ret = 0, ret_base = 0, carry10 = 0;
     // Phases (G5.21).
@@ -758,6 +760,11 @@ int main(int argc, char** argv) {
                 for (const auto& e : s.lastEvents()) if (e.type == core::MatchEventType::TackleWon) tf_k[0] = static_cast<long>(k);
                 if (tk_pend >= 0 && W.restartTeam() != 0xFF) { ++S.tke[1][W.restartTeam() == tk_pend ? 1 : 3]; ++S.tkb_out[tk_band]; if (tk_q >= 0) ++S.tkq_out[tk_q]; tk_pend = -1; tk_q = -1; }   // §8.367
                 if (tf_pend >= 0 && W.restartTeam() != 0xFF) { ++(tf_px ? S.toe_x : S.toe_n)[tf_pend][W.restartTeam() == tf_pend_team ? 2 : 3]; tf_pend = -1; }   // dead before anyone had it
+            }
+            for (const auto& r : W.actionLog()) {   // R2: every executed action, named as its technique
+                const auto tg = ai::concepts::techniqueOf(r, s.lastOrders()[r.slot].why, W.player(r.slot).team, W.pitchHalfX());
+                if (tg.primary) { ++S.tq_n[tg.primary]; if (r.done == core::Done::TackleWon || ((r.done == core::Done::Receive || r.done == core::Done::Intercept || r.done == core::Done::KeeperSave) && r.ok)) ++S.tq_ok[tg.primary]; }
+                if (tg.second) ++S.tq_n[tg.second];
             }
             for (const auto& e : s.lastEvents()) {
                 if (e.type == core::MatchEventType::Foul) { ++S.fouls; if (b.pos.x.toDouble() * (e.team == 0 ? 1.0 : -1.0) + hx > 42) ++S.ppda_act[e.team & 1]; }   // PPDA: in their 60 %
@@ -6025,6 +6032,18 @@ int main(int argc, char** argv) {
         std::printf("   middle on the ball, from our goal: slope %.2f, offset %.1f m\n   each role ahead of the middle, ball 25-75 m off their line:", sl, S.fit_m / n - sl * S.fit_b / n);
         for (int r = 0; r < ai::kRoleCount; ++r) if (S.gap_n[r]) std::printf(" %s %+.1f;", kRoleName[r], S.gap_s[r] / S.gap_n[r]);
         std::printf("\n");
+    }
+    if (const char* tq = std::getenv("GAME_TECHNIQUES")) {   // R2: per technique, a team-match (+ tackles won)
+        if (FILE* f = std::fopen(tq, "w")) {
+            std::fprintf(f, "{\"team_matches\": %d, \"n\": {", 2 * matches);
+            bool first = true;
+            for (const auto& [c, n] : S.tq_n) { std::fprintf(f, "%s\"%s\": %ld", first ? "" : ", ", c.c_str(), n); first = false; }
+            std::fprintf(f, "}, \"ok\": {");
+            first = true;
+            for (const auto& [c, n] : S.tq_ok) { std::fprintf(f, "%s\"%s\": %ld", first ? "" : ", ", c.c_str(), n); first = false; }
+            std::fprintf(f, "}}\n");
+            std::fclose(f);
+        }
     }
     if (const char* pr = std::getenv("GAME_PIECE_RATES")) {   // mig 5132 calibration output
         if (FILE* f = std::fopen(pr, "w")) {

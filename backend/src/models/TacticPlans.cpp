@@ -208,10 +208,13 @@ json TacticPlans::taxonomy() {
                                                            'real', CASE WHEN r.technique_id IS NULL THEN NULL ELSE json_build_object('per_match', r.per_team_match,
                                                                      'success', r.success_pct, 'n', r.n, 'measure', r.measure, 'source', r.source) END,
                                                            'engine', CASE WHEN e.technique_id IS NULL THEN NULL ELSE json_build_object('status', e.engine,
-                                                                     'file', e.file, 'line', e.line, 'how', e.how, 'checked', e.checked_at) END)
+                                                                     'file', e.file, 'line', e.line, 'how', e.how, 'checked', e.checked_at) END,
+                                                           'ours', CASE WHEN o.technique_id IS NULL THEN NULL ELSE json_build_object('per_match', o.per_team_match,
+                                                                     'success', o.success_pct, 'matches', o.team_matches, 'note', o.cut_note) END)
                                          ORDER BY g.sort_order, g.id)
                            FROM game_techniques g LEFT JOIN game_technique_real r ON r.technique_id = g.id
-                           LEFT JOIN game_technique_engine e ON e.technique_id = g.id),
+                           LEFT JOIN game_technique_engine e ON e.technique_id = g.id
+                           LEFT JOIN game_technique_ours o ON o.technique_id = g.id),
           -- 🦶 Skills → Ratings (11/30): every rating, what it scales, and the engine fields it moves (game_rating_effects)
           'attributes', (SELECT json_agg(json_build_object('code', a.code, 'name', a.name, 'category', a.category, 'description', a.description,
                                                            'scales', a.scales, 'status', a.status,

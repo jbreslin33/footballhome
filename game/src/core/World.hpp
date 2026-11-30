@@ -86,6 +86,25 @@ struct MatchEvent {
     std::uint8_t team = 0;
 };
 
+// R2 of a rating for every action (11/30, docs/game-brains.md): every action a man EXECUTED this tick, as plain facts — what
+// ai/concepts/TechniqueOf reads to name it as a taxonomy technique (game_techniques.code). Record only: nothing in the sim
+// reads it back, so matches are unchanged.
+enum class Done : std::uint8_t { Kick, Throw, HeadPass, HeadGoal, HeadClear, HeadNod, TackleWon, TackleLost,
+                                 Receive, Intercept, Block, KeeperSave };   // receive / intercept / save carry ok (kept it, or not)
+struct ActionRecord {
+    std::uint8_t slot = 0;
+    Done done = Done::Kick;
+    Action act = Action::None;          // the kick's kind (Kick / Throw)
+    bool first_time = false, die = false, weak = false, aimed = false, duel = false, glance = false;
+    bool ok = true;                     // a receive kept / an interception kept / a save held (false: it bobbled away)
+    bool dive = false;                  // a keeper's save made in a dive
+    MatchEventType restart = MatchEventType::FullTime;   // the held restart it was taken from; FullTime = open play
+    std::int32_t carry_m = 0;           // a pass's weight / a loft's first bounce (m); 0 = none
+    math::Vec2 from{};                  // where it was struck
+    math::Vec2 to{};                    // where it was sent (a kick: struck point + direction × carry_m; else = from)
+    math::Fixed64 speed{}, rise{};      // launch speed and its upward part (m/s)
+};
+
 class World {
 public:
     // All players share max_speed until attributes land (G2). Pitch half
@@ -197,6 +216,7 @@ public:
     std::uint32_t fouls(std::uint8_t team) const noexcept { return fouls_[team & 1]; }
     int aerialDuels() const { return aerial_duels_; }
     int aerialLone() const { return aerial_lone_; }
+    const std::vector<ActionRecord>& actionLog() const noexcept { return action_log_; }   // R2: this tick's executed actions
     int headersAtGoal(int team) const { return headers_at_goal_[team]; }
     int headersPass(int team) const { return headers_pass_[team]; }   // G5.181
     int headersClear(int team) const { return headers_clear_[team]; }
@@ -505,6 +525,8 @@ private:
     void settleControl(SlotIndex slot, math::Fixed64 speed);   // G4.92: no kick before (his control touch)
     math::Fixed64 turnover_ball_x_{};
     std::vector<MatchEvent>* pending_events_ = nullptr;  // tick-scoped
+    std::vector<ActionRecord> action_log_;   // R2: this tick's executed actions (cleared each tick)
+    void recordTouch(SlotIndex slot, bool ok);   // R2: a receive / interception / save, into action_log_
     std::vector<PlayerSkill>  skill_;
     std::uint64_t match_seed_ = 0;
 };

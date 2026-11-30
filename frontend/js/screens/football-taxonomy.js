@@ -1455,8 +1455,15 @@ class FootballTaxonomyScreen extends Screen {
     const lead = this._t('tq_lead', { n: tech.length, real: T.filter(t => t.real).length, yes: eng('yes'), part: eng('partial'), no: eng('no'),
                                      unchecked: tech.filter(t => !t.engine).length });
     const badge = (t) => t.engine ? `<span class="df-badge ${t.engine.status === 'yes' ? 'on' : t.engine.status === 'partial' ? 'off' : 'none'}">${esc(this._t('tq_engine_' + t.engine.status))}</span>` : '';
+    // R2: OUR engine's count beside the real one — green near it, amber off it (×⅔ … ×1.5), red never; ✱ = not cut the same way yet
+    const ours = (t) => {
+      if (!t.ours || !t.real) return '';
+      const r = t.real.per_match ? t.ours.per_match / t.real.per_match : 0;
+      const col = !t.ours.per_match ? '#f43f5e' : r < 0.67 || r > 1.5 ? '#f59e0b' : '#22c55e';
+      return ` <span class="df-vs" style="border-color:${col}; color:${col};" title="${esc(t.ours.note || '')}">${esc(this._t('tq_ours', { m: t.ours.per_match }))}${t.ours.note ? ' ✱' : ''}</span>`;
+    };
     const real = (t) => {
-      if (t.real) return ` <span class="df-vs">${esc(this._t('tq_real', { m: t.real.per_match, s: t.real.success != null ? t.real.success + '%' : '—' }))}</span>`;
+      if (t.real) return ` <span class="df-vs">${esc(this._t('tq_real', { m: t.real.per_match, s: t.real.success != null ? t.real.success + '%' : '—' }))}</span>` + ours(t);
       for (let p = byId.get(t.parent_id); p; p = byId.get(p.parent_id)) if (p.real) return ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('tq_inherits', { from: p.title }))}</span>`;
       return '';
     };
@@ -1481,6 +1488,8 @@ class FootballTaxonomyScreen extends Screen {
       <h4>${esc(this._t('tq_h_real'))}</h4>` + (r ? this._kv([[this._t('tq_f_per_match'), String(r.per_match)], [this._t('tq_f_success'), r.success != null ? r.success + '%' : '—'],
         [this._t('tq_f_n'), String(r.n)], [this._t('tq_f_measure'), r.measure], [this._t('tq_f_source'), r.source],
         [this._t('tq_f_from'), inh ? this._t('tq_inherits', { from: inh.title }) : this._t('tq_own')]], esc) : `<p class="tx-dim">${esc(this._t('tq_no_real'))}</p>`)
+      + (t.ours ? `<h4>${esc(this._t('tq_h_ours'))}</h4>` + this._kv([[this._t('tq_f_per_match'), String(t.ours.per_match)], [this._t('tq_f_success'), t.ours.success != null ? t.ours.success + '%' : null],
+        [this._t('tq_f_matches'), String(t.ours.matches)], [this._t('tq_f_note'), t.ours.note]], esc) : '')
       + `<h4>${esc(this._t('tq_h_engine'))}</h4>` + (e ? this._kv([[this._t('tq_f_engine'), this._t('tq_engine_' + e.status)], [this._t('tq_f_how'), e.how],
         [this._t('tq_f_where'), e.file ? `${e.file}:${e.line || ''}` : null], [this._t('tq_f_checked'), e.checked]], esc) : `<p class="tx-dim">${esc(this._t('tq_no_engine'))}</p>`)
       + (kids.length ? `<h4>${esc(this._t('tq_h_kids'))}</h4><div>${kids.map(k => `<button type="button" class="tx-link" data-tx-open="technique" data-k="${k.id}">${esc(k.title)}</button>`).join(' · ')}</div>` : '')

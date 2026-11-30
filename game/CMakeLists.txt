@@ -70,6 +70,7 @@ add_library(game_ai STATIC
   src/ai/concepts/CoverShadow.cpp
   src/ai/concepts/Machines.cpp
   src/ai/concepts/Recognize.cpp
+  src/ai/concepts/TechniqueOf.cpp
   src/ai/concepts/DoubleTeam.cpp
 )
 target_link_libraries(game_ai PUBLIC game_core)
