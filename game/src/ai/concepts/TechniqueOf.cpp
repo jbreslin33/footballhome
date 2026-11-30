@@ -11,10 +11,10 @@ using math::Fixed64;
 const char* const kTechniqueCodes[] = {
     "throw-in", "restart-corner", "gk-goal-kick", "restart-penalty", "restart-direct-free-kick",
     "shot-placed", "shot-long-range", "shot-first-time",
-    "pass-push-short", "pass-driven-medium", "pass-driven-long", "pass-lofted-long", "pass-chip", "pass-through",
+    "pass-push-short", "pass-leading", "pass-driven-medium", "pass-driven-long", "pass-lofted-long", "pass-chip", "pass-through",
     "pass-one-touch", "pass-switch", "cross-lofted-far-post", "cross-driven-high", "def-clear-foot", "gk-drop-kick",
     "pass-header", "header-attacking", "def-header-clear", "header-flick", "def-aerial-duel", "defending-tackles-and-duels",
-    "receiving", "def-intercept", "defending-interception-and-blocks", "gk-set-save", "gk-dive-save",
+    "def-intercept", "defending-interception-and-blocks", "gk-set-save", "gk-dive-save",
 };
 const int kTechniqueCodeCount = static_cast<int>(sizeof(kTechniqueCodes) / sizeof(kTechniqueCodes[0]));
 
@@ -27,10 +27,10 @@ TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, int team, Fixed6
         case Done::HeadClear: t.primary = "def-header-clear"; break;
         case Done::HeadNod: t.primary = "header-flick"; break;
         case Done::TackleWon: case Done::TackleLost: t.primary = "defending-tackles-and-duels"; return t;
-        case Done::Receive: t.primary = "receiving"; return t;
+        case Done::Receive: return t;   // counted by the harness per pass aimed at a mate (StatsBomb's ball receipt), not here
         case Done::Intercept: t.primary = "def-intercept"; return t;
         case Done::Block: t.primary = "defending-interception-and-blocks"; return t;
-        case Done::KeeperSave: t.primary = r.dive ? "gk-dive-save" : "gk-set-save"; return t;
+        case Done::KeeperSave: if (r.on_target) t.primary = r.dive ? "gk-dive-save" : "gk-set-save"; return t;   // on target only (StatsBomb)
         case Done::Kick: break;
     }
     if (r.done != Done::Kick) { if (r.duel) t.second = "def-aerial-duel"; return t; }
@@ -54,7 +54,7 @@ TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, int team, Fixed6
         return t;
     }
     const Fixed64 len = r.carry_m > 0 ? Fixed64::fromInt(r.carry_m) : math::length(math::Vec2{r.to.x - r.from.x, r.to.y - r.from.y});
-    if (r.die) t.primary = "pass-through";
+    if (r.die) t.primary = r.beyond_line ? "pass-through" : "pass-leading";   // through = past their second-last man
     else if (loft) t.primary = len < Fixed64::fromInt(25) ? "pass-chip" : "pass-lofted-long";
     else if (len < Fixed64::fromInt(15)) t.primary = "pass-push-short";
     else if (len < Fixed64::fromInt(30)) t.primary = "pass-driven-medium";

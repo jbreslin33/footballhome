@@ -98,6 +98,8 @@ struct ActionRecord {
     bool first_time = false, die = false, weak = false, aimed = false, duel = false, glance = false;
     bool ok = true;                     // a receive kept / an interception kept / a save held (false: it bobbled away)
     bool dive = false;                  // a keeper's save made in a dive
+    bool beyond_line = false;           // a kick sent past the opponents' second-last man (a through ball, if weighted to die)
+    bool on_target = false;             // a save: the shot was going in (between the posts, under the bar) when he touched it
     MatchEventType restart = MatchEventType::FullTime;   // the held restart it was taken from; FullTime = open play
     std::int32_t carry_m = 0;           // a pass's weight / a loft's first bounce (m); 0 = none
     math::Vec2 from{};                  // where it was struck
@@ -132,7 +134,8 @@ public:
     // pass another; unset (a human's press), the kick goes where he pushes.
     void setAction(SlotIndex slot, Action action, std::uint8_t carry_m = 0,
                    std::uint8_t pass_to = 0xFF, bool first_time = false,
-                   const math::Vec2* aim = nullptr, math::Fixed64 aim_z = math::Fixed64::zero(), bool die = false);
+                   const math::Vec2* aim = nullptr, math::Fixed64 aim_z = math::Fixed64::zero(), bool die = false,
+                   std::uint16_t tq_scale_milli = 1000);   // R3: his rating for THIS kick's technique, as an error scale (1000 = ×1)
 
     // Spawn/reset placement (scenario setup, not gameplay). `face` is the
     // initial kick/carry direction (toward the opponent goal).
@@ -362,6 +365,7 @@ private:
     std::vector<math::Fixed64> aim_z_;   // G5.37: an aimed shot's height at its aim point
     std::vector<std::uint8_t> first_time_; // latched with the action (G4.95)
     std::vector<std::uint8_t> die_;        // latched with the action (G5.57)
+    std::vector<std::uint16_t> tq_scale_;  // R3: latched with the action — the kick's technique error scale (×1000; 1000 = ×1)
     std::vector<std::uint8_t> pass_to_;   // latched with the action (G4.81)
     std::vector<bool>        keeper_;
     Locomotion loco_;
@@ -486,6 +490,7 @@ private:
         SlotIndex slot = 0xFF; Action act = Action::None; std::uint8_t carry_m = 0, pass_to = 0xFF, first_time = 0, die = 0, has_aim = 0, foot = 0;
         math::Vec2 aim{}; math::Fixed64 aim_z{}; std::uint64_t since = 0, until = 0;
         math::Vec2 mate_at{};   // where his intended receiver stood when he asked (he re-reads him as he strikes)
+        std::uint16_t tq_scale = 1000;   // R3
     } pend_;
     bool kicks_on_ = true, last_kick_weak_ = false, first_touch_on_ = false;   // first_touch: G5.80, off (§8.181)
     std::uint32_t first_touches_ = 0;

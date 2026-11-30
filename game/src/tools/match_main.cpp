@@ -1554,6 +1554,7 @@ int main(int argc, char** argv) {
                         if (blk2) { ++S.tl_b[tb][d]; S.tl_o[tb][d] += W.outStage() != 0 || W.restartTeam() != 0xFF; const double dd = std::hypot(W.deflectedAt().x.toDouble() - rel.x, W.deflectedAt().y.toDouble() - rel.y); ++S.tl_d[tb][dd < 2 ? 0 : dd < 4 ? 1 : 2]; }
                     }
                 }
+                if (rel.to >= 0) { ++S.tq_n["receiving"]; if (ok) ++S.tq_ok["receiving"]; }   // R2: StatsBomb's ball receipt — every pass aimed at a mate, kept or not
                 ++S.passes; ++S.side_pass[rel.team & 1]; if (rel.x * (rel.team == 0 ? 1.0 : -1.0) + hx < 63) ++S.ppda_pass[rel.team & 1]; if (ok) ++S.pass_ok;   // §8.339: completed counted on the same cut as tried (it took in clearances and no-kick releases that reached a mate), and not when their man got a body to it
                 {   // §8.333 MIDFIELD LOSSES (benchmarks_statsbomb_midloss.py): open-play passes by the kick's m off the line attacked
                     const double tl = hx - rel.x * sg;

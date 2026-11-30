@@ -30,6 +30,7 @@ World::World(SlotIndex player_count, Fixed64 max_speed,
       aim_z_(player_count),
       first_time_(player_count, 0),
       die_(player_count, 0),
+      tq_scale_(player_count, 1000),
       pass_to_(player_count, 0xFF),
       bodies_(player_count),
       feet_(player_count),
@@ -97,13 +98,14 @@ void World::setIntent(SlotIndex slot, const MoveIntent& intent) {
 }
 
 void World::setAction(SlotIndex slot, Action action, std::uint8_t carry_m,
-                      std::uint8_t pass_to, bool first_time, const Vec2* aim, Fixed64 aim_z, bool die) {
+                      std::uint8_t pass_to, bool first_time, const Vec2* aim, Fixed64 aim_z, bool die, std::uint16_t tq_scale_milli) {
     if (slot >= actions_.size()) return;
     if (action == Action::None) return;  // only non-None latches
     actions_[slot] = action;
     carry_m_[slot] = carry_m;
     first_time_[slot] = first_time ? 1 : 0;
     die_[slot] = die ? 1 : 0;
+    tq_scale_[slot] = tq_scale_milli;
     pass_to_[slot] = pass_to;
     has_aim_[slot] = aim ? 1 : 0;
     if (aim) aim_[slot] = *aim;
@@ -472,7 +474,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         if (pend_.act != Action::None && (pend_.slot != kicker || clock_.tick() > pend_.until)) pend_.act = Action::None;
         if (actions_[kicker] == Action::None && pend_.act != Action::None) {
             actions_[kicker] = pend_.act; carry_m_[kicker] = pend_.carry_m; pass_to_[kicker] = pend_.pass_to;
-            first_time_[kicker] = pend_.first_time; die_[kicker] = pend_.die; has_aim_[kicker] = pend_.has_aim;
+            first_time_[kicker] = pend_.first_time; die_[kicker] = pend_.die; has_aim_[kicker] = pend_.has_aim; tq_scale_[kicker] = pend_.tq_scale;
             aim_[kicker] = pend_.aim; aim_z_[kicker] = pend_.aim_z;
         } else if (actions_[kicker] != Action::None && pend_.act != Action::None &&
                    (actions_[kicker] != pend_.act || carry_m_[kicker] != pend_.carry_m)) {
@@ -528,6 +530,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 pend_ = PendingKick{kicker, act, carry_m_[kicker], pass_to_[kicker], first_time_[kicker], die_[kicker], has_aim_[kicker],
                                     chooseFoot(kicker), aim_[kicker], aim_z_[kicker], clock_.tick(), clock_.tick() + static_cast<std::uint64_t>(kick_wait_max_)};
                 if (pend_.pass_to < players_.size()) pend_.mate_at = Vec2{players_[pend_.pass_to].pos.x, players_[pend_.pass_to].pos.y};
+                pend_.tq_scale = tq_scale_[kicker];   // R3
             }
             kfoot = pend_.foot;
             const Vec2 db{ball_.pos.x - o.pos.x, ball_.pos.y - o.pos.y};
@@ -594,6 +597,10 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 else if (act == Action::LoftedKick)
                     kind_scale = Fixed64::fromFraction(5, 4);
                 if (first_time) kind_scale = kind_scale * Fixed64::fromFraction(3, 2);   // G4.95 [FH]
+                // R3 (11/30, a rating for every action): his rating for THIS kick's technique (GameServer names it from the
+                // orders, TechniqueOf) — 50 = ×1, 100 = ×0.5, 0 = ×1.5. 1000 (no rating / switched off) = as before.
+                const Fixed64 tq = Fixed64::fromFraction(tq_scale_[kicker], 1000);
+                kind_scale = kind_scale * tq;
                 // Shooting is HARD at any level: a flat +5 degrees of
                 // match-pressure error on shots, on top of level error.
                 // (18 m/s strikes at 1-degree error converted like
@@ -613,10 +620,10 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 const Fixed64 sn = math::fx_sin(ang);
                 dir = Vec2{dir.x * c - dir.y * sn, dir.x * sn + dir.y * c};
                 power_scale = Fixed64::one() +
-                    n2 * Fixed64::fromFraction(
+                    n2 * tq * Fixed64::fromFraction(
                              shot && lv.shot_power_err_pct >= 0 ? lv.shot_power_err_pct
                                                                 : lv.kick_power_err_pct,
-                             100);
+                             100);   // R3: × his technique scale too
             }
             // G5.8 (§8.106): a clearance (first time, lofted) is hurried and
             // hit for safety, not placed: physics.kick.clear_err_deg either
@@ -701,6 +708,16 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 r.restart = held ? kind : MatchEventType::FullTime; r.carry_m = carry_m_[kicker];
                 r.from = Vec2{o.pos.x, o.pos.y}; r.speed = math::length(Vec2{ball_.vel.x, ball_.vel.y}); r.rise = ball_.vel.z;
                 r.to = carry_m_[kicker] > 0 ? Vec2{o.pos.x + dir.x * Fixed64::fromInt(carry_m_[kicker]), o.pos.y + dir.y * Fixed64::fromInt(carry_m_[kicker])} : r.from;
+                {   // past their second-last man (the offside line's man, Law 11) — a through ball when weighted to die
+                    const Fixed64 sg = players_[kicker].team == 0 ? Fixed64::one() : -Fixed64::one();
+                    Fixed64 d1 = -Fixed64::fromInt(999), d2 = -Fixed64::fromInt(999);   // deepest two of theirs, along our attack
+                    for (SlotIndex j = 0; j < players_.size(); ++j) {
+                        if (players_[j].team == players_[kicker].team) continue;
+                        const Fixed64 v = players_[j].pos.x * sg;
+                        if (v > d1) { d2 = d1; d1 = v; } else if (v > d2) d2 = v;
+                    }
+                    r.beyond_line = r.to.x * sg > d2;
+                }
                 action_log_.push_back(r);
             }
             ball_.owner.reset();
@@ -1484,9 +1501,21 @@ void World::recordTouch(SlotIndex slot, bool ok) {
     const bool ours = ball_.last_kicker < players_.size() && players_[ball_.last_kicker].team == players_[slot].team;
     ActionRecord r;
     r.slot = static_cast<std::uint8_t>(slot); r.ok = ok; r.from = Vec2{ball_.pos.x, ball_.pos.y};
-    if (shot && keeper_[slot]) { r.done = Done::KeeperSave; r.dive = players_[slot].dive_ticks > 0; }
+    if (shot && keeper_[slot]) {
+        r.done = Done::KeeperSave; r.dive = players_[slot].dive_ticks > 0;
+        // going in? the ball's line carried on to his goal line: between the posts, under the bar (gravity left out — a touch
+        // from the line, the drop is centimetres)
+        const Fixed64 gx = players_[slot].team == 0 ? -half_x_ : half_x_;
+        if (ball_.vel.x.raw != 0 && (gx - ball_.pos.x).raw * ball_.vel.x.raw > 0) {
+            const Fixed64 t = (gx - ball_.pos.x) / ball_.vel.x;
+            const Fixed64 y = ball_.pos.y + ball_.vel.y * t, z = ball_.pos.z + ball_.vel.z * t;
+            r.on_target = math::fx_abs(y) < Fixed64::fromFraction(366, 100) && z < Fixed64::fromFraction(244, 100);
+        }
+    }
     else if (pass && ours) r.done = Done::Receive;
-    else if (pass && !ours && ball_.last_kicker < players_.size()) r.done = Done::Intercept;
+    // StatsBomb's interception: a pass AIMED at a man, taken before it reached him; an over-hit ball into space picked
+    // up is a ball recovery (not named yet)
+    else if (pass && !ours && ball_.last_kicker < players_.size() && ball_.pass_to != 0xFF) r.done = Done::Intercept;
     else return;   // a loose ball (a recovery) — not named yet
     action_log_.push_back(r);
 }
