@@ -87,6 +87,16 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
             for (int m : ps.triggers) if (m > 0) { mp.setMilli(k + "trigger_" + n + std::to_string(m), 1000); ++trig; }
             for (int m : ps.shadows) if (m > 0) { mp.setMilli(k + "shadow_" + n + std::to_string(m), 1000); ++hide; }
         }
+        if (cfg_.model_params.fixed("physics.plan.mined", 1000).raw > 0) {   // mig 5132: the club's mined pieces (its 2015/16 manager's patterns) → the block (dpiece.t<team>.*); physics.plan.mined=0 = off (A/B)
+            const auto pieces = persistence::loadEnginePieces(*db, team[t]->name);
+            const std::string d = "dpiece.t" + std::to_string(t) + ".";
+            for (const auto& pc : pieces) {
+                const std::string sk = std::to_string(pc.their_role) + "_" + std::to_string(pc.zone) + "_" + std::to_string(pc.lane) + "_" + std::to_string(pc.moment);
+                if (pc.hold) mp.setMilli(d + "hold_" + sk, pc.p_milli);
+                else if (pc.our_role >= 0) mp.setMilli(d + "go_" + sk + "_" + std::to_string(pc.our_role), pc.p_milli);
+            }
+            if (!pieces.empty()) std::printf("fh-game: %s plays %zu mined piece(s) of its manager\n", team[t]->name.c_str(), pieces.size());
+        }
         {   // mig 5126: the plan's press intensity (Klopp: presser 25 % closer, his own 40 % trap share)
             const auto vars = persistence::loadPlanVars(*db, team[t]->name);
             if (const auto it = vars.find("press_stand_off_x"); it != vars.end()) mp.setMilli(k + "stand_off_x", it->second);
@@ -98,6 +108,28 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
                     team[t]->name.c_str(), plan->plan.c_str(), spec[1 - t]->code.c_str(), moved,
                     fits ? "" : (" (plan drawn on " + plan->board + ", team plays " + spec[t]->code + ": spots kept)").c_str(),
                     named, trig, hide, plan->engage_m, plan->line_shift_m);
+    }
+}
+
+// Mig 5132 — the report back: per club, each mined piece's chances / firings / balls won back in the match just played,
+// added to game_piece_engine_usage (the 🛡 Game models page shows them next to the real numbers). Then the counters
+// start again with the next brain.
+void GameServer::reportPieceUsage() {
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db || !cfg_.report_usage) return;
+    for (int t = 0; t < 2; ++t) {
+        if (usage_team_[t].empty()) continue;
+        std::vector<persistence::PieceUsage> rows;
+        for (int k = 0; k < ai::BlockParams::kDpKeys; ++k) {
+            const auto ch = brain_.block().dpChances(t, k);
+            if (!ch) continue;
+            const bool hold = k >= ai::BlockParams::kDpSit * 6;
+            const int sit = hold ? k - ai::BlockParams::kDpSit * 6 : k / 6;
+            rows.push_back(persistence::PieceUsage{sit / 12, (sit / 4) % 3, (sit / 2) % 2, sit % 2, hold, hold ? -1 : k % 6,
+                                                   ch, brain_.block().dpFired(t, k), brain_.block().dpWon(t, k)});
+        }
+        persistence::addPieceUsage(*db, usage_team_[t], rows);
+        usage_team_[t].clear();
     }
 }
 
@@ -176,9 +208,11 @@ void GameServer::applyRatings(const core::PlayerSkill& league) {
 }
 
 void GameServer::startMatch() {
+    reportPieceUsage();   // mig 5132: what the last match did with the mined pieces → the DB (the page shows engine next to real)
     ai::FormationSpec form_home = cfg_.formation_home, form_away = cfg_.formation_away;
     core::ModelParams brain_params = cfg_.model_params;
     applyPlans(form_home, form_away, brain_params);
+    usage_team_[0] = cfg_.roster_home.name; usage_team_[1] = cfg_.roster_away.name;   // mig 5132: who to report for
     applyPieces(brain_params);   // mig 5125: the pieces each man does not hold (none = everyone holds everything)
     world_ = core::World{cfg_.slot_count, Fixed64::fromInt(cfg_.max_speed_mps),
                          Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),

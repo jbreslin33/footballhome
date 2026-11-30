@@ -247,6 +247,32 @@ json TacticPlans::taxonomy() {
                                                              'ignores', b.ignores, 'verdict', b.verdict,
                                                              'concepts', (SELECT json_agg(json_build_object('id', x.concept_id, 'effect', x.effect)) FROM game_belief_concepts x WHERE x.belief_id = b.id))
                                            ORDER BY b.sort_order, b.id) FROM game_beliefs b)),
+          -- 👥 Clubs · Managers · Players (mig 5132+, owner 11/29: "club, manager, player pages with all we have on them db,
+          -- c++ machines classes etc"): one key; the sheets join it with the rest of this document.
+          'people', json_build_object(
+            'clubs',   (SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'formation', t.formation_code, 'kit', t.kit_shirt,
+                                                          'plan_class_id', t.plan_class_id, 'manager_model_id', t.manager_model_id,
+                                                          'quality', t.quality) ORDER BY t.name) FROM game_demo_teams t),
+            'spells',  (SELECT json_agg(json_build_object('model_id', s.model_id, 'team_id', s.team_id, 'manager', s.manager,
+                                                          'first', s.first_match, 'last', s.last_match, 'matches', s.matches,
+                                                          'pressures', s.pressures, 'their_third', s.their_third, 'share', s.share_their_third,
+                                                          'counterpress', s.counterpress_pct, 'ppda', s.ppda, 'possession', s.possession,
+                                                          'pieces', (SELECT count(*) FROM game_model_pieces g WHERE g.model_id = s.model_id))
+                                        ORDER BY s.team_id, s.first_match) FROM game_model_spells s),
+            'players', (SELECT json_agg(json_build_object('team_id', p.team_id, 'shirt', p.shirt, 'name', p.name, 'position', p.position,
+                                                          'lineup_slot', p.lineup_slot, 'age', p.age, 'quality', p.quality,
+                                                          'player_class_id', p.player_class_id, 'slot_class_id', p.slot_class_id)
+                                        ORDER BY p.team_id, p.lineup_slot NULLS LAST, p.shirt) FROM game_demo_players p),
+            'missing', (SELECT json_agg(json_build_object('team_id', t.id, 'shirt', m.shirt, 'concept_id', m.concept_id))
+                          FROM game_demo_teams t CROSS JOIN LATERAL game_team_missing_pieces(t.name) m),
+            'player_beliefs', (SELECT json_agg(json_build_object('team_id', team_id, 'shirt', shirt, 'belief_id', belief_id)) FROM game_player_beliefs),
+            'perception', (SELECT json_object_agg(param, value) FROM game_model_params WHERE owner = 'physics' AND code = 'perception'),
+            'usage',   (SELECT json_agg(json_build_object('piece_id', k.piece_id, 'action', k.action, 'p', k.p_milli,
+                                                          'chances', coalesce(u.chances, 0), 'fired', coalesce(u.fired, 0),
+                                                          'won', coalesce(u.won_back, 0), 'matches', coalesce(u.matches, 0)))
+                          FROM game_piece_engine_keys k JOIN game_model_spells s ON s.model_id = k.model_id
+                          LEFT JOIN game_piece_engine_usage u ON u.team_id = s.team_id AND u.their_role = k.their_role AND u.zone = k.zone
+                           AND u.lane = k.lane AND u.moment = k.moment AND u.action = k.action AND u.our_role = coalesce(k.our_role, -1))),
           'machine_states', (SELECT json_agg(json_build_object('id', id, 'machine_id', machine_id, 'code', code, 'title', title,
                                                                'concept_id', concept_id, 'status', status, 'engine', engine_code)
                                              ORDER BY machine_id, sort_order, id) FROM game_machine_states),
@@ -412,6 +438,15 @@ json TacticPlans::conceptBooks(long long conceptId) {
           JOIN coaching_books b ON b.id = p.book_id
          WHERE x.concept_id = $1::int)SQL", {std::to_string(conceptId)});
     return json::parse(r[0]["j"].c_str());
+}
+
+json TacticPlans::playerSheet(long long teamId, long long shirt) {
+    auto* db = Database::getInstance();
+    const auto r = db->query(
+        "SELECT coalesce(json_agg(json_build_object('attribute', r.attribute, 'rating', r.rating, 'rated', r.rated) ORDER BY r.attribute), '[]')::text AS j "
+        "FROM game_demo_teams t CROSS JOIN LATERAL game_team_ratings(t.name) r WHERE t.id = $1::int AND r.shirt = $2::int",
+        {std::to_string(teamId), std::to_string(shirt)});
+    return {{"ratings", r.empty() ? json::array() : json::parse(r[0]["j"].c_str())}};
 }
 
 json TacticPlans::conceptDb(long long conceptId) {

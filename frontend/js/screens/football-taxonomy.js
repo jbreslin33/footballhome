@@ -59,6 +59,10 @@ class FootballTaxonomyScreen extends Screen {
     this.defShow = 'all';   // 🛡 Defending: all | basic | exotic (mig 5117)
     this.defView = 'catalogue';   // 🛡 Defending: catalogue | models | beliefs (mig 5119)
     this.defModel = null;   // 🛡 Game models: the model shown (null = the first with pieces)
+    this.club = null;       // 🏟 Clubs: the club open (game_demo_teams.id)
+    this.plClub = null;     // 🏃 Players: the club filter (null = all)
+    this.player = null;     // 🏃 Players: { team, shirt } open
+    this.playerCache = new Map();   // "team:shirt" → { ratings } (GET /taxonomy/player)
     this.clsTag = '';       // 🧱 Classes: '' = the tree, else a tag (e.g. '9')
     this.clsVs = '';        // 🧱 Classes: the formation we face ('' = any) — vars set against it win (mig 5083)
     this.search = '';
@@ -304,6 +308,12 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'defshow') this.defShow = v;
       else if (k === 'defview') this.defView = v;
       else if (k === 'defmodel') this.defModel = Number(v);
+      else if (k === 'club') { this.club = Number(v) === this.club ? null : Number(v); }
+      else if (k === 'plclub') { this.plClub = v === '' ? null : Number(v); this.player = null; }
+      else if (k === 'player') { const [tm, sh] = v.split(':').map(Number); this.tab = 'players'; this.plClub = tm;
+                                 this.player = this.player && this.player.team === tm && this.player.shirt === sh ? null : { team: tm, shirt: sh };
+                                 if (this.player) this._loadPlayer(tm, sh); }
+      else if (k === 'openmodel') { this.tab = 'defending'; this.defView = 'models'; this.defModel = Number(v); }
       else if (k === 'engine') this.engine = v;
       this._render();
     });
@@ -398,7 +408,7 @@ class FootballTaxonomyScreen extends Screen {
 
   _render() {
     const el = this.find('#tx-body');
-    if (el) el.classList.toggle('wide', this.tab === 'machines' || this.tab === 'defending');
+    if (el) el.classList.toggle('wide', ['machines', 'defending', 'clubs', 'managers', 'players'].includes(this.tab));
     if (!el) return;
     const esc = (v) => this.escapeHtml(String(v == null ? '' : v));
     const head = `<h2 style="margin:0;">${esc(this._t('title'))}</h2>
@@ -411,7 +421,7 @@ class FootballTaxonomyScreen extends Screen {
                   ['styles', this._t('tab_styles'), (d.styles || []).length],
                   ['models', this._t('tab_models'), (d.game_models || []).length],
                   ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['defending', this._t('tab_defending'), ((d.defending || {}).actions || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
+                  ['defending', this._t('tab_defending'), ((d.defending || {}).actions || []).length], ['clubs', this._t('tab_clubs'), (((d.people || {}).clubs) || []).length], ['managers', this._t('tab_managers'), (((d.people || {}).spells) || []).length], ['players', this._t('tab_players'), (((d.people || {}).players) || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
       .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
@@ -423,6 +433,9 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'more') body = this._moreHtml(esc);
     else if (this.tab === 'learning') body = this._learningHtml(esc);
     else if (this.tab === 'defending') body = this._defendingHtml(esc);
+    else if (this.tab === 'clubs') body = this._clubsHtml(esc);
+    else if (this.tab === 'managers') body = this._managersHtml(esc);
+    else if (this.tab === 'players') body = this._playersHtml(esc);
     else if (this.tab === 'machines') body = this._machinesHtml(esc);
     else if (this.tab === 'classes') body = this._classesHtml(esc);
     else body = this._engineHtml(esc);
@@ -505,6 +518,9 @@ class FootballTaxonomyScreen extends Screen {
           ${p.situation && p.trigger ? `<div class="v tx-dim">${esc(p.situation)}</div>` : ''}
           <div class="v"><b>${esc(this._t('def_piece_so'))}:</b> ${esc(p.action || '')}</div>${roles ? `<div class="v">${roles}</div>` : ''}
           ${p.stats ? `<div class="v tx-dim">${esc(this._t('def_piece_stats', { n: p.stats.count, rate: p.stats.rate, league: p.stats.league, won: p.stats.won, source: p.stats.source }))}</div>` : ''}
+          ${(() => { const u = (((this.data.people || {}).usage) || []).find(x => x.piece_id === p.id); if (!u) return '';
+            return `<div class="v" style="color:${u.fired ? '#22c55e' : '#f59e0b'};">${esc(u.matches ? this._t('def_piece_engine', { p: (u.p / 10).toFixed(1), fired: u.fired, chances: u.chances, won: u.fired ? Math.round(100 * u.won / u.fired) : 0, m: u.matches })
+                                                                                     : this._t('def_piece_engine_none', { p: (u.p / 10).toFixed(1) }))}</div>`; })()}
           <div class="c">${cls}</div></details>`;
       }
       html += `</div>`;
@@ -531,6 +547,106 @@ class FootballTaxonomyScreen extends Screen {
       html += `</div>`;
     }
     return html + `</div>`;
+  }
+
+  // ── 🏟 Clubs · 🧑‍💼 Managers · 🏃 Players (owner 11/29: "club, manager, player pages with all we have on them db, c++
+  // machines classes etc" · "this should get updated with engine and vice versa"). One data source (the taxonomy fetch's
+  // `people` + the rest of it); the engine reads the same rows and writes back what it did (game_piece_engine_usage).
+  _people() { return (this.data && this.data.people) || {}; }
+  _spellLine(sp, esc) {
+    return esc(this._t('pp_spell_line', { m: sp.matches, press: sp.pressures, third: sp.their_third, share: sp.share,
+      ppda: sp.ppda, poss: sp.possession, cp: sp.counterpress }));
+  }
+  _clubsHtml(esc) {
+    const P = this._people(), C = P.clubs || [], S = P.spells || [], PL = P.players || [];
+    const cls = new Map((this.data.plan_player_classes || []).map(c => [c.id, c]));
+    const models = new Map((((this.data.defending || {}).models) || []).map(m => [m.id, m]));
+    let html = `<div class="df-lead">${esc(this._t('pp_clubs_lead'))}</div><div class="df-pieces">`;
+    for (const c of C) {
+      const sp = S.filter(x => x.team_id === c.id), open = this.club === c.id, plan = c.plan_class_id && cls.get(c.plan_class_id);
+      const mm = c.manager_model_id && models.get(c.manager_model_id);
+      html += `<div class="df-box ${open ? 'role' : ''}"><button type="button" class="sm-title" data-tx="club" data-v="${c.id}">${esc(c.name)}</button>
+        <div class="tx-dim" style="font-size:0.8rem;">${esc(this._t('pp_club_meta', { f: c.formation || '—', plan: plan ? plan.title : this._t('pp_generic_plan'), n: PL.filter(p => p.team_id === c.id).length }))}</div>`;
+      if (mm) html += `<div style="font-size:0.82rem; margin-top:4px;">${esc(this._t('pp_plays_model'))} <button type="button" class="tx-link" data-tx="openmodel" data-v="${mm.id}">${esc(mm.name)}</button></div>`;
+      for (const x of sp) html += `<div style="font-size:0.8rem; margin-top:4px;"><b>${esc(x.manager)}</b> ${esc(x.first)} → ${esc(x.last)} · ${this._spellLine(x, esc)}${x.pieces ? ` · <button type="button" class="tx-link" data-tx="openmodel" data-v="${x.model_id}">${esc(this._t('pp_pieces', { n: x.pieces }))}</button>` : ''}</div>`;
+      if (open) {
+        html += `<div class="df-job"><div class="df-job-h">${esc(this._t('pp_squad'))}</div>`;
+        for (const p of PL.filter(p => p.team_id === c.id))
+          html += `<div class="df-act"><button type="button" class="tx-link" data-tx="player" data-v="${c.id}:${p.shirt}">${esc(p.shirt + ' · ' + p.name)}</button> <span class="tx-dim">${esc(p.position || '')}</span></div>`;
+        html += `</div>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
+  }
+  _managersHtml(esc) {
+    const P = this._people(), S = P.spells || [], C = new Map((P.clubs || []).map(c => [c.id, c]));
+    let html = `<div class="df-lead">${esc(this._t('pp_managers_lead'))}</div><div class="df-pieces">`;
+    for (const x of [...S].sort((a, b) => (a.manager > b.manager ? 1 : -1))) {
+      const c = C.get(x.team_id);
+      html += `<div class="df-box"><div class="df-word" style="font-size:1rem;">${esc(x.manager)}</div>
+        <div class="tx-dim" style="font-size:0.8rem;">${esc((c ? c.name : '') + ' · ' + x.first + ' → ' + x.last)}</div>
+        <div style="font-size:0.82rem; margin-top:4px;">${this._spellLine(x, esc)}</div>
+        ${x.pieces ? `<button type="button" class="tx-link" data-tx="openmodel" data-v="${x.model_id}">${esc(this._t('pp_pieces', { n: x.pieces }))}</button>` : `<div class="tx-dim" style="font-size:0.78rem;">${esc(this._t('pp_no_pieces'))}</div>`}
+        ${c ? ` · <button type="button" class="tx-link" data-tx="club" data-v="${c.id}">${esc(c.name)}</button>` : ''}</div>`;
+    }
+    return html + `</div>`;
+  }
+  _playersHtml(esc) {
+    const P = this._people(), C = P.clubs || [], PL = P.players || [], ix = this._index();
+    const cls = new Map((this.data.plan_player_classes || []).map(c => [c.id, c]));
+    const beliefs = new Map((((this.data.defending || {}).beliefs) || []).map(b => [b.id, b]));
+    const missing = P.missing || [], pb = P.player_beliefs || [];
+    let html = `<div class="df-lead">${esc(this._t('pp_players_lead'))}</div><div class="tx-pills">`
+      + `<button type="button" class="tx-pill ${this.plClub == null ? 'on' : ''}" data-tx="plclub" data-v="">${esc(this._t('def_all'))}</button>`
+      + C.map(c => `<button type="button" class="tx-pill ${this.plClub === c.id ? 'on' : ''}" data-tx="plclub" data-v="${c.id}">${esc(c.name)}</button>`).join('') + `</div>`;
+    const list = PL.filter(p => this.plClub == null || p.team_id === this.plClub);
+    if (this.player) html += this._playerSheet(esc, cls, beliefs, missing, pb, ix);
+    html += `<div class="df-pieces">`;
+    for (const c of C.filter(c => list.some(p => p.team_id === c.id))) {
+      html += `<div class="df-box"><div class="df-word" style="font-size:1rem;">${esc(c.name)}</div>`;
+      for (const p of list.filter(p => p.team_id === c.id)) {
+        const nm = missing.filter(m => m.team_id === c.id && m.shirt === p.shirt).length, nb = pb.filter(b => b.team_id === c.id && b.shirt === p.shirt).length;
+        const pc = p.player_class_id && cls.get(p.player_class_id);
+        html += `<div class="df-act"><button type="button" class="tx-link" data-tx="player" data-v="${c.id}:${p.shirt}">${esc(p.shirt + ' · ' + p.name)}</button>
+          <span class="tx-dim">${esc([p.position, pc ? pc.title : ''].filter(Boolean).join(' · '))}</span>${nm ? ` <span class="df-badge none">${esc(this._t('pp_missing_n', { n: nm }))}</span>` : ''}${nb ? ` <span class="df-badge off">${esc(this._t('pp_beliefs_n', { n: nb }))}</span>` : ''}</div>`;
+      }
+      html += `</div>`;
+    }
+    return html + `</div>`;
+  }
+  _playerSheet(esc, cls, beliefs, missing, pb, ix) {
+    const P = this._people(), { team, shirt } = this.player;
+    const p = (P.players || []).find(x => x.team_id === team && x.shirt === shirt);
+    if (!p) return '';
+    const club = (P.clubs || []).find(c => c.id === team) || {};
+    const chain = (id) => { const out = []; for (let c = cls.get(id), n = 0; c && n < 8; n++, c = c.parent_id && cls.get(c.parent_id)) out.push(c.title); return out.join(' ← '); };
+    const got = this.playerCache.get(team + ':' + shirt);
+    const ratings = got ? (got.ratings || []).map(r => `<span class="df-vs">${esc(r.attribute + ' ' + r.rating)}${r.rated ? '' : '*'}</span>`).join(' ') : `<span class="tx-dim">${esc(this._t('loading'))}</span>`;
+    const miss = missing.filter(m => m.team_id === team && m.shirt === shirt).map(m => ix.concept.get(m.concept_id)).filter(Boolean).map(c => this._conceptLink(c, esc)).join(' · ');
+    const bel = pb.filter(b => b.team_id === team && b.shirt === shirt).map(b => beliefs.get(b.belief_id)).filter(Boolean).map(b => '“' + esc(b.belief) + '”').join(' · ');
+    const perc = Object.entries(P.perception || {}).map(([k, v]) => `<span class="df-vs">${esc(k + ' ' + v)}</span>`).join(' ');
+    const row = (k, v) => `<div style="display:flex; gap:8px; margin:3px 0;"><b style="flex:0 0 150px;">${esc(this._t(k))}</b><div style="flex:1; min-width:0;">${v}</div></div>`;
+    return `<div class="df-box role" style="margin:8px 0;"><div class="df-word">${esc(p.shirt + ' · ' + p.name)}</div>
+      <div class="tx-dim">${esc([club.name, p.position, p.age ? this._t('pp_age', { a: p.age }) : ''].filter(Boolean).join(' · '))}</div>
+      ${row('pp_class', esc(p.player_class_id ? chain(p.player_class_id) : '—'))}
+      ${row('pp_slot_class', esc(p.slot_class_id ? chain(p.slot_class_id) : this._t('pp_best_role')))}
+      ${row('pp_ratings', ratings + ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('pp_ratings_note'))}</span>`)}
+      ${row('pp_perception', perc + ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('pp_perception_note'))}</span>`)}
+      ${row('pp_pieces_h', miss ? esc(this._t('pp_missing')) + ' ' + miss : esc(this._t('pp_holds_all')))}
+      ${row('pp_beliefs', bel || esc(this._t('pp_no_beliefs')))}
+      ${row('pp_machines', esc(this._t('pp_machines_note', { n: (this.data.machines || []).length })) + ` <button type="button" class="tx-link" data-tx="tab" data-v="machines">${esc(this._t('tab_machines'))}</button>`)}
+      ${club.manager_model_id ? row('pp_model', `<button type="button" class="tx-link" data-tx="openmodel" data-v="${club.manager_model_id}">${esc((((this.data.defending || {}).models || []).find(m => m.id === club.manager_model_id) || {}).name || '')}</button>`) : ''}
+    </div>`;
+  }
+  async _loadPlayer(team, shirt) {
+    const key = team + ':' + shirt;
+    if (this.playerCache.has(key)) return;
+    try {
+      const res = await this.auth.fetch(`/api/tactic-plans/taxonomy/player?team=${team}&shirt=${shirt}`);
+      this.playerCache.set(key, res.ok ? await res.json() : { ratings: [] });
+    } catch (_) { this.playerCache.set(key, { ratings: [] }); }
+    this._render();
   }
 
   // ── 🔀 State machines: the design doc for how a player thinks (game_machines / _states / _transitions,

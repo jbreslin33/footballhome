@@ -106,6 +106,7 @@ void TacticPlansController::registerRoutes(Router& router, const std::string& pr
     router.get (prefix + "/taxonomy",         [this](const Request& r) { return handleTaxonomy(r); });
     router.get (prefix + "/taxonomy/source",  [this](const Request& r) { return handleSource(r); });
     router.get (prefix + "/taxonomy/db",      [this](const Request& r) { return handleConceptDb(r); });
+    router.get (prefix + "/taxonomy/player",  [this](const Request& r) { return handlePlayerSheet(r); });
     router.get (prefix + "/taxonomy/books",   [this](const Request& r) { return handleConceptBooks(r); });
     router.put (prefix + "/taxonomy/principles/:code/verdict", [this](const Request& r) { return handlePrincipleVerdict(r); });
     router.post(prefix + "",                  [this](const Request& r) { return handleCreate(r); });
@@ -206,6 +207,20 @@ Response TacticPlansController::handleConceptDb(const Request& request) {
         return jsonOut(HttpStatus::OK, out);
     } catch (const std::exception& e) {
         std::cerr << "TacticPlansController::handleConceptDb: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
+    }
+}
+
+// GET /taxonomy/player?team=<id>&shirt=<n> — one man's ratings for the 🏃 Players sheet (computing every squad's at once
+// took ~97 s, so the sheet asks when it opens). Staff only, like the db view.
+Response TacticPlansController::handlePlayerSheet(const Request& request) {
+    long long userId = 0;
+    Response error(HttpStatus::OK, "");
+    if (!requireStaff(request, &userId, &error)) return error;
+    try {
+        return jsonOut(HttpStatus::OK, model_->playerSheet(idOf(request.getQueryParam("team")), idOf(request.getQueryParam("shirt"))));
+    } catch (const std::exception& e) {
+        std::cerr << "TacticPlansController::handlePlayerSheet: " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
     }
 }

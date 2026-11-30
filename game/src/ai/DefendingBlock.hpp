@@ -55,6 +55,14 @@ struct BlockParams {
     // the presser's stand-off × this ("plan.t<team>.stand_off_x"; 1 = as fitted) and the team's own trap share
     // ("plan.t<team>.double_team"; 0 = the league dial).
     math::Fixed64 plan_stand_off_x[2]{math::Fixed64::one(), math::Fixed64::one()};
+    // Mig 5132 — a club's MINED pieces (its 2015/16 manager's patterns, game_team_engine_pieces): when their man of role r
+    // receives in zone z (0 their own third, 1 middle, 2 ours) / lane l (0 central, 1 wide) / moment m (0 settled, 1 just
+    // won) — GO: our nearest man of role o goes to him, with probability dp_go / 1000; HOLD: nobody goes for 3 s, dp_hold.
+    // "dpiece.t<team>.go_<r>_<z>_<l>_<m>_<o>" / "dpiece.t<team>.hold_<r>_<z>_<l>_<m>" (×1000). All 0 = none (as before).
+    static constexpr int kDpSit = 6 * 3 * 2 * 2;          // situations
+    static constexpr int kDpKeys = kDpSit * 6 + kDpSit;   // go keys then hold keys
+    std::uint16_t dp_p[2][kDpKeys]{};
+    bool dp_any[2]{};
     // mig 5111: behind the line he contains — his tackle rate × this (1 = as fitted; 0 = never dives in). A real mid block
     // still tackles when it's on: 0 cost ~4 fouls a team-match (8.4 v 12.5 real) and the dead time with them.
     math::Fixed64 plan_contain_tackle = math::Fixed64::one();
@@ -123,6 +131,11 @@ public:
     DefendingBlock() { params_.configure(core::ModelParams{}); double_team_.configure(params_.double_team); }   // the real tables, no DB needed
     void configure(const core::ModelParams& p) { params_.configure(p); double_team_.configure(params_.double_team); }
     const BlockParams& params() const { return params_; }
+    void setMatchSeed(std::uint64_t seed) { match_seed_ = seed; }
+    // Mig 5132 — what the mined pieces did this match, per key (BlockParams::dp_p order): the report back to the DB.
+    std::uint32_t dpChances(int team, int key) const { return dp_chances_[team & 1][static_cast<std::size_t>(key)]; }
+    std::uint32_t dpFired(int team, int key) const { return dp_fired_[team & 1][static_cast<std::size_t>(key)]; }
+    std::uint32_t dpWon(int team, int key) const { return dp_won_[team & 1][static_cast<std::size_t>(key)]; }
     // Each slot's position number (formation_slot_roles; 0 = unknown) — set once by the Brain, read by the plan's methods.
     void setNumber(std::size_t slot, std::int16_t n) { if (slot < 32) number_[slot] = n; }
     int numberOf(int slot) const { return slot >= 0 && slot < 32 ? number_[slot] : 0; }
@@ -179,6 +192,19 @@ public:
 private:
     void assignCover(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                      const std::vector<Role>& role_of_slot);
+    // Mig 5132: the mined pieces this tick (sets pr; counts chances / fired / won back for the report back)
+    void dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
+                    const std::vector<Role>& role_of_slot, int& pr);
+    std::uint64_t match_seed_ = 0;
+    int dp_owner_[2] = {-1, -1};
+    std::uint64_t dp_tick_[2] = {0, 0};
+    int dp_go_[2] = {-1, -1};
+    bool dp_hold_[2] = {false, false};
+    int dp_fired_key_[2] = {-1, -1};
+    std::uint64_t dp_fired_at_[2] = {0, 0};
+    std::uint64_t their_won_at_[2] = {0, 0};
+    int last_owner_team_ = -1;
+    std::array<std::array<std::uint32_t, BlockParams::kDpKeys>, 2> dp_chances_{}, dp_fired_{}, dp_won_{};
     BlockParams params_{};
     std::array<std::int16_t, 32> number_{};
     mutable concepts::MarkingMind mind_[32];   // by our slot (physics.mark.mind)

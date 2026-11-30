@@ -247,3 +247,5 @@ press_plan_contain
 stay_onside
 piece_press_not_held
 press_plan_intensity
+piece_data_go
+piece_data_hold

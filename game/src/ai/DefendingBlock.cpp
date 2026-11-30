@@ -285,6 +285,20 @@ void BlockParams::configure(const core::ModelParams& p) {
     plan_contain_tackle = p.fixed("physics.plan.contain_tackle", 1000);
     for (int t = 0; t < 2; ++t) {
         plan_stand_off_x[t] = p.fixed("plan.t" + std::to_string(t) + ".stand_off_x", 1000);
+        dp_any[t] = false;
+        for (int sit = 0; sit < kDpSit; ++sit) {
+            const int r = sit / 12, z = (sit / 4) % 3, l = (sit / 2) % 2, m = sit % 2;
+            const std::string b = "dpiece.t" + std::to_string(t) + ".";
+            const std::string k = std::to_string(r) + "_" + std::to_string(z) + "_" + std::to_string(l) + "_" + std::to_string(m);
+            for (int o = 0; o < 6; ++o) {
+                const auto v = p.milli(b + "go_" + k + "_" + std::to_string(o), 0);
+                dp_p[t][sit * 6 + o] = static_cast<std::uint16_t>(v < 0 ? 0 : v > 1000 ? 1000 : v);
+                dp_any[t] = dp_any[t] || v > 0;
+            }
+            const auto h = p.milli(b + "hold_" + k, 0);
+            dp_p[t][kDpSit * 6 + sit] = static_cast<std::uint16_t>(h < 0 ? 0 : h > 1000 ? 1000 : h);
+            dp_any[t] = dp_any[t] || h > 0;
+        }
         double_team.team_share[t] = p.fixed("plan.t" + std::to_string(t) + ".double_team", 0);
         no_close_down[t] = 0;
         for (int k = 0; k < 32; ++k)
@@ -510,6 +524,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         else pr = nearest(pr);
         contain_[team & 1] = behind && trig < 0;
     }
+    if (params_.dp_any[team & 1]) dataPieces(team, world, team_of_slot, role_of_slot, pr);
     // [behaviour: piece_press_not_held]
     // Mig 5125 (docs/game-brains.md step 4): the man picked to press does not hold the close-down piece — he does not go,
     // and nobody goes in his place (the owner's striker: "just do nothing when cb has ball"). His normal job runs.
@@ -519,6 +534,77 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         if ((params_.no_close_down[team & 1] >> k) & 1u) { pr = -1; contain_[team & 1] = false; press_flight_[team & 1] = false; }
     }
     assignCover(team, world, team_of_slot, role_of_slot);
+}
+
+
+// [behaviour: piece_data_go]
+// [behaviour: piece_data_hold]
+// Mig 5132 — the club's mined pieces (its 2015/16 manager's patterns): the moment their man receives (a new spell of
+// his), read the situation the way the miner did — his role, the zone and lane from HIS side, settled or just won — and
+// roll once: HOLD (nobody goes for 3 s) or GO (our nearest man of the piece's role, within 25 m of the ball, goes to
+// him), each only as often as the team did it ABOVE the league (game_team_engine_pieces). Counts every chance, every
+// firing and every ball won back within 5 s for the report back (GameServer → game_piece_engine_usage).
+void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
+                                const std::vector<Role>& role_of_slot, int& pr) {
+    const int t = team & 1;
+    const auto& ball = world.ball();
+    const std::uint64_t now = world.tickCount();
+    const int owner_team = ball.owner ? static_cast<int>(team_of_slot[*ball.owner]) : -1;
+    if (owner_team >= 0 && owner_team != static_cast<int>(team) && last_owner_team_ != owner_team) their_won_at_[t] = now;
+    if (owner_team >= 0) last_owner_team_ = owner_team;
+    // won back within 5 s of a firing
+    if (dp_fired_key_[t] >= 0) {
+        if (owner_team == static_cast<int>(team) && now - dp_fired_at_[t] <= 150) { ++dp_won_[t][static_cast<std::size_t>(dp_fired_key_[t])]; dp_fired_key_[t] = -1; }
+        else if (now - dp_fired_at_[t] > 150) dp_fired_key_[t] = -1;
+    }
+    if (!inPlay(world) || owner_team < 0 || owner_team == static_cast<int>(team) || world.isKeeper(*ball.owner)) {
+        if (owner_team == static_cast<int>(team)) { dp_go_[t] = -1; dp_hold_[t] = false; }
+        return;
+    }
+    const int car = static_cast<int>(*ball.owner);
+    const std::uint64_t got = world.ownedAtTick();
+    if (dp_owner_[t] != car || dp_tick_[t] != got) {   // their man just received: a new spell
+        dp_owner_[t] = car; dp_tick_[t] = got; dp_go_[t] = -1; dp_hold_[t] = false;
+        const auto& cp = world.player(*ball.owner).pos;
+        const Fixed64 csg = owner_team == 0 ? Fixed64::one() : -Fixed64::one();       // he attacks +x when his team is 0
+        const Fixed64 from_own = cp.x * csg + world.pitchHalfX();                      // metres from HIS goal line
+        const int r = static_cast<int>(role_of_slot[static_cast<std::size_t>(car)]);
+        const int z = from_own < Fixed64::fromInt(35) ? 0 : from_own < Fixed64::fromInt(70) ? 1 : 2;
+        const int l = math::fx_abs(cp.y) > Fixed64::fromFraction(2016, 100) ? 1 : 0;
+        const int m = now - their_won_at_[t] <= 150 ? 1 : 0;
+        const int sit = ((r * 3 + z) * 2 + l) * 2 + m;
+        const int hk = BlockParams::kDpSit * 6 + sit;
+        for (int o = 0; o < 6; ++o) if (params_.dp_p[t][sit * 6 + o]) ++dp_chances_[t][static_cast<std::size_t>(sit * 6 + o)];
+        if (params_.dp_p[t][hk]) ++dp_chances_[t][static_cast<std::size_t>(hk)];
+        const auto roll = [&](std::uint8_t ch) {
+            return ((core::detNoise(match_seed_, got, static_cast<std::uint8_t>(car), ch) + Fixed64::one()) * Fixed64::fromFraction(1, 2)).raw
+                   * 1000 / Fixed64::one().raw;   // 0 … 999
+        };
+        if (params_.dp_p[t][hk] && roll(static_cast<std::uint8_t>(140 + t)) < params_.dp_p[t][hk]) {
+            dp_hold_[t] = true; ++dp_fired_[t][static_cast<std::size_t>(hk)]; dp_fired_key_[t] = hk; dp_fired_at_[t] = now;
+        } else {
+            const std::int64_t u = roll(static_cast<std::uint8_t>(150 + t));
+            std::int64_t acc = 0;
+            for (int o = 0; o < 6; ++o) {
+                const int gk = sit * 6 + o;
+                if (!params_.dp_p[t][gk]) continue;
+                acc += params_.dp_p[t][gk];
+                if (u >= acc) continue;
+                int best = -1; Fixed64 bd{};
+                const Vec3 bp{ball.pos.x, ball.pos.y, Fixed64::zero()};
+                for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+                    if (team_of_slot[j] != team || world.isKeeper(j) || static_cast<int>(role_of_slot[j]) != o) continue;
+                    const Fixed64 d = distSq(world.player(j).pos, bp);
+                    if (d > Fixed64::fromInt(625)) continue;   // within 25 m
+                    if (best < 0 || d < bd) { best = j; bd = d; }
+                }
+                if (best >= 0) { dp_go_[t] = best; ++dp_fired_[t][static_cast<std::size_t>(gk)]; dp_fired_key_[t] = gk; dp_fired_at_[t] = now; }
+                break;
+            }
+        }
+    }
+    if (dp_hold_[t] && now - dp_tick_[t] < 90) pr = -1;
+    else if (dp_go_[t] >= 0) pr = dp_go_[t];
 }
 
 namespace {

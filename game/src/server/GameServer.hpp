@@ -66,6 +66,7 @@ public:
         // (tests, DB-down boots).
         std::optional<persistence::DbConfig> db;
         std::optional<persistence::DbConfig> plan_db;   // mig 5090: where plans are read (the harness: GAME_PLAN_DB); none = db
+        bool report_usage = true;   // mig 5132: write mined-piece usage back after each match (the harness: GAME_REPORT_USAGE=1 only)
         // The physics and player-state numbers (game_model_params); empty = code defaults.
         core::ModelParams model_params;
         // G4.88 (mig 822): the match officials — empty = a 50-rated crew.
@@ -82,7 +83,7 @@ public:
     };
 
     GameServer(Config cfg, net::INetworkTransport& transport);
-    virtual ~GameServer() = default;
+    virtual ~GameServer() { reportPieceUsage(); }   // mig 5132: the last match's mined-piece usage
 
     // Advance one tick and broadcast one snapshot. The caller owns pacing.
     void tickOnce();
@@ -101,6 +102,7 @@ public:
     const std::vector<ai::Orders>& lastOrders() const noexcept { return last_orders_; }
     const std::vector<core::MatchEvent>& lastEvents() const noexcept { return last_events_; }
     const ai::Brain& brain() const noexcept { return brain_; }
+    void reportPieceUsage();   // mig 5132: this match's mined-piece usage → game_piece_engine_usage (also the harness, after each match)
 
     // Exposed for tests.
     bool slotClaimedBy(std::uint8_t slot, ClientId client) const;
@@ -122,6 +124,7 @@ protected:
     void startMatch();
     void applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, core::ModelParams& mp);   // mig 5088
     void applyPieces(core::ModelParams& mp);   // mig 5125: pieces each man does not hold → brain params
+    std::string usage_team_[2];   // mig 5132: the clubs whose mined-piece usage the next report covers
     void applyRatings(const core::PlayerSkill& league);   // mig 5093
     void practiceStart();   // the goal kick, the pre-roll, then paused
     // Trainer step 3: STEP plays to the next pass, then pauses. 0 = not stepping; 1 = the

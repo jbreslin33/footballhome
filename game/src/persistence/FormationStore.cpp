@@ -345,6 +345,44 @@ std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std:
     return out;
 }
 
+std::vector<EnginePiece> loadEnginePieces(const DbConfig& cfg, const std::string& team_name) {
+    std::vector<EnginePiece> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_proc WHERE proname = 'game_team_engine_pieces'").empty()) return out;
+        for (const auto& r : tx.exec_params("SELECT their_role, zone, lane, moment, action, coalesce(our_role, -1), p_milli "
+                                            "FROM game_team_engine_pieces($1)", team_name))
+            out.push_back(EnginePiece{r[0].as<int>(), r[1].as<int>(), r[2].as<int>(), r[3].as<int>(),
+                                      r[4].as<std::string>() == "hold", r[5].as<int>(), r[6].as<int>()});
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: engine pieces for '%s' load failed: %s\n", team_name.c_str(), e.what());
+    }
+    return out;
+}
+
+void addPieceUsage(const DbConfig& cfg, const std::string& team_name, const std::vector<PieceUsage>& rows) {
+    if (rows.empty()) return;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_piece_engine_usage'").empty()) return;
+        for (const auto& u : rows)
+            tx.exec_params("INSERT INTO game_piece_engine_usage (team_id, their_role, zone, lane, moment, action, our_role, chances, fired, won_back, matches) "
+                           "SELECT id, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1 FROM game_demo_teams WHERE name = $1 "
+                           "ON CONFLICT (team_id, their_role, zone, lane, moment, action, our_role) DO UPDATE SET "
+                           "chances = game_piece_engine_usage.chances + EXCLUDED.chances, fired = game_piece_engine_usage.fired + EXCLUDED.fired, "
+                           "won_back = game_piece_engine_usage.won_back + EXCLUDED.won_back, matches = game_piece_engine_usage.matches + 1, updated_at = now()",
+                           team_name, u.their_role, u.zone, u.lane, u.moment, std::string(u.hold ? "hold" : "go"), u.our_role,
+                           static_cast<std::int64_t>(u.chances), static_cast<std::int64_t>(u.fired), static_cast<std::int64_t>(u.won));
+        tx.commit();
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: piece usage for '%s' write failed: %s\n", team_name.c_str(), e.what());
+    }
+}
+
 std::vector<RatingEffect> loadRatingEffects(const DbConfig& cfg) {
     std::vector<RatingEffect> out;
     try {

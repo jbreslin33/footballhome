@@ -53,7 +53,7 @@ public:
     Brain& operator=(const Brain& o);
 
     void setModelParams(const core::ModelParams& p);
-    void setMatchSeed(std::uint64_t seed) { match_seed_ = seed; }
+    void setMatchSeed(std::uint64_t seed) { match_seed_ = seed; block_.setMatchSeed(seed); }
     // A restart shape (G4.58): while `team`'s dead ball waits, each listed slot
     // holds his mark facing the ball (the taker plays as usual).
     void setRestartShape(std::uint8_t team, std::vector<std::pair<std::uint8_t, math::Vec2>> marks) {

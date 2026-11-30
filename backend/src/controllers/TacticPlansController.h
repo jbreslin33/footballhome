@@ -23,6 +23,7 @@ private:
     Response handleTaxonomy(const Request& request);     // moments → principles → concepts, and how far each reaches
     Response handleSource(const Request& request);
     Response handleConceptDb(const Request& request);
+    Response handlePlayerSheet(const Request& request);
     Response handleConceptBooks(const Request& request);   // book patterns tagged with a concept
     Response handlePrincipleVerdict(const Request& request);  // PUT /taxonomy/principles/:code/verdict (mig 1933)
     Response handleList(const Request& request);         // every plan (the teaching room picker)

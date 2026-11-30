@@ -270,6 +270,7 @@ int main(int argc, char** argv) {
     // Mig 5090: GAME_PLAN_DB = the database the teams' PLANS come from (the club DB), physics staying in POSTGRES_DB —
     // with GAME_PARAMS=physics.plan.drive=1 the match plays its plans; without, nothing changes.
     if (const char* pdb = std::getenv("GAME_PLAN_DB")) { persistence::DbConfig pc = db; pc.dbname = pdb; base.plan_db = pc; }
+    base.report_usage = std::getenv("GAME_REPORT_USAGE") != nullptr;   // mig 5132: harness runs write mined-piece usage only when asked
     if (const char* gp = std::getenv("GAME_PARAMS")) {
         std::string s = gp;
         std::size_t at = 0;
