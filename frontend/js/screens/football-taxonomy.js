@@ -504,6 +504,7 @@ class FootballTaxonomyScreen extends Screen {
           <div class="v"><b>${esc(this._t('def_piece_when'))}:</b> ${esc(p.trigger || p.situation || '')}</div>
           ${p.situation && p.trigger ? `<div class="v tx-dim">${esc(p.situation)}</div>` : ''}
           <div class="v"><b>${esc(this._t('def_piece_so'))}:</b> ${esc(p.action || '')}</div>${roles ? `<div class="v">${roles}</div>` : ''}
+          ${p.stats ? `<div class="v tx-dim">${esc(this._t('def_piece_stats', { n: p.stats.count, rate: p.stats.rate, league: p.stats.league, won: p.stats.won, source: p.stats.source }))}</div>` : ''}
           <div class="c">${cls}</div></details>`;
       }
       html += `</div>`;

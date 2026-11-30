@@ -234,7 +234,10 @@ json TacticPlans::taxonomy() {
                                                              'trigger', coalesce(g.trigger_text, p.trigger_text), 'action', coalesce(g.action, p.outcome),
                                                              'vs', coalesce(g.vs_formation, p.vs_formation),
                                                              'roles', (SELECT json_agg(json_build_object('role', r.role, 'job', r.job) ORDER BY r.sort_order)
-                                                                         FROM coaching_book_pattern_roles r WHERE r.pattern_id = g.pattern_id))
+                                                                         FROM coaching_book_pattern_roles r WHERE r.pattern_id = g.pattern_id),
+                                                             'stats', (SELECT json_build_object('count', st.count, 'rate', st.rate_pct, 'league', st.league_rate_pct,
+                                                                                                'won', st.won_back_pct, 'source', st.source)
+                                                                         FROM game_model_piece_stats st WHERE st.piece_id = g.id))
                                            ORDER BY g.model_id, g.sort_order, g.id)
                              FROM game_model_pieces g LEFT JOIN coaching_book_patterns p ON p.id = g.pattern_id),
             'models',     (SELECT json_agg(json_build_object('id', m.id, 'name', m.name, 'kind', m.kind, 'era', m.era,
