@@ -311,6 +311,10 @@ int main(int argc, char** argv) {
     std::vector<std::string> fixtures;
     ai::Possession::PassDiag s_last_pdiag{};   // §8.284 summed over the matches
 
+    // Mig 5132 calibration (GAME_PIECE_RATES=<path>): per defending club, per mined-piece situation (their role / zone /
+    // lane / moment, the engine's codes) the spells and how many had OUR man of each role make a pressure (this harness's
+    // cut) within 3 s — the engine's own rates, which the pieces are calibrated against.
+    std::map<std::string, std::vector<long>> pr_chances, pr_presses;
     for (int m = 0; m < matches; ++m) {
         server::GameServer::Config cfg = base;
         cfg.match_seed = seed0 + static_cast<std::uint64_t>(m);
@@ -371,6 +375,7 @@ int main(int argc, char** argv) {
         const bool bh_trace = std::getenv("GAME_BEHIND_TRACE") != nullptr;
         struct Bh { bool led = false, space = false; double rd0 = 0, od0 = 0; double tx = 0, ty = 0; bool on = false, geo = false, behind = false, air = false; int team = -1, r = -1, runners = 0, z = 0; long k0 = 0, bk = 0;
                     double line = 0, gap = 0, spd = 0, vx = 0, bx = 0, by = 0, rx = 0, ry = 0, best = 1e9, mrx = 0, mry = 0; } bh;
+        int ps_sit = -1, ps_def = -1; long ps_k0 = 0; unsigned ps_mask = 0; long ps_turn_k[2] = {-1000, -1000};   // mig 5132 calibration spell
         int owner = -1, owner_team = -1; long owner_got = 0; double own_sx = 0, own_px = 0, own_py = 0, own_sy = 0; bool own_pr = false, own_live0 = false; long own_hu = 0; double own_lx = 0, own_ly = 0, own_path = 0, own_v[5] = {}, own_ss = 0, own_e = 0; int own_nv = 0, own_sn = 0;
         double pos_ring[32][31][2] = {}; double own_pre[5] = {}, own_f0 = 0, own_plen = 0, own_ft = 0, last_plen = 0, last_ft = 0, kv0 = 0, own_v0 = 0, own_va = 0, last_v0 = 0, last_va = 0, free_v = 0; int own_got = -1, own_why = 0, kkind = 0, own_kk = 0, last_kk = 0; double hq_tx[32] = {}, hq_ty[32] = {}, hq_bx = 0, hq_by = 0; int hq_own = -1; long hq_k[32] = {}; int hq_b[32] = {}; bool hq_ok[32] = {}; double ring5[32][24][2] = {}, own_fl[5] = {}; long rl_k = -1; bool own_fl_ok = false; double rk_vx[32] = {}, rk_vy[32] = {}, rk_px = 0, rk_py = 0, rl_vx[32] = {}, rl_vy[32] = {}, rl_px = 0, rl_py = 0;   /* §8.237: every man's 0.2 s velocity at the last kick */   // §8.234: every man's last 30 ticks; his pace into the receipt
         bool own_set = false; int own_rk = -1;   // own_rk: §8.248 the restart he has the ball for
@@ -1995,6 +2000,24 @@ int main(int argc, char** argv) {
                             for (int q = 0; q < 5; ++q) { long m = rl_k + std::lround(q * 0.25 * (static_cast<long>(k) - rl_k)); m = (m / 6) * 6; if (m < 6) { own_fl_ok = false; break; }
                                 const auto& a1 = ring5[own][(m / 6) % 24]; const auto& a0 = ring5[own][(m / 6 - 1) % 24]; own_fl[q] = std::hypot(a1[0] - a0[0], a1[1] - a0[1]) / 0.2; } }
                         for (int q = 0; q < 5; ++q) { const auto& a = pos_ring[own][(k - 6 * q) % 31]; const auto& z = pos_ring[own][(k - 6 * q - 6) % 31]; own_pre[q] = std::hypot(a[0] - z[0], a[1] - z[1]) / 0.2; } }
+                    {   // mig 5132 calibration: close the last spell, open this one (their man receives)
+                        const std::string nm[2] = {cfg.roster_home.name, cfg.roster_away.name};
+                        if (ps_sit >= 0) {
+                            auto& ch = pr_chances[nm[ps_def]]; auto& pp = pr_presses[nm[ps_def]];
+                            if (ch.empty()) { ch.assign(72, 0); pp.assign(72 * 6, 0); }
+                            ++ch[static_cast<std::size_t>(ps_sit)];
+                            for (int o = 0; o < 6; ++o) if (ps_mask & (1u << o)) ++pp[static_cast<std::size_t>(ps_sit * 6 + o)];
+                        }
+                        ps_sit = -1;
+                        if (owner_team != q.team) ps_turn_k[q.team & 1] = static_cast<long>(k);
+                        if (W.restartTeam() == 0xFF && W.outStage() == 0 && !W.isKeeper(static_cast<std::uint8_t>(own))) {
+                            const double csg = q.team == 0 ? 1.0 : -1.0, from_own = q.pos.x.toDouble() * csg + hx;
+                            const int r = static_cast<int>(s.brain().roleOf(static_cast<core::SlotIndex>(own)));
+                            const int z = from_own < 35 ? 0 : from_own < 70 ? 1 : 2, l = std::fabs(q.pos.y.toDouble()) > 20.16 ? 1 : 0;
+                            const int mo = static_cast<long>(k) - ps_turn_k[q.team & 1] <= 150 ? 1 : 0;
+                            ps_sit = ((r * 3 + z) * 2 + l) * 2 + mo; ps_def = 1 - (q.team & 1); ps_k0 = static_cast<long>(k); ps_mask = 0;
+                        }
+                    }
                     owner = own; owner_team = q.team; owner_got = k; own_sx = q.pos.x.toDouble(); own_sy = q.pos.y.toDouble(); own_pr = false; own_live0 = W.restartTeam() == 0xFF && W.outStage() == 0;
                     hz_on = hz_rec && W.restartTeam() == 0xFF && W.outStage() == 0 && !W.isKeeper(static_cast<std::uint8_t>(own));
                     if (hz_on) {   // §8.227: where, and pressed (theirs within 2.5 m, StatsBomb's under_pressure ~ 10% of receipts)
@@ -2055,7 +2078,7 @@ int main(int argc, char** argv) {
                     const double dx = c.pos.x.toDouble() - d.pos.x.toDouble(), dy = c.pos.y.toDouble() - d.pos.y.toDouble(), dd = std::hypot(dx, dy);
                     // pressure: within 4.5 m and closing at 1 m/s+, once per man per spell
                     if (dd < 4.5 && dd > 0.01 && (d.vel.x.toDouble() * dx + d.vel.y.toDouble() * dy) / dd >= 1.0 && pressed_in[j] < 0) {
-                        pressed_in[j] = static_cast<long>(k); ++S.press; ++S.side_press[d.team & 1]; if (c.pos.x.toDouble() * (d.team == 0 ? 1.0 : -1.0) > hx - 35) ++S.side_press_hi[d.team & 1]; ++S.press_why[static_cast<int>(s.lastOrders()[j].why)];
+                        pressed_in[j] = static_cast<long>(k); if (ps_sit >= 0 && d.team == ps_def && static_cast<long>(k) - ps_k0 <= 90) ps_mask |= 1u << static_cast<int>(s.brain().roleOf(j)); ++S.press; ++S.side_press[d.team & 1]; if (c.pos.x.toDouble() * (d.team == 0 ? 1.0 : -1.0) > hx - 35) ++S.side_press_hi[d.team & 1]; ++S.press_why[static_cast<int>(s.lastOrders()[j].why)];
                         { const double ctl = hx - c.pos.x.toDouble() * sg; ++S.press_d[ctl < 18 ? 0 : ctl < 35 ? 1 : ctl < 52 ? 2 : ctl < 70 ? 3 : 4]; } if (k - loss_tick[d.team] <= 150) ++S.cpress;
                     }
                     // take-on: a man goal-side within 1.5 m in his 45° cone; done 1 m past him with it
@@ -5999,6 +6022,22 @@ int main(int argc, char** argv) {
         std::printf("   middle on the ball, from our goal: slope %.2f, offset %.1f m\n   each role ahead of the middle, ball 25-75 m off their line:", sl, S.fit_m / n - sl * S.fit_b / n);
         for (int r = 0; r < ai::kRoleCount; ++r) if (S.gap_n[r]) std::printf(" %s %+.1f;", kRoleName[r], S.gap_s[r] / S.gap_n[r]);
         std::printf("\n");
+    }
+    if (const char* pr = std::getenv("GAME_PIECE_RATES")) {   // mig 5132 calibration output
+        if (FILE* f = std::fopen(pr, "w")) {
+            std::fprintf(f, "{");
+            bool first = true;
+            for (const auto& [team, ch] : pr_chances) {
+                std::fprintf(f, "%s\n \"%s\": {\"chances\": [", first ? "" : ",", team.c_str()); first = false;
+                for (std::size_t i = 0; i < ch.size(); ++i) std::fprintf(f, "%s%ld", i ? "," : "", ch[i]);
+                std::fprintf(f, "], \"presses\": [");
+                const auto& pp = pr_presses[team];
+                for (std::size_t i = 0; i < pp.size(); ++i) std::fprintf(f, "%s%ld", i ? "," : "", pp[i]);
+                std::fprintf(f, "]}");
+            }
+            std::fprintf(f, "\n}\n");
+            std::fclose(f);
+        }
     }
     // §8.263 SCORECARD: GAME_SCORECARD=<path> writes the headline numbers as JSON for
     // game/scripts/scorecard.py (real side: benchmarks_statsbomb_scorecard.py). Same cuts as the lines above.
