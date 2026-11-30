@@ -635,9 +635,36 @@ class FootballTaxonomyScreen extends Screen {
       ${row('pp_perception', perc + ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('pp_perception_note'))}</span>`)}
       ${row('pp_pieces_h', miss ? esc(this._t('pp_missing')) + ' ' + miss : esc(this._t('pp_holds_all')))}
       ${row('pp_beliefs', bel || esc(this._t('pp_no_beliefs')))}
+      ${row('pp_brain', got ? this._brainHtml(esc, got.brain, ix, p.name) : `<span class="tx-dim">${esc(this._t('loading'))}</span>`)}
       ${row('pp_machines', esc(this._t('pp_machines_note', { n: (this.data.machines || []).length })) + ` <button type="button" class="tx-link" data-tx="tab" data-v="machines">${esc(this._t('tab_machines'))}</button>`)}
       ${club.manager_model_id ? row('pp_model', `<button type="button" class="tx-link" data-tx="openmodel" data-v="${club.manager_model_id}">${esc((((this.data.defending || {}).models || []).find(m => m.id === club.manager_model_id) || {}).name || '')}</button>`) : ''}
     </div>`;
+  }
+  // 🧠 His brain, slice 1 (mig 5146, game/CONCEPTS.md "The player's brain"): plain words on top — whose answer wins how
+  // often — then the closest calls, then every concept with each layer's offer, where the number comes from (his own
+  // row or his level's default), and the 🗄 DB · 🎮 Game · ⚙️ C++ chips + the machine states that play it.
+  _brainHtml(esc, br, ix, name) {
+    if (!br || !br.concepts) return `<span class="tx-dim">${esc(this._t('pp_brain_none'))}</span>`;
+    const K = new Map((br.kinds || []).map(k => [k.code, k])), kt = (code) => (K.get(code) || {}).title || code;
+    const cs = br.concepts, n = cs.length, by = (w) => cs.filter(c => c.winner === w).length;
+    const rest = [['growing_up', 'pp_brain_rest_habit'], ['past_coach', 'pp_brain_rest_past']].map(([w, t]) => by(w) ? this._t(t, { n: by(w) }) : '').join('');
+    const S = this.data.machine_states || [], M = new Map((this.data.machines || []).map(m => [m.id, m]));
+    const SC = this.data.machine_state_concepts || [];
+    const statesOf = (cid) => S.filter(st => st.concept_id === cid || SC.some(x => x.state_id === st.id && x.concept_id === cid))
+      .map(st => `<button type="button" class="tx-link" data-tx="tab" data-v="machines">${esc(((M.get(st.machine_id) || {}).title || '') + ' → ' + st.title)}</button>`).join(' · ');
+    const offer = (o) => `<span class="df-vs" title="${esc(o.own ? (o.source || '') : this._t('pp_brain_default'))}" style="${o.own ? 'font-weight:700;' : ''}">${esc(kt(o.kind) + ' ' + o.strength)}${o.trained ? ' · ' + esc(this._t('pp_brain_trained', { n: o.trained })) : ''}${o.own ? ' · ' + esc(o.source || this._t('pp_brain_own')) : ''}</span>`;
+    const close = cs.slice(0, 5).map(c => { const cc = ix.concept.get(c.concept_id); const lose = (c.offers || []).filter(o => o.kind !== c.winner).sort((a, b) => b.strength - a.strength)[0];
+      return `<div class="v">${cc ? this._conceptLink(cc, esc) : esc(String(c.concept_id))} — ${esc(this._t('pp_brain_beats', { win: kt(c.winner), ws: c.strength, lose: lose ? kt(lose.kind) : '—', ls: lose ? lose.strength : '—' }))}</div>`; }).join('');
+    const all = cs.map(c => { const cc = ix.concept.get(c.concept_id); const st = statesOf(c.concept_id);
+      return `<div class="df-act" style="padding:6px 0; border-top:1px solid rgba(127,127,127,.2);">
+        <div>${cc ? this._conceptLink(cc, esc) : esc(String(c.concept_id))} → <b>${esc(kt(c.winner))}</b> ${esc(String(c.strength))}${c.runner_up != null ? ` <span class="tx-dim">(${esc(this._t('pp_brain_next', { n: c.runner_up }))})</span>` : ''}</div>
+        <div style="margin:3px 0;">${(c.offers || []).map(offer).join(' ')}</div>
+        ${cc ? this._whereHtml(cc, esc) : ''}${st ? `<div class="tx-dim" style="font-size:0.8rem;">${esc(this._t('pp_brain_state'))}: ${st}</div>` : ''}</div>`; }).join('');
+    return `<div>${esc(this._t('pp_brain_lead', { name, band: (br.band || {}).title || '', coach: by('current_coach'), n, rest }))}</div>
+      <div class="tx-dim" style="font-size:0.8rem; margin:2px 0 6px;">${esc((br.band || {}).plain || '')} · ${esc(this._t('pp_brain_note'))}</div>
+      <div class="tx-dim" style="font-size:0.8rem;">${(br.kinds || []).map(k => `<b>${esc(k.title)}</b>: ${esc(k.plain)}`).join('<br>')}</div>
+      <details style="margin-top:6px;"><summary>${esc(this._t('pp_brain_close'))}</summary>${close}</details>
+      <details style="margin-top:4px;"><summary>${esc(this._t('pp_brain_all', { n }))}</summary>${all}</details>`;
   }
   async _loadPlayer(team, shirt) {
     const key = team + ':' + shirt;

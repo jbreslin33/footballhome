@@ -436,6 +436,14 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    (source kind: habit / past coach / current coach; strength; last
    trained) → effective rating + winning layer per decision. Level bands
    seed default layers so unedited teams are unchanged. Rows, not code.
+   **Built 11/30 (migs 5146–5147):** game_brain_layer_kinds (body caps;
+   growing_up / past_coach / current_coach offer), game_brain_level_bands +
+   game_brain_band_defaults (pro: coach 75 > past 60 > habit 50 = today's
+   game), game_player_brain_layers (his own rows), views
+   game_player_brain_offers / _winner over the 53 concepts the engine plays.
+   Seen on #football-taxonomy → 🏃 Players → a player → 🧠 Brain: plain
+   sentence, closest calls, every concept's layers with 🗄 DB · 🎮 Game ·
+   ⚙️ C++ chips and the machine state. Labels only — slice 4 lets them decide.
 2. **His copy of the team phase.** Each brain switches phase only when
    HIS picture shows the trigger (turnover, press trigger, ball past a
    line), with a recognition lag; team-mates' calls ("press!", "drop!")

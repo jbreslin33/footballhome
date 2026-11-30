@@ -446,7 +446,27 @@ json TacticPlans::playerSheet(long long teamId, long long shirt) {
         "SELECT coalesce(json_agg(json_build_object('attribute', r.attribute, 'rating', r.rating, 'rated', r.rated) ORDER BY r.attribute), '[]')::text AS j "
         "FROM game_demo_teams t CROSS JOIN LATERAL game_team_ratings(t.name) r WHERE t.id = $1::int AND r.shirt = $2::int",
         {std::to_string(teamId), std::to_string(shirt)});
-    return {{"ratings", r.empty() ? json::array() : json::parse(r[0]["j"].c_str())}};
+    // 🧠 Mig 5146 — his brain, slice 1: his level band, the layer kinds, and per brain concept every offering layer's
+    // strength (his own row, else the band's default) and whose answer wins (game_player_brain_winner).
+    const auto b = db->query(R"SQL(
+        SELECT json_build_object(
+          'band', (SELECT json_build_object('code', lb.code, 'title', lb.title, 'plain', lb.plain)
+                     FROM game_demo_teams t JOIN game_brain_level_bands lb ON lb.code = t.level_band WHERE t.id = $1::int),
+          'kinds', (SELECT json_agg(json_build_object('code', code, 'title', title, 'plain', plain, 'offers', offers) ORDER BY sort_order)
+                      FROM game_brain_layer_kinds),
+          'concepts', (SELECT json_agg(json_build_object('concept_id', w.concept_id, 'winner', w.winner, 'strength', w.strength,
+                                                         'runner_up', w.runner_up,
+                                                         'offers', (SELECT json_agg(json_build_object('kind', o.kind, 'strength', o.strength,
+                                                                                    'trained', o.times_trained, 'source', o.source,
+                                                                                    'last', o.last_trained, 'own', o.own_row) ORDER BY o.sort_order)
+                                                                      FROM game_player_brain_offers o
+                                                                     WHERE o.team_id = w.team_id AND o.shirt = w.shirt AND o.concept_id = w.concept_id))
+                                       ORDER BY w.strength - coalesce(w.runner_up, 0), w.concept_id)
+                         FROM game_player_brain_winner w WHERE w.team_id = $1::int AND w.shirt = $2::int))::text AS j
+         WHERE to_regclass('game_player_brain_winner') IS NOT NULL)SQL",
+        {std::to_string(teamId), std::to_string(shirt)});
+    return {{"ratings", r.empty() ? json::array() : json::parse(r[0]["j"].c_str())},
+            {"brain", b.empty() ? json(nullptr) : json::parse(b[0]["j"].c_str())}};
 }
 
 json TacticPlans::conceptDb(long long conceptId) {

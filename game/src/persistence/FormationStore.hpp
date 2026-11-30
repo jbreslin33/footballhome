@@ -113,6 +113,10 @@ std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const st
 // Mig 5126 — a team's plan-wide numeric vars (its plan class and the classes it extends, the nearest wins; position '',
 // any formation): e.g. press_stand_off_x, trap_share. Values ×1000. Empty = none.
 std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std::string& team_name);
+// Mig 5145 — a club's press profile from its 2015/16 manager spell (game_team_press_profiles): the line of engagement (m)
+// and the presser's stand-off × (×1000). Empty = none (the table absent, or the club not fitted).
+struct PressProfile { std::int64_t engage_milli, stand_off_milli; };
+std::optional<PressProfile> loadPressProfile(const DbConfig& cfg, const std::string& team_name);
 // Mig 5132 — a club's mined pieces in the engine's terms (game_team_engine_pieces) and what the engine did with them.
 struct EnginePiece { int their_role, zone, lane, moment; bool hold; int our_role; int p_milli; bool less = false; };   // less: mig 5138
 std::vector<EnginePiece> loadEnginePieces(const DbConfig& cfg, const std::string& team_name);

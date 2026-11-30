@@ -104,6 +104,22 @@ void GameServer::applyPlans(ai::FormationSpec& home, ai::FormationSpec& away, co
         }
         mp.setMilli(k + "engage_m", std::llround(plan->engage_m * 1000));
         mp.setMilli(k + "line_shift_m", std::llround(plan->line_shift_m * 1000));
+        // Mig 5145 — the club's press profile (its 2015/16 manager: PPDA → the presser's stand-off ×, share of pressures in
+        // their third → the line of engagement) gives the plan's own way. physics.press.profiles = 0 (or no row) = the plan's.
+        if (cfg_.model_params.fixed("physics.press.profiles", 0).raw > 0) {
+            if (const auto pp = persistence::loadPressProfile(*db, team[t]->name)) {
+                mp.setMilli(k + "engage_m", pp->engage_milli);
+                mp.setMilli(k + "stand_off_x", pp->stand_off_milli);
+                std::printf("fh-game: %s presses to its 2015/16 profile — engages %lld mm out, stand-off x%lld/1000\n",
+                            team[t]->name.c_str(), static_cast<long long>(pp->engage_milli), static_cast<long long>(pp->stand_off_milli));
+            }
+        }
+        // 11/30 the per-club press sweep (harness only): "physics.press.force_t<team>_{engage_m,line_shift_m,stand_off_x}"
+        // beats the plan, so one side's knob can be measured without writing the club DB.
+        for (const char* v : {"engage_m", "line_shift_m", "stand_off_x"}) {
+            const std::string fk = "physics.press.force_t" + std::to_string(t) + "_" + v;
+            if (cfg_.model_params.has(fk)) mp.setMilli(k + v, cfg_.model_params.milli(fk, 0));
+        }
         std::printf("fh-game: %s plays %s vs %s — %d spot(s) moved%s, %d man pick(s), %d trigger(s), %d angle(s), engages %.1f m out, line %+.1f m\n",
                     team[t]->name.c_str(), plan->plan.c_str(), spec[1 - t]->code.c_str(), moved,
                     fits ? "" : (" (plan drawn on " + plan->board + ", team plays " + spec[t]->code + ": spots kept)").c_str(),

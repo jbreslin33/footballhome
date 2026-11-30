@@ -345,6 +345,22 @@ std::map<std::string, std::int64_t> loadPlanVars(const DbConfig& cfg, const std:
     return out;
 }
 
+std::optional<PressProfile> loadPressProfile(const DbConfig& cfg, const std::string& team_name) {
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_team_press_profiles'").empty()) return std::nullopt;
+        const auto r = tx.exec_params("SELECT round(p.engage_m * 1000)::bigint, round(p.stand_off_x * 1000)::bigint "
+                                      "FROM game_team_press_profiles p JOIN game_demo_teams t ON t.id = p.team_id WHERE t.name = $1", team_name);
+        if (r.empty()) return std::nullopt;
+        return PressProfile{r[0][0].as<std::int64_t>(), r[0][1].as<std::int64_t>()};
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: press profile for '%s' load failed: %s\n", team_name.c_str(), e.what());
+        return std::nullopt;
+    }
+}
+
 std::vector<EnginePiece> loadEnginePieces(const DbConfig& cfg, const std::string& team_name) {
     std::vector<EnginePiece> out;
     try {
