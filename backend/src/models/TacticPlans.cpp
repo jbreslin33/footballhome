@@ -351,6 +351,17 @@ json TacticPlans::taxonomy() {
                                   OR EXISTS (SELECT 1 FROM game_source_formations t WHERE t.source_id = s.id)
                                   OR EXISTS (SELECT 1 FROM game_source_styles t WHERE t.source_id = s.id)
                                   OR EXISTS (SELECT 1 FROM game_models t WHERE t.source_id = s.id)),
+          -- 🏛 Sources (mig 5160, owner 11/30): FIFA + the confederations, and EVERY source with what it gives the taxonomy
+          'bodies', (SELECT json_agg(json_build_object('code', b.code, 'kind', b.kind, 'name', b.name, 'region', b.region, 'status', b.principles_status,
+                                 'source_id', b.source_id, 'url', b.url, 'note', b.note,
+                                 'federations', (SELECT count(*) FROM game_federations f WHERE f.confederation = b.code)) ORDER BY b.sort_order)
+                       FROM game_football_bodies b WHERE to_regclass('game_football_bodies') IS NOT NULL),
+          'all_sources', (SELECT json_agg(json_build_object('id', s.id, 'kind', s.kind, 'title', s.title, 'url', s.url, 'verified', s.verified,
+                                 'p', (SELECT count(*) FROM game_source_principles t WHERE t.source_id = s.id),
+                                 'f', (SELECT count(*) FROM game_source_formations t WHERE t.source_id = s.id),
+                                 's', (SELECT count(*) FROM game_source_styles t WHERE t.source_id = s.id),
+                                 'm', (SELECT count(*) FROM game_models t WHERE t.source_id = s.id)) ORDER BY s.kind, s.title)
+                       FROM game_sources s),
           'federations', (SELECT json_agg(json_build_object('name', name, 'confederation', confederation, 'status', principles_status,
                                  'source_id', source_id, 'url', url, 'note', note) ORDER BY confederation, name) FROM game_federations),
           -- 🧩 Formations (mig 1938): the named systems with popularity, every source's name for them, our board layouts.

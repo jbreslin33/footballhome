@@ -308,6 +308,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'sms') this.smStatus = v;
       else if (k === 'defshow') this.defShow = v;
       else if (k === 'defview') this.defView = v;
+      else if (k === 'srcview') this.srcView = v;
       else if (k === 'defmodel') this.defModel = Number(v);
       else if (k === 'club') { this.club = Number(v) === this.club ? null : Number(v); }
       else if (k === 'plclub') { this.plClub = v === '' ? null : Number(v); this.player = null; }
@@ -421,12 +422,12 @@ class FootballTaxonomyScreen extends Screen {
     // the others, each to be played by the engine): one flat row, no groups. Defending lives in Concepts (out of possession).
     if (this.tab === 'defending') { this.tab = 'concepts'; this.moment = 'out_of_possession'; if (this.defView === 'concepts') this.defView = 'catalogue'; }
     if (this.tab === 'more') this.tab = 'roles';
-    const entities = ['principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
+    const entities = ['sources', 'principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
                       'clubs', 'managers', 'players', 'machines', 'classes', 'engine', 'measures'];
     const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
     // how many of each entity there are (owner 11/30: "every pill should show number of things in there")
     const P = d.people || {};
-    const count = { principles: (d.play_principles || []).length, concepts: (d.concepts || []).length, styles: (d.styles || []).length,
+    const count = { sources: (d.all_sources || []).length, principles: (d.play_principles || []).length, concepts: (d.concepts || []).length, styles: (d.styles || []).length,
                     models: (d.game_models || []).length, formations: (d.formation_families || []).length, roles: (d.roles || []).length,
                     laws: (d.laws || []).length, techniques: (d.techniques || []).filter(t => t.node === 'technique').length,
                     ratings: (d.attributes || []).length, learning: (() => { let n = 0; while (n < 40 && this._t(`lm_s${n + 1}_h`)) n++; return n || null; })(), clubs: (P.clubs || []).length, managers: (P.spells || []).length,
@@ -441,6 +442,7 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'concepts') body = this._conceptsHtml(esc);
     else if (this.tab === 'techniques') body = this._techniquesHtml(esc);
     else if (this.tab === 'ratings') body = this._ratingsHtml(esc);
+    else if (this.tab === 'sources') body = this._sourcesHtml(esc);
     else if (this.tab === 'laws') body = this._lawsHtml(esc);
     else if (this.tab === 'roles') body = this._rolesHtml(esc);
     else if (this.tab === 'measures') body = this._measuresHtml(esc);
@@ -1261,10 +1263,10 @@ class FootballTaxonomyScreen extends Screen {
     const levels = ['all', 'general', 'operational', 'fundamental', 'sub'];
     const n = (l) => l === 'all' ? all.length : all.filter(p => p.level === l).length;
     const pills = levels.map(l => `<button type="button" class="tx-pill ${this.plevel === l ? 'on' : ''}" data-tx="plevel" data-v="${l}">${esc(this._t('pl_' + l))}<span class="n">${n(l)}</span></button>`).join('')
-      + `<button type="button" class="tx-pill ${this.plevel === 'federations' ? 'on' : ''}" data-tx="plevel" data-v="federations">${esc(this._t('pl_federations'))}<span class="n">${(d.federations || []).length}</span></button>`;
+      ;   // federations: moved to 🏛 Sources (11/30)
     const nsrc = (d.sources || []).length, nent = (d.principle_entries || []).length;
     let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('pr_intro', { s: nsrc, e: nent }))}</div><div class="tx-pills">${pills}</div>`;
-    if (this.plevel === 'federations') return html + this._federationsHtml(esc);
+    if (this.plevel === 'federations') this.plevel = 'all';
     const rows = this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel);
     html += `<div class="tx-grid">` + rows.map((p, i) => {
       const verdict = p.verdict ? `<span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
@@ -1278,6 +1280,34 @@ class FootballTaxonomyScreen extends Screen {
     return html;
   }
 
+  // 🏛 Sources (mig 5160, owner 11/30: "we need federations, and then the confederations too … 1 pill that says fifa … all
+  // possible sources organised"): FIFA → the confederations → the federations → clubs, then books, coaches, analyses —
+  // each with what it gives the taxonomy (principle entries · formation names · style entries · game models).
+  _sourcesHtml(esc) {
+    const d = this.data, S = d.all_sources || [], B = d.bodies || [], F = d.federations || [];
+    const views = [['world', B.filter(b => b.kind === 'world').length], ['confederation', B.filter(b => b.kind === 'confederation').length],
+                   ['federation', F.length], ['club', S.filter(x => x.kind === 'club').length], ['book', S.filter(x => x.kind === 'book').length],
+                   ['coach', S.filter(x => x.kind === 'coach').length], ['analysis', S.filter(x => x.kind === 'analysis').length],
+                   ['fh', S.filter(x => x.kind === 'fh').length]];
+    if (!this.srcView) this.srcView = 'world';
+    let html = `<div class="tx-dim" style="font-size:0.85rem; max-width:80ch; margin-bottom:6px;">${esc(this._t('src_lead'))}</div><div class="tx-pills sub">`
+      + views.map(([k, n]) => `<button type="button" class="tx-pill ${this.srcView === k ? 'on' : ''}" data-tx="srcview" data-v="${k}">${esc(this._t('src_k_' + k))}<span class="n">${n}</span></button>`).join('') + `</div>`;
+    const gives = (x) => (x.p || x.f || x.s || x.m) ? this._t('src_gives', { p: x.p, f: x.f, s: x.s, m: x.m }) : this._t('src_gives_none');
+    const srcRow = (x) => `<li>${x.url ? `<a class="tx-link" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)} <span class="tx-dim" style="font-size:0.8rem;">— ${esc(gives(x))}</span></li>`;
+    const bodyRow = (b) => {
+      const src = b.source_id != null && S.find(x => x.id === b.source_id);
+      return `<div class="df-box" style="margin:6px 0;"><div class="df-word">${esc(b.name)}</div>
+        <div class="tx-dim">${esc(b.region || '')}${b.kind === 'confederation' ? ' · ' + esc(this._t('src_feds_n', { n: b.federations })) : ''}</div>
+        <div><span class="df-badge ${b.status === 'found' || b.status === 'known' ? 'on' : b.status === 'partial' ? 'off' : 'none'}">${esc(this._t('fed_' + b.status))}</span>
+          ${b.url ? ` <a class="tx-link" href="${esc(b.url)}" target="_blank" rel="noopener">${esc(this._t('src_open'))}</a>` : ''}</div>
+        ${b.note ? `<div class="tx-dim" style="font-size:0.85rem;">${esc(b.note)}</div>` : ''}${src ? `<ul class="tx-list">${srcRow(src)}</ul>` : ''}</div>`;
+    };
+    if (this.srcView === 'world') return html + B.filter(b => b.kind === 'world').map(bodyRow).join('')
+      + `<div class="tx-h">${esc(this._t('src_fifa_docs'))}</div><ul class="tx-list">${S.filter(x => /^FIFA/i.test(x.title)).map(srcRow).join('')}</ul>`;
+    if (this.srcView === 'confederation') return html + B.filter(b => b.kind === 'confederation').map(bodyRow).join('');
+    if (this.srcView === 'federation') return html + this._federationsHtml(esc);
+    return html + `<ul class="tx-list">${S.filter(x => x.kind === this.srcView).sort((a, b) => (b.p + b.f + b.s + b.m) - (a.p + a.f + a.s + a.m)).map(srcRow).join('')}</ul>`;
+  }
   _federationsHtml(esc) {
     const feds = this.data.federations || [], srcs = new Map((this.data.sources || []).map(s => [s.id, s]));
     const confs = [...new Set(feds.map(f => f.confederation))];
