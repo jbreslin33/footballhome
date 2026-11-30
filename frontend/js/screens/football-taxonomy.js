@@ -1263,10 +1263,11 @@ class FootballTaxonomyScreen extends Screen {
     const levels = ['all', 'general', 'operational', 'fundamental', 'sub'];
     const n = (l) => l === 'all' ? all.length : all.filter(p => p.level === l).length;
     const pills = levels.map(l => `<button type="button" class="tx-pill ${this.plevel === l ? 'on' : ''}" data-tx="plevel" data-v="${l}">${esc(this._t('pl_' + l))}<span class="n">${n(l)}</span></button>`).join('')
-      ;   // federations: moved to 🏛 Sources (11/30)
+      + `<button type="button" class="tx-pill ${this.plevel === 'sources' ? 'on' : ''}" data-tx="plevel" data-v="sources">${esc(this._t('tab_sources'))}<span class="n">${(d.all_sources || []).filter(x => x.p > 0).length}</span></button>`;   // 11/30: the topic's own sources (the global registry is 🏛 Sources)
     const nsrc = (d.sources || []).length, nent = (d.principle_entries || []).length;
     let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('pr_intro', { s: nsrc, e: nent }))}</div><div class="tx-pills">${pills}</div>`;
     if (this.plevel === 'federations') this.plevel = 'all';
+    if (this.plevel === 'sources') return html + this._topicSourcesHtml(esc);
     const rows = this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel);
     html += `<div class="tx-grid">` + rows.map((p, i) => {
       const verdict = p.verdict ? `<span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
@@ -1307,6 +1308,25 @@ class FootballTaxonomyScreen extends Screen {
     if (this.srcView === 'confederation') return html + B.filter(b => b.kind === 'confederation').map(bodyRow).join('');
     if (this.srcView === 'federation') return html + this._federationsHtml(esc);
     return html + `<ul class="tx-list">${S.filter(x => x.kind === this.srcView).sort((a, b) => (b.p + b.f + b.s + b.m) - (a.p + a.f + a.s + a.m)).map(srcRow).join('')}</ul>`;
+  }
+  // 📜 Principles → 🏛 Sources (owner 11/30: "principles doesn't get its own source pill inside it?"): only the sources that
+  // feed principles, by kind, each with how many entries it gives and the common principles they land on.
+  _topicSourcesHtml(esc) {
+    const d = this.data, S = (d.all_sources || []).filter(x => x.p > 0), E = d.principle_entries || [];
+    const P = new Map((d.play_principles || []).map(p => [p.id, p]));
+    const kinds = ['federation', 'club', 'book', 'coach', 'analysis', 'fh'].filter(k => S.some(x => x.kind === k));
+    let html = `<div class="tx-dim" style="font-size:0.82rem; margin:0 0 6px; max-width:75ch;">${esc(this._t('pr_src_lead', { n: S.length, e: E.length }))}</div>`;
+    for (const k of kinds) {
+      const list = S.filter(x => x.kind === k).sort((a, b) => b.p - a.p);
+      html += `<div class="tx-h">${esc(this._t('src_k_' + k))} <span class="tx-dim">${list.length}</span></div><ul class="tx-list">`;
+      for (const x of list) {
+        const ids = [...new Set(E.filter(e => e.source_id === x.id && e.principle_id != null).map(e => e.principle_id))];
+        const chips = ids.map(id => P.get(id)).filter(Boolean).map(p => `<button type="button" class="df-vs tx-link" data-tx-open="principle" data-k="${esc(p.code)}">${esc(p.title)}</button>`).join(' ');
+        html += `<li>${x.url ? `<a class="tx-link" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>` : esc(x.title)} <span class="tx-dim" style="font-size:0.8rem;">— ${esc(this._t('pr_src_n', { n: x.p }))}</span><div>${chips}</div></li>`;
+      }
+      html += `</ul>`;
+    }
+    return html;
   }
   _federationsHtml(esc) {
     const feds = this.data.federations || [], srcs = new Map((this.data.sources || []).map(s => [s.id, s]));
