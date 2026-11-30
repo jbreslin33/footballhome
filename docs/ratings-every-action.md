@@ -44,6 +44,16 @@ numbers, engine status, the C++ at that line).
 5. **R5 — build the missing actions**, each arriving with its rating: volley / half-volley, cutback, low driven cross,
    in/out-swing, keeper throw and punch, nutmeg / feints, overhead, diving header, backheel (⛔ on the 🦶 page).
 
+## R3 finding: kick accuracy is not what decides a pass in our engine (11/30)
+
+R3 as first built scales each kick's aim and power error by the kicker's technique rating. A/B (Arsenal v Leicester,
+Spurs v West Brom, 8 matches an arm): no measurable per-player effect — rating v change in his engine success r = 0.00 over
+125 player × technique cells. The lever test says why: every kick's error ×0.25 / ×1 / ×2 / ×3 → pass completion 75.4 /
+75.0 / 75.1 / 73.8 %. Passes are won and lost by pressure, interceptions and the receiver, not the strike. So a technique
+rating has to act on what separates real passers: which passes he dares (a high long-pass rating tries more), his release
+under pressure, his weight, and the receiver's first touch. R3 stays off live (`physics.ratings.techniques` = 0) until
+redesigned that way; the harness knob `physics.kick.err_x` stays for tests.
+
 ## Where it stands (11/30)
 
 - Of the 37 attributes only **pace** changes the engine; seven more are plumbed at strength 0 (not fitted to the real

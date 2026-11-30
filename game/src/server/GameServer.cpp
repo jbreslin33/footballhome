@@ -646,6 +646,8 @@ net::Bytes GameServer::buildSnapshotFrame() const {
 // R3 — load each man's technique ratings (roster order, like applyRatings) and the technique tree.
 void GameServer::applyTechniqueRatings() {
     tq_on_ = cfg_.model_params.fixed("physics.ratings.techniques", 0).raw > 0;
+    // the lever test (11/30): physics.kick.err_x (×1000) = EVERY kick's error scaled alike — does kick error decide passes?
+    kick_err_x_ = static_cast<std::uint16_t>(cfg_.model_params.milli("physics.kick.err_x", 1000));
     tq_rating_.assign(cfg_.slot_count, {});
     if (!tq_on_) return;
     const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
@@ -701,7 +703,7 @@ void GameServer::applyOrders(std::uint8_t slot, const ai::Orders& o) {
                       o.action == core::Action::LoftedKick || o.action == core::Action::Shot;
     if (o.action != core::Action::None)
         world_.setAction(slot, o.action, o.carry_m, o.passTo(), o.first_time, kick ? &o.target : nullptr, o.aim_z, o.die,
-                         kick && tq_on_ ? techniqueScale(slot, o) : static_cast<std::uint16_t>(1000));   // R3
+                         kick && kick_err_x_ != 1000 ? kick_err_x_ : kick && tq_on_ ? techniqueScale(slot, o) : static_cast<std::uint16_t>(1000));   // R3 (+ the lever test)
 }
 
 // Tactics trainer step 2: a practice match starts from a goal kick (Law 16) — the ball

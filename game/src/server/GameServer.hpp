@@ -134,6 +134,7 @@ protected:
     std::vector<std::map<std::string, int>> tq_rating_;
     std::map<std::string, std::string> tq_parent_;
     bool tq_on_ = false;
+    std::uint16_t kick_err_x_ = 1000;   // the lever test: physics.kick.err_x — every kick's error ×, harness only
     void practiceStart();   // the goal kick, the pre-roll, then paused
     // Trainer step 3: STEP plays to the next pass, then pauses. 0 = not stepping; 1 = the
     // ball still with its man (or dead), waiting for it to go; 2 = it's travelling.

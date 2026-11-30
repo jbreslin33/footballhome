@@ -181,7 +181,8 @@ struct Stats {
     long spd_n[3] = {}, spd_g[3] = {}, spd_k[3][5] = {}; std::vector<double> spd_b2[3], spd_b4[3];   // §8.265 SHOTS PAST THE DEFENCE
     long side_press[2] = {}, side_press_hi[2] = {}, side_pass[2] = {};   // the coach-model VS test (benchmarks_lfc_coach_change.py): per side (0 home, 1 away)
     long ppda_pass[2] = {}, ppda_act[2] = {};
-    std::map<std::string, long> tq_n, tq_ok;   // R2 (11/30): our executed actions named as taxonomy techniques (ai/concepts/TechniqueOf) — GAME_TECHNIQUES   // 11/30 PPDA per side (benchmarks_team_manager_profiles.py): passes in the passer's own 60 % / the other side's tackles + interceptions + fouls there
+    std::map<std::string, long> tq_n, tq_ok;
+    std::map<std::string, long> pq_n, pq_ok;   // R3 check: per PLAYER "team|name|technique" — passes aimed at a mate and kept   // R2 (11/30): our executed actions named as taxonomy techniques (ai/concepts/TechniqueOf) — GAME_TECHNIQUES   // 11/30 PPDA per side (benchmarks_team_manager_profiles.py): passes in the passer's own 60 % / the other side's tackles + interceptions + fouls there
     long press = 0, cpress = 0, passes = 0, switches = 0, crosses = 0, crosses_ok = 0, crosses_why = 0, cutbacks = 0, takeon = 0, takeon_ok = 0, fc[5] = {}, dm_sp[6] = {}, dm_cnt[6] = {}, dmp_cnt[6][5] = {}, dm_men = 21, stall_n = 0, stall_10 = 0; double stall_s = 0, dm_sum[6] = {}, dm_mov[6] = {}, dmp_sum[6][5] = {}, dmp_mov[6][5] = {}; long stall_pad = 0,   /* G5.262 (§8.368) FACED: past him / lost clean / knocked loose / kicked it away / other */ toe_n[5][4] = {}, toe_x[5][4] = {}, toe_why[64] = {}, tko_n[5] = {}, tko_ok[5] = {},   // §8.366 TAKE-ON ENDS: failed by cause x next ball; by band
          ret = 0, ret_base = 0, carry10 = 0;
     // Phases (G5.21).
@@ -379,6 +380,7 @@ int main(int argc, char** argv) {
         struct Bh { bool led = false, space = false; double rd0 = 0, od0 = 0; double tx = 0, ty = 0; bool on = false, geo = false, behind = false, air = false; int team = -1, r = -1, runners = 0, z = 0; long k0 = 0, bk = 0;
                     double line = 0, gap = 0, spd = 0, vx = 0, bx = 0, by = 0, rx = 0, ry = 0, best = 1e9, mrx = 0, mry = 0; } bh;
         int ps_sit = -1, ps_def = -1; long ps_k0 = 0; unsigned ps_mask = 0; long ps_turn_k[2] = {-1000, -1000};   // mig 5132 calibration spell
+        const char* last_tq[32] = {};   // R3 check: each man's last kick's technique (TechniqueOf), for its outcome
         int owner = -1, owner_team = -1; long owner_got = 0; double own_sx = 0, own_px = 0, own_py = 0, own_sy = 0; bool own_pr = false, own_live0 = false; long own_hu = 0; double own_lx = 0, own_ly = 0, own_path = 0, own_v[5] = {}, own_ss = 0, own_e = 0; int own_nv = 0, own_sn = 0;
         double pos_ring[32][31][2] = {}; double own_pre[5] = {}, own_f0 = 0, own_plen = 0, own_ft = 0, last_plen = 0, last_ft = 0, kv0 = 0, own_v0 = 0, own_va = 0, last_v0 = 0, last_va = 0, free_v = 0; int own_got = -1, own_why = 0, kkind = 0, own_kk = 0, last_kk = 0; double hq_tx[32] = {}, hq_ty[32] = {}, hq_bx = 0, hq_by = 0; int hq_own = -1; long hq_k[32] = {}; int hq_b[32] = {}; bool hq_ok[32] = {}; double ring5[32][24][2] = {}, own_fl[5] = {}; long rl_k = -1; bool own_fl_ok = false; double rk_vx[32] = {}, rk_vy[32] = {}, rk_px = 0, rk_py = 0, rl_vx[32] = {}, rl_vy[32] = {}, rl_px = 0, rl_py = 0;   /* §8.237: every man's 0.2 s velocity at the last kick */   // §8.234: every man's last 30 ticks; his pace into the receipt
         bool own_set = false; int own_rk = -1;   // own_rk: §8.248 the restart he has the ball for
@@ -763,6 +765,7 @@ int main(int argc, char** argv) {
             }
             for (const auto& r : W.actionLog()) {   // R2: every executed action, named as its technique
                 const auto tg = ai::concepts::techniqueOf(r, s.lastOrders()[r.slot].why, W.player(r.slot).team, W.pitchHalfX());
+                if (r.done == core::Done::Kick && tg.primary && r.slot < 32) last_tq[r.slot] = tg.primary;   // R3 check: his kick's technique, for its outcome
                 if (tg.primary) { ++S.tq_n[tg.primary]; if (r.done == core::Done::TackleWon || ((r.done == core::Done::Receive || r.done == core::Done::Intercept || r.done == core::Done::KeeperSave) && r.ok)) ++S.tq_ok[tg.primary]; }
                 if (tg.second) ++S.tq_n[tg.second];
             }
@@ -1554,7 +1557,16 @@ int main(int argc, char** argv) {
                         if (blk2) { ++S.tl_b[tb][d]; S.tl_o[tb][d] += W.outStage() != 0 || W.restartTeam() != 0xFF; const double dd = std::hypot(W.deflectedAt().x.toDouble() - rel.x, W.deflectedAt().y.toDouble() - rel.y); ++S.tl_d[tb][dd < 2 ? 0 : dd < 4 ? 1 : 2]; }
                     }
                 }
-                if (rel.to >= 0) { ++S.tq_n["receiving"]; if (ok) ++S.tq_ok["receiving"]; }   // R2: StatsBomb's ball receipt — every pass aimed at a mate, kept or not
+                if (rel.to >= 0) { ++S.tq_n["receiving"]; if (ok) ++S.tq_ok["receiving"]; }
+                if (rel.to >= 0 && rel.p >= 0 && rel.p < 32 && last_tq[rel.p]) {   // R3 check: per player, per pass technique, kept
+                    const int per = static_cast<int>(N) / 2;
+                    const auto& team = rel.p < per ? cfg.roster_home : cfg.roster_away;
+                    const int k = rel.p < per ? rel.p : rel.p - per;
+                    if (k < static_cast<int>(team.players.size())) {
+                        const std::string key = team.name + "|" + team.players[static_cast<std::size_t>(k)].name + "|" + last_tq[rel.p];
+                        ++S.pq_n[key]; if (ok) ++S.pq_ok[key];
+                    }
+                }   // R2: StatsBomb's ball receipt — every pass aimed at a mate, kept or not
                 ++S.passes; ++S.side_pass[rel.team & 1]; if (rel.x * (rel.team == 0 ? 1.0 : -1.0) + hx < 63) ++S.ppda_pass[rel.team & 1]; if (ok) ++S.pass_ok;   // §8.339: completed counted on the same cut as tried (it took in clearances and no-kick releases that reached a mate), and not when their man got a body to it
                 {   // §8.333 MIDFIELD LOSSES (benchmarks_statsbomb_midloss.py): open-play passes by the kick's m off the line attacked
                     const double tl = hx - rel.x * sg;
@@ -6042,6 +6054,9 @@ int main(int argc, char** argv) {
             std::fprintf(f, "}, \"ok\": {");
             first = true;
             for (const auto& [c, n] : S.tq_ok) { std::fprintf(f, "%s\"%s\": %ld", first ? "" : ", ", c.c_str(), n); first = false; }
+            std::fprintf(f, "}, \"players\": {");
+            first = true;
+            for (const auto& [k, n] : S.pq_n) { std::fprintf(f, "%s\"%s\": [%ld, %ld]", first ? "" : ", ", k.c_str(), n, S.pq_ok[k]); first = false; }
             std::fprintf(f, "}}\n");
             std::fclose(f);
         }
