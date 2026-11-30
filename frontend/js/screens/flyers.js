@@ -7,7 +7,7 @@ class FlyersScreen extends Screen {
     const div = document.createElement('div');
     div.className = 'screen';
     div.innerHTML = `
-      <div style="padding: var(--space-4); max-width: 900px; margin: 0 auto;">
+      <div style="padding: var(--space-4); max-width: 1320px; margin: 0 auto;">
         <button id="create-flyer-btn" class="btn btn-primary" style="margin-bottom: var(--space-4);">➕ Create Flyer</button>
         <div id="flyers-list"></div>
 
@@ -19,13 +19,13 @@ class FlyersScreen extends Screen {
               <button class="btn btn-success download-flyer-btn">⬇️ Download PNG</button>
             </div>
           </div>
-          <div style="background:#0a0f1e;padding:20px;border-radius:12px;overflow:hidden;">
-            <div id="flyer-scale-wrap" style="transform:scale(0.35);transform-origin:top center;margin-bottom:-700px;">
+          <div id="flyer-fit-box" style="background:#0a0f1e;padding:20px;border-radius:12px;overflow:hidden;">
+            <div id="flyer-scale-wrap" style="transform-origin:top left;">
               <div id="flyer-render-area"></div>
             </div>
           </div>
           <p style="text-align:center;opacity:0.5;font-size:0.8rem;margin-top:var(--space-2);">
-            Preview is scaled down. Download will be full resolution (1080×1080 PNG).
+            Preview is scaled to fit. Download will be full resolution (<span id="flyer-px">1080×1080</span> PNG).
           </p>
         </div>
       </div>
@@ -43,14 +43,16 @@ class FlyersScreen extends Screen {
     // Kick off the registration-links fetch now so it's ready by the time a
     // preset is previewed (youthClubsFlyerHTML/adultClubsFlyerHTML read the
     // cache synchronously).
-    window.LighthouseProgramInfo.loadRegisterLinks();
+    this.linksReady = window.LighthouseProgramInfo.loadRegisterLinks();
 
     this.renderFlyersList();
 
     // #flyers/<key> (mig 5127: a to-do's ➡ Open) opens that preset's preview straight away.
-    if (params?.entity) setTimeout(() => this.openFlyer(params.entity), 0);
+    // Waits for the copy + links, or the flyer draws empty ("link missing").
+    if (params?.entity) this.linksReady.then(() => this.openFlyer(params.entity)).catch(() => this.openFlyer(params.entity));
 
-    this.element.addEventListener('click', e => {
+    // Wire once: onEnter runs on every visit, and a second listener meant two downloads per click.
+    if (!this._clickWired) this.element.addEventListener('click', e => {
       if (e.target.closest('#create-flyer-btn')) {
         this.openCreateFlyerForm();
         return;
@@ -69,6 +71,7 @@ class FlyersScreen extends Screen {
         return;
       }
     });
+    this._clickWired = true;
 
     // Prefill from a calendar event (see calendar.js) — open the create
     // form pre-populated rather than skipping straight to a generated
@@ -253,7 +256,26 @@ class FlyersScreen extends Screen {
     };
     this.find('#flyer-preview-title').textContent = key === 'custom' ? 'Flyer Preview' : (titles[key] || 'Flyer Preview');
     this.find('#flyer-preview-area').style.display = 'block';
+    this.fitPreview();
+    if (!this._fitWired) { this._fitWired = true; window.addEventListener('resize', () => this.fitPreview()); }
     this.find('#flyer-preview-area').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // Scale the full-size flyer (1080 square or the 1275 × 1650 letter handout) to the box's width
+  // (was a fixed 0.35 — owner 11/29: "too small to see preview"); the box takes the scaled height.
+  fitPreview() {
+    const box = this.find('#flyer-fit-box'), wrap = this.find('#flyer-scale-wrap');
+    const el = this.find('#flyer-render-area')?.firstElementChild;
+    if (!box || !wrap || !el || box.offsetParent === null) return;
+    const w = el.offsetWidth || 1080, h = el.offsetHeight || 1080;
+    const avail = box.clientWidth - 40;   // 20 px padding each side
+    const k = Math.min(1, avail / w);
+    wrap.style.width = `${w}px`;
+    wrap.style.transform = `scale(${k})`;
+    wrap.style.marginLeft = `${Math.max(0, (avail - w * k) / 2)}px`;
+    wrap.style.marginBottom = `${-(h * (1 - k))}px`;
+    wrap.style.marginRight = `${-(w * (1 - k))}px`;
+    const px = this.find('#flyer-px'); if (px) px.textContent = `${w}×${h}`;
   }
 
   buildFlyerHTML(key) {
@@ -558,9 +580,11 @@ class FlyersScreen extends Screen {
       const scaleWrap = this.find('#flyer-scale-wrap');
       const origTransform = scaleWrap.style.transform;
       const origMargin = scaleWrap.style.marginBottom;
+      const origMarginR = scaleWrap.style.marginRight;
 
       scaleWrap.style.transform = 'none';
       scaleWrap.style.marginBottom = '0';
+      scaleWrap.style.marginRight = '0';
 
       // Allow styles to apply and QR image to finish loading
       await new Promise(resolve => setTimeout(resolve, 300));
@@ -576,6 +600,7 @@ class FlyersScreen extends Screen {
 
       scaleWrap.style.transform = origTransform;
       scaleWrap.style.marginBottom = origMargin;
+      scaleWrap.style.marginRight = origMarginR;
 
       const link = document.createElement('a');
       link.download = `${this.currentFlyerKey || 'flyer'}-${Date.now()}.png`;

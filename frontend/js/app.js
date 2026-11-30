@@ -424,7 +424,13 @@ class App {
         this.navigation.goTo('proposals', proposalLink[1] ? { entity: proposalLink[1] } : {});
         return;
       }
-      // 🏋️ #exercises or #exercises/<exercise id> (mig 2197).
+      // 🖨 #flyers/<preset key> (mig 5127: a to-do's ➡ Open) opens that flyer's preview.
+      const flyerLink = (window.location.hash || '').match(/^#flyers\/([a-z0-9-]+)$/);
+      if (flyerLink) {
+        this.navigation.goTo('flyers', { entity: flyerLink[1] });
+        return;
+      }
+            // 🏋️ #exercises or #exercises/<exercise id> (mig 2197).
       const exerciseLink = (window.location.hash || '').match(/^#exercises(?:\/(\d+))?$/);
       if (exerciseLink) {
         this.navigation.goTo('exercises', exerciseLink[1] ? { entity: exerciseLink[1] } : {});
