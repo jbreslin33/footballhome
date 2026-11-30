@@ -30,7 +30,8 @@ void ProposalsController::registerRoutes(Router& router, const std::string& pref
 Response ProposalsController::handleList(const Request& request) {
     Response denied; if (!gate(request, &denied)) return denied;
     try {
-        return jsonOut(HttpStatus::OK, {{"proposals", Proposals::list()}});
+        const std::string kind = request.getQueryParam("kind") == "project" ? "project" : "proposal";
+        return jsonOut(HttpStatus::OK, {{"proposals", Proposals::list(kind)}});
     } catch (const std::exception& e) {
         std::cerr << "[ProposalsController::list] " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not load proposals");

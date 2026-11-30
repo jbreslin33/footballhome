@@ -10,7 +10,15 @@
 // that anyone can open, drawn by proposals/index.html, and under it the
 // link to that page's PDF (/proposals/<code>.pdf, scripts/proposal-pdf.sh).  The text → HTML
 // rules live in lib/proposal-body.js, shared with that page.
+//
+// 🗂 mig 4102: proposals.kind — a proposal asks for a yes, a project is a yes with a plan.  This
+// screen shows kind 'proposal'; ProjectsScreen (projects.js) extends it for 'project' and adds the
+// to-do checklist.  Opening one of the other kind hands over to the right screen.
 class ProposalsScreen extends Screen {
+  kind() { return 'proposal'; }
+  route() { return 'proposals'; }
+  otherRoute() { return 'projects'; }
+
   render() {
     const div = document.createElement('div');
     div.className = 'screen';
@@ -58,10 +66,14 @@ class ProposalsScreen extends Screen {
       const item = e.target.closest('[data-proposal]');
       if (!item) return;
       if (item.dataset.screen) this.navigation.goTo(item.dataset.screen);
-      else this.navigation.goTo('proposals', { entity: item.dataset.proposal });
+      else this.navigation.goTo(this.route(), { entity: item.dataset.proposal });
     });
+    this.wire(div);
     return div;
   }
+
+  // Subclasses add their own click handling here.
+  wire(_div) {}
 
   onEnter(params = {}) { this.code = params.entity || null; this.load(); }
   _copy(tier) { return window.MessageCopy ? MessageCopy.block('proposals', tier) : ''; }
@@ -90,8 +102,8 @@ class ProposalsScreen extends Screen {
   }
 
   async _list(body) {
-    const { proposals = [] } = await this._get('/api/proposals');
-    if (!proposals.length) { body.innerHTML = `<div class="prp-card prp-note">${this._esc(this._copy('empty'))}</div>`; return; }
+    const { proposals = [] } = await this._get(`/api/proposals?kind=${this.kind()}`);
+    if (!proposals.length) { body.innerHTML = `<div class="prp-card prp-note">${this._esc(this._copy(this.emptyTier()))}</div>`; return; }
     body.innerHTML = proposals.map(p => `
       <div class="prp-card prp-item" data-proposal="${this._esc(p.code)}" data-screen="${this._esc(p.screen)}">
         <div class="prp-icon">${this._esc(p.icon)}</div>
@@ -107,10 +119,11 @@ class ProposalsScreen extends Screen {
     let p;
     try { ({ proposal: p, recipients: this.recipients = [] } = await this._get(`/api/proposals/${encodeURIComponent(this.code)}`)); }
     catch (err) {
-      body.innerHTML = `<div class="prp-card prp-note">${this._esc(this._copy('missing'))}</div>`;
+      body.innerHTML = `<div class="prp-card prp-note">${this._esc(this._copy(this.missingTier()))}</div>`;
       return;
     }
     if (p.screen) { this.navigation.goTo(p.screen); return; }
+    if (p.kind && p.kind !== this.kind()) { this.navigation.goTo(this.otherRoute(), { entity: p.code }); return; }
     this.proposal = p;
     // The proposal's own title + status head its page (the list has none —
     // the lit menu pill names #proposals).
@@ -118,10 +131,16 @@ class ProposalsScreen extends Screen {
       <h1 style="margin:0;">${this._esc(p.icon)} ${this._esc(p.title)}</h1>
       <div class="prp-meta" style="margin:4px 0 var(--space-3);"><span class="prp-pill">${this._esc(p.status.icon)} ${this._esc(p.status.label)}</span><span>${this._esc(this._copy('as_of'))} ${this._esc(ProposalBody.date(p.asOf))}</span></div>`
       + (p.isPublic ? this._share(p.code) + `<div class="prp-card prp-mail" id="prp-mail">${this._mail()}</div>` : '')
+      + this.beforeSections(p)
       + p.sections.map(s =>
       `<div class="prp-card"><div class="prp-head">${this._esc(s.heading)}</div>${ProposalBody.html(s.body)}</div>`).join('');
     if (p.isPublic) this._pdf(p.code);
   }
+
+  emptyTier() { return 'empty'; }
+  missingTier() { return 'missing'; }
+  // Subclasses put their own block between the head and the sections.
+  beforeSections(_p) { return ''; }
 
   // The public link, to copy and send.
   _share(code) {

@@ -14,11 +14,16 @@ class Proposals {
 public:
     // Active proposals in sort order: code, icon, title, summary, status
     // {code,label,icon}, asOf, screen, isPublic, sections (count).
-    static nlohmann::json list();
+    // kind = 'proposal' (#proposals) or 'project' (🗂 #projects, mig 4102).
+    static nlohmann::json list(const std::string& kind);
 
     // One proposal with its sections [{heading, body}] in order; null when
     // there is no active proposal with that code.
+    // A project with a todo_category_id also carries checklist (below).
     static nlohmann::json one(const std::string& code);
+
+    // A project's to-dos: [{id, personId, body, dueOn, done, holder}], due order.
+    static nlohmann::json checklist(int categoryId);
 
     // The same, but only for a proposal flagged proposals.is_public (mig
     // 1713): the one the standalone page /proposals/#<code> may show to
