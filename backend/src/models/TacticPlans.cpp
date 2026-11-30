@@ -481,8 +481,15 @@ json TacticPlans::playerSheet(long long teamId, long long shirt) {
                          FROM game_player_brain_winner w WHERE w.team_id = $1::int AND w.shirt = $2::int))::text AS j
          WHERE to_regclass('game_player_brain_winner') IS NOT NULL)SQL",
         {std::to_string(teamId), std::to_string(shirt)});
+    // 📊 Mig 5156 (R4): his real rating per technique (PL 2015/16 percentile), best first
+    const tq = db->query(
+        "SELECT coalesce(json_agg(json_build_object('technique_id', r.technique_id, 'rating', r.rating, 'n', r.n, 'success', r.success_pct, 'source', r.source) "
+        "ORDER BY r.rating DESC), '[]')::text AS j FROM game_demo_player_techniques r WHERE r.team_id = $1::int AND r.shirt = $2::int "
+        "AND to_regclass('game_demo_player_techniques') IS NOT NULL",
+        {std::to_string(teamId), std::to_string(shirt)});
     return {{"ratings", r.empty() ? json::array() : json::parse(r[0]["j"].c_str())},
-            {"brain", b.empty() ? json(nullptr) : json::parse(b[0]["j"].c_str())}};
+            {"brain", b.empty() ? json(nullptr) : json::parse(b[0]["j"].c_str())},
+            {"techniques", tq.empty() ? json::array() : json::parse(tq[0]["j"].c_str())}};
 }
 
 json TacticPlans::conceptDb(long long conceptId) {

@@ -649,10 +649,21 @@ class FootballTaxonomyScreen extends Screen {
       ${row('pp_perception', perc + ` <span class="tx-dim" style="font-size:0.75rem;">${esc(this._t('pp_perception_note'))}</span>`)}
       ${row('pp_pieces_h', miss ? esc(this._t('pp_missing')) + ' ' + miss : esc(this._t('pp_holds_all')))}
       ${row('pp_beliefs', bel || esc(this._t('pp_no_beliefs')))}
+      ${row('pp_techniques', got ? this._playerTechniquesHtml(esc, got.techniques || []) : `<span class="tx-dim">${esc(this._t('loading'))}</span>`)}
       ${row('pp_brain', got ? this._brainHtml(esc, got.brain, ix, p.name) : `<span class="tx-dim">${esc(this._t('loading'))}</span>`)}
       ${row('pp_machines', esc(this._t('pp_machines_note', { n: (this.data.machines || []).length })) + ` <button type="button" class="tx-link" data-tx="tab" data-v="machines">${esc(this._t('tab_machines'))}</button>`)}
       ${club.manager_model_id ? row('pp_model', `<button type="button" class="tx-link" data-tx="openmodel" data-v="${club.manager_model_id}">${esc((((this.data.defending || {}).models || []).find(m => m.id === club.manager_model_id) || {}).name || '')}</button>`) : ''}
     </div>`;
+  }
+  // 📊 His real rating per technique (mig 5156, R4: his PL 2015/16 percentile) — best five on show, all in the fold; each links
+  // to its technique sheet; ⛔ until the engine plays that rating (R3).
+  _playerTechniquesHtml(esc, list) {
+    if (!list.length) return `<span class="tx-dim">${esc(this._t('pp_tq_none'))}</span>`;
+    const T = new Map((this.data.techniques || []).map(t => [t.id, t]));
+    const chip = (r) => { const t = T.get(r.technique_id); return t ? `<button type="button" class="df-vs tx-link" data-tx-open="technique" data-k="${t.id}" title="${esc(this._t('pp_tq_tip', { n: r.n, s: r.success }))}">${esc(t.title + ' ' + r.rating)}</button>` : ''; };
+    return `<div>${list.slice(0, 5).map(chip).join(' ')}</div>
+      <div class="tx-dim" style="font-size:0.75rem;">${esc(this._t('pp_tq_note'))}</div>
+      ${list.length > 5 ? `<details><summary class="tx-dim" style="cursor:pointer;">${esc(this._t('pp_tq_all', { n: list.length }))}</summary><div>${list.map(chip).join(' ')}</div></details>` : ''}`;
   }
   // 🧠 His brain, slice 1 (mig 5146, game/CONCEPTS.md "The player's brain"): plain words on top — whose answer wins how
   // often — then the closest calls, then every concept with each layer's offer, where the number comes from (his own
