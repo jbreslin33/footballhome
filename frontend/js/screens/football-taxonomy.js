@@ -416,13 +416,15 @@ class FootballTaxonomyScreen extends Screen {
     if (this.error && !this.data) { el.innerHTML = head + `<p>${esc(this._t('failed'))}</p>`; return; }
     if (!this.data) { el.innerHTML = head + `<p class="tx-dim">${esc(this._t('loading'))}</p>`; return; }
     const d = this.data;
-    const tabs = [['principles', this._t('tab_principles'), (d.play_principles || []).length],
-                  ['formations', this._t('tab_formations'), (d.formation_families || []).length],
-                  ['styles', this._t('tab_styles'), (d.styles || []).length],
-                  ['models', this._t('tab_models'), (d.game_models || []).length],
-                  ['concepts', this._t('tab_concepts'), (d.concepts || []).length], ['techniques', this._t('tab_techniques'), (d.techniques || []).length],
-                  ['defending', this._t('tab_defending'), ((d.defending || {}).actions || []).length], ['clubs', this._t('tab_clubs'), (((d.people || {}).clubs) || []).length], ['managers', this._t('tab_managers'), (((d.people || {}).spells) || []).length], ['players', this._t('tab_players'), (((d.people || {}).players) || []).length], ['machines', this._t('tab_machines'), (d.machines || []).length], ['classes', this._t('tab_classes'), (d.plan_player_classes || []).length], ['learning', this._t('tab_learning'), null], ['more', this._t('tab_more'), null], ['engine', this._t('tab_engine'), null]]
-      .map(([k, label, n]) => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(label)}${n != null ? `<span class="n">${n}</span>` : ''}</button>`).join('');
+    // The page's menu, the app's way (11/30 owner: "simple pills", "hierarchical menus"): a row of groups, then the open
+    // group's pills — emoji + words from message_templates, no counts.
+    const groups = [['g_ideas', ['principles', 'styles', 'models', 'concepts', 'defending']], ['g_shape', ['formations', 'more']],
+                    ['g_skills', ['techniques', 'learning']], ['g_people', ['clubs', 'managers', 'players']],
+                    ['g_engine', ['machines', 'classes', 'engine']]];
+    const open = (groups.find(([, ks]) => ks.includes(this.tab)) || groups[0]);
+    const pill = (attr, v, label, on) => `<button type="button" class="tx-pill ${on ? 'on' : ''}" data-tx="${attr}" data-v="${v}">${esc(label)}</button>`;
+    const tabs = `<div class="tx-pills">${groups.map(([g, ks]) => pill('tab', ks[0], this._t('tab_' + g), g === open[0])).join('')}</div>`
+      + `<div class="tx-pills">${open[1].map(k => pill('tab', k, this._t('tab_' + k), this.tab === k)).join('')}</div>`;
     let body = '';
     if (this.tab === 'principles') body = this._principlesHtml(esc);
     else if (this.tab === 'formations') body = this._formationsHtml(esc);
@@ -439,7 +441,7 @@ class FootballTaxonomyScreen extends Screen {
     else if (this.tab === 'machines') body = this._machinesHtml(esc);
     else if (this.tab === 'classes') body = this._classesHtml(esc);
     else body = this._engineHtml(esc);
-    el.innerHTML = head + this._syncHtml(esc) + `<div class="tx-pills">${tabs}</div>` + body;
+    el.innerHTML = head + this._syncHtml(esc) + tabs + body;
     if (this.tab === 'concepts') this._renderConceptList();
     this._renderDetail();
   }
