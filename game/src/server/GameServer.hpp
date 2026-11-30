@@ -130,6 +130,7 @@ protected:
     // at kick-off; every kick the brain orders is named (ai/concepts/TechniqueOf) and played with his rating for it as an
     // error scale. physics.ratings.techniques = 0 (the default) = off: every kick ×1, as before.
     void applyTechniqueRatings();
+    void applyTechniqueEffects(core::ModelParams& mp);   // R3 (11/30): technique ratings → each passer's risk (game_technique_effects)
     std::uint16_t techniqueScale(std::uint8_t slot, const ai::Orders& o) const;
     std::vector<std::map<std::string, int>> tq_rating_;
     std::map<std::string, std::string> tq_parent_;

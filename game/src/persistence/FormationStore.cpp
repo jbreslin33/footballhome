@@ -308,7 +308,7 @@ std::vector<std::map<std::string, int>> loadTeamRatings(const DbConfig& cfg, con
     return out;
 }
 
-std::vector<std::map<std::string, int>> loadTeamTechniqueRatings(const DbConfig& cfg, const std::string& team_name) {
+std::vector<std::map<std::string, int>> loadTeamTechniqueRatings(const DbConfig& cfg, const std::string& team_name, bool in_role) {
     std::vector<std::map<std::string, int>> out;
     try {
         pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
@@ -318,8 +318,9 @@ std::vector<std::map<std::string, int>> loadTeamTechniqueRatings(const DbConfig&
         for (const auto& r : tx.exec_params(
                  "WITH men AS (SELECT p.team_id, p.shirt, row_number() OVER (ORDER BY p.lineup_slot NULLS LAST, p.shirt)::int - 1 AS o "
                  "             FROM game_demo_players p JOIN game_demo_teams t ON t.id = p.team_id WHERE t.name = $1) "
-                 "SELECT m.o, g.code, r.rating FROM men m JOIN game_demo_player_techniques r ON r.team_id = m.team_id AND r.shirt = m.shirt "
-                 "JOIN game_techniques g ON g.id = r.technique_id", team_name)) {
+                 + std::string(in_role ? "SELECT m.o, g.code, r.role_rating " : "SELECT m.o, g.code, r.rating ") +
+                 "FROM men m JOIN game_demo_player_techniques r ON r.team_id = m.team_id AND r.shirt = m.shirt "
+                 "JOIN game_techniques g ON g.id = r.technique_id" + std::string(in_role ? " WHERE r.role_rating IS NOT NULL" : ""), team_name)) {
             const auto ord = static_cast<std::size_t>(r[0].as<int>());
             if (out.size() <= ord) out.resize(ord + 1);
             out[ord][r[1].as<std::string>()] = r[2].as<int>();
@@ -341,6 +342,24 @@ std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg) {
             out[r[0].as<std::string>()] = r[1].as<std::string>();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: technique tree load failed: %s\n", e.what());
+    }
+    return out;
+}
+
+std::vector<TechniqueEffect> loadTechniqueEffects(const DbConfig& cfg) {
+    std::vector<TechniqueEffect> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_technique_effects'").empty()) return out;
+        for (const auto& r : tx.exec("SELECT t.code, e.effect, round(e.per_point * 1000)::bigint, round(e.delta_min * 1000)::bigint, "
+                                     "round(e.delta_max * 1000)::bigint FROM game_technique_effects e JOIN game_techniques t ON t.id = e.technique_id "
+                                     "ORDER BY t.code, e.effect"))
+            out.push_back(TechniqueEffect{r[0].as<std::string>(), r[1].as<std::string>(), r[2].as<std::int64_t>(),
+                                          r[3].is_null() ? INT64_MIN : r[3].as<std::int64_t>(), r[4].is_null() ? INT64_MAX : r[4].as<std::int64_t>()});
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: technique effects load failed: %s\n", e.what());
     }
     return out;
 }

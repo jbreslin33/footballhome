@@ -448,7 +448,14 @@ public:
         // [behaviour: poss_pass_risk_own_third]
         // G5.202 (§8.308): in our own third a pass the race read says they win is played at risk_own3, not risk_weight
         // [FH coaching: no risks at the back] — our defenders' passes there were cut out ~3x real (POSSESSIONS WON).
-        const Fixed64 rw = P.risk_own3.raw > 0 && own_end < Fixed64::fromInt(35) ? P.risk_own3 : P.risk_weight;
+        Fixed64 rw = P.risk_own3.raw > 0 && own_end < Fixed64::fromInt(35) ? P.risk_own3 : P.risk_weight;
+        // [behaviour: poss_pass_risk_rating] R3 (11/30): his own passing — a better passer forces fewer of the passes
+        // the read says they win (his ground / high technique rating via game_technique_effects; none = ×1)
+        Fixed64 hr = P.high_risk;
+        // the read's caution: the reach it grants their men (physics.pass.read_reach_m, 1 m = the old fixed read) x his own
+        // read of it (tq.slot<s>.read_reach, R3 lever test 11/30)
+        Fixed64 rr = P.read_reach;
+        if (P.tq_risk_on && v.slot < 32) { rw = rw * P.tq_risk_ground[v.slot]; hr = hr * P.tq_risk_high[v.slot]; rr = rr * P.tq_read_reach[v.slot]; }
         Cand cand[64]; int nc = 0; Fixed64 sum{};
         const Fixed64 reach = rangeFor(w.skillOf(v.slot), P.reach_max);   // G5.210: physics.pass.reach_max_m (no row = 50)
         // Their offside line (Law 11): the second-last of theirs, or halfway, or the ball.
@@ -522,7 +529,7 @@ public:
             const bool box_ball = ez == 0 && oz != 0;
             if (wgt.raw > 0 && P.high_on && !box_ball) {
                 // [behaviour: poss_pass_risk_gate]
-                const bool gsafe = c.reads.passSafe(w, v.slot, sp, to, w.passSpeed(d), Fixed64::one());
+                const bool gsafe = c.reads.passSafe(w, v.slot, sp, to, w.passSpeed(d), rr);
                 // Past his range the high share is not his to play, and is not handed to the ground:
                 // nobody drives a 55 m pass along the floor (real 50+ m passes 87-98% high).
                 // G5.75 (§8.176): and its direction — real 30-40 m passes from our third go high 73%
@@ -553,7 +560,7 @@ public:
                         if (at.x > xc) at.x = xc; if (at.x < -xc) at.x = -xc; if (at.y > yc) at.y = yc; if (at.y < -yc) at.y = -yc;
                         lf = Loft{at, aimedCarry(me.pos, at, reach)};
                     }
-                    const bool lsafe = c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, Fixed64::one());
+                    const bool lsafe = c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, rr);
                     // G5.157 (§8.262): his share of the zone's high passes is the high split, not the flat one —
                     // real high balls go to a marked man near as often as a free one (DFL lift 0.5-0.7 v 0.2-0.4).
                     Fixed64 hw = wgt;
@@ -571,15 +578,15 @@ public:
                         const int ln = ye >= wl ? 0 : ye >= cl ? 1 : ye > -cl ? 2 : ye > -wl ? 3 : 4;
                         hw = hw * P.long_lane[kb][ln];
                     }
-                    add(Cand{j, lsafe ? hw * ph : hw * ph * P.high_risk, true, lf, false, to, 0, false, false, true});
+                    add(Cand{j, lsafe ? hw * ph : hw * ph * hr, true, lf, false, to, 0, false, false, true});
                 }
             // [behaviour: poss_pass_chip_blocked_lane]
             } else if (wgt.raw > 0) {
-                if (c.reads.passSafe(w, v.slot, sp, to, w.passSpeed(d), Fixed64::one())) {
+                if (c.reads.passSafe(w, v.slot, sp, to, w.passSpeed(d), rr)) {
                     add(Cand{j, wgt, false, Loft{}, false, to, 0});
                 } else {
                     const Loft lf = loftTo(w.ballFlight(), m, me.pos, reach, w.loftLevel(v.slot));
-                    if (d <= reach && c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, Fixed64::one()))
+                    if (d <= reach && c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, rr))
                         add(Cand{j, wgt, true, lf, false, to, 0});
                     else
                         // Real passes fail 21% of the time: a pass the read says they
@@ -639,8 +646,8 @@ public:
             }
             // [behaviour: poss_behind_air_or_ground]
             const bool air_first = u4 < P.behind_air && bd <= reach;
-            const bool gsafe = c.reads.passSafe(w, v.slot, sp, at, vg, Fixed64::one());
-            const bool lsafe = bd <= reach && c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, Fixed64::one());
+            const bool gsafe = c.reads.passSafe(w, v.slot, sp, at, vg, rr);
+            const bool lsafe = bd <= reach && c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, rr);
             // G5.161 (§8.266): the mode is the kicker's, at the real share; the race read sets only each mode's
             // risk (as G5.73 for passes to feet). Swapping a high ball the read lost for a ground ball it won kept
             // only the safe high balls: ours completed 54% met 15 m out (DFL high 35.7%, 25.6 m), 12 a team-match (22).
@@ -752,15 +759,15 @@ public:
                     const Fixed64 ph = P.highShare(own_end, bd, dir);
                     if (ph.raw > 0) {
                         const Loft lh{at, aimedCarry(me.pos, at, reach)};
-                        const bool ls = c.reads.loftSafe(w, v.slot, sp, lh.at, lh.carry_m, Fixed64::one());
-                        add(Cand{best, (ls ? wz * ph : wz * ph * P.high_risk) * P.space_high, true, lh, true, at, 0, false, true});
+                        const bool ls = c.reads.loftSafe(w, v.slot, sp, lh.at, lh.carry_m, rr);
+                        add(Cand{best, (ls ? wz * ph : wz * ph * hr) * P.space_high, true, lh, true, at, 0, false, true});
                         wg = wz * (Fixed64::one() - ph);
                     }
                 }
                 if (!cross && theirs_first && !P.space_contest) continue;   // G5.55: the ground ball, only when ours is first
                 if (cross) {
                     const Loft lf{at, aimedCarry(me.pos, at, reach)};
-                    const bool ok = c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, Fixed64::one());
+                    const bool ok = c.reads.loftSafe(w, v.slot, sp, lf.at, lf.carry_m, rr);
                     add(Cand{best, ok ? wz : wz * P.space_risk, true, lf, true, at, 0, true});
                     continue;
                 }
@@ -779,7 +786,7 @@ public:
                 if (cm < 1) cm = 1;
                 if (cm > 255) cm = 255;
                 const Loft lf{at, aimedCarry(me.pos, at, reach)};
-                const bool ok = c.reads.passSafe(w, v.slot, sp, at, core::dieAtSpeed(Fixed64::fromInt(cm)), Fixed64::one());
+                const bool ok = c.reads.passSafe(w, v.slot, sp, at, core::dieAtSpeed(Fixed64::fromInt(cm)), rr);
                 add(Cand{best, ok && !contested ? wg : wg * P.space_risk, false, lf, true, at, static_cast<std::uint8_t>(cm), false, true});
                 if (diag_mid) ++c.poss.passDiagMut().sp_add[ez];
             }
@@ -843,7 +850,7 @@ public:
             }
             if (!air && !ch.moded && u2 < p_air) {
                 const Loft l2 = loftTo(w.ballFlight(), m, me.pos, reach, w.loftLevel(v.slot));
-                if (c.reads.loftSafe(w, v.slot, sp, l2.at, l2.carry_m, Fixed64::one())) { air = true; lf = l2; crossed = into_box; }
+                if (c.reads.loftSafe(w, v.slot, sp, l2.at, l2.carry_m, rr)) { air = true; lf = l2; crossed = into_box; }
             }
             if (air) {
                 o.target = lf.at; o.carry_m = lf.carry_m; o.action = Action::LoftedKick;
@@ -1677,6 +1684,15 @@ void PossessionParams::configure(const core::ModelParams& p) {
     spread_max_m = p.fixed("physics.support.spread_max_m", 6000);
     risk_weight = p.fixed("physics.pass.risk_weight", 250);
     risk_own3 = p.fixed("physics.pass.risk_own3", 0);   // G5.202 (§8.308), 0 = risk_weight everywhere
+    read_reach = p.fixed("physics.pass.read_reach_m", 1000);   // R3 lever test (11/30): the read's reach for their men
+    tq_risk_on = false;
+    for (int k = 0; k < 32; ++k) {   // R3: each passer's risk scales (none = ×1)
+        tq_risk_ground[k] = p.fixed("tq.slot" + std::to_string(k) + ".risk_ground", 1000);
+        tq_risk_high[k] = p.fixed("tq.slot" + std::to_string(k) + ".risk_high", 1000);
+        tq_read_reach[k] = p.fixed("tq.slot" + std::to_string(k) + ".read_reach", 1000);
+        if (tq_risk_ground[k].raw != math::Fixed64::one().raw || tq_risk_high[k].raw != math::Fixed64::one().raw ||
+            tq_read_reach[k].raw != math::Fixed64::one().raw) tq_risk_on = true;
+    }
     long_beyond = p.fixed("physics.pass.long_beyond", 0);   // G5.212 (§8.318)
     for (int b = 0; b < 3; ++b)   // G5.214 (§8.320)
         for (int l = 0; l < 5; ++l) long_lane[b][l] = p.fixed("physics.pass.long_lane_" + std::to_string(b) + "_" + std::to_string(l), 1000);

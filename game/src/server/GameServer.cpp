@@ -10,6 +10,7 @@
 #include "ai/concepts/TechniqueOf.hpp"
 #include "server/GameServer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include "server/Kits.hpp"
 
@@ -232,6 +233,7 @@ void GameServer::startMatch() {
     applyPlans(form_home, form_away, brain_params);
     usage_team_[0] = cfg_.roster_home.name; usage_team_[1] = cfg_.roster_away.name;   // mig 5132: who to report for
     applyPieces(brain_params);   // mig 5125: the pieces each man does not hold (none = everyone holds everything)
+    applyTechniqueEffects(brain_params);   // R3 (11/30): each passer's risk from his technique ratings (no effect rows = ×1)
     world_ = core::World{cfg_.slot_count, Fixed64::fromInt(cfg_.max_speed_mps),
                          Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
                          cfg_.half_length_ticks};
@@ -662,6 +664,55 @@ void GameServer::applyTechniqueRatings() {
         for (std::uint8_t k = 0; k < per_team && k < r.size(); ++k) { tq_rating_[t == 0 ? k : per_team + k] = r[k]; n += static_cast<int>(r[k].size()); }
     }
     std::printf("fh-game: technique ratings on — %d rating(s) for this match's men\n", n);
+}
+
+// R3 (11/30) — what a technique rating does: for every game_technique_effects row (none = nothing changes) each man's
+// rating for that technique (his own, else the nearest ancestor he is rated on; none = no change) moves the effect by
+// per_point × (rating − 50), clamped; rows on the same effect multiply. Written as brain params tq.slot<s>.<effect>
+// (×1000) the way applyPieces hands over pieces. The R3 finding: kick error does not decide a pass, his choice does.
+void GameServer::applyTechniqueEffects(core::ModelParams& mp) {
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    auto effects = persistence::loadTechniqueEffects(*db);
+    // harness sweep: tq.pp.<technique>.<effect> (×1000) stands in for the row's per_point (rows ship at 0 until fitted)
+    for (auto& e : effects) e.per_point_milli = cfg_.model_params.milli("tq.pp." + e.technique + "." + e.effect, e.per_point_milli);
+    effects.erase(std::remove_if(effects.begin(), effects.end(), [](const auto& e) { return e.per_point_milli == 0; }), effects.end());
+    if (effects.empty()) return;
+    const auto parents = persistence::loadTechniqueParents(*db);
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int moved = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto ratings = persistence::loadTeamTechniqueRatings(*db, team.name, true);   // mig 5176: within his position
+        for (std::uint8_t k = 0; k < per_team && k < ratings.size(); ++k) {
+            const int slot = t == 0 ? k : per_team + k;
+            std::map<std::string, std::int64_t> scale;   // effect → ×1000
+            for (const auto& e : effects) {
+                std::string code = e.technique;
+                int r = -1;
+                for (int depth = 0; depth < 6 && r < 0; ++depth) {
+                    const auto it = ratings[k].find(code);
+                    if (it != ratings[k].end()) { r = it->second; break; }
+                    const auto p = parents.find(code);
+                    if (p == parents.end()) break;
+                    code = p->second;
+                }
+                if (r < 0) continue;
+                std::int64_t d = e.per_point_milli * (r - 50);
+                if (d < e.min_milli) d = e.min_milli;
+                if (d > e.max_milli) d = e.max_milli;
+                auto [it, fresh] = scale.try_emplace(e.effect, 1000);
+                it->second = it->second * (1000 + d) / 1000;
+            }
+            for (const auto& [eff, x] : scale) {
+                if (x == 1000) continue;
+                mp.setMilli("tq.slot" + std::to_string(slot) + "." + eff, x < 0 ? 0 : x);
+                ++moved;
+            }
+        }
+    }
+    std::printf("fh-game: technique effects: %zu row(s), %d man-effect(s) off x1\n", effects.size(), moved);
 }
 
 // R3 — the kick he was just ordered, named as its technique the way TechniqueOf names an executed one, and his rating for

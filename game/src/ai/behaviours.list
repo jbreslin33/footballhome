@@ -157,6 +157,7 @@ poss_pass_min_length
 poss_pass_near_mate
 poss_pass_risk_gate
 poss_pass_risk_own_third
+poss_pass_risk_rating
 poss_pass_short_direction
 poss_pass_to_mover
 poss_pass_zone_policy

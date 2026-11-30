@@ -1567,6 +1567,15 @@ int main(int argc, char** argv) {
                         ++S.pq_n[key]; if (ok) ++S.pq_ok[key];
                     }
                 }   // R2: StatsBomb's ball receipt — every pass aimed at a mate, kept or not
+                if (rel.to >= 0 && rel.to < 32) {   // R3 check: per RECEIVER — his receipts, kept
+                    const int per = static_cast<int>(N) / 2;
+                    const auto& team = rel.to < per ? cfg.roster_home : cfg.roster_away;
+                    const int k = rel.to < per ? rel.to : rel.to - per;
+                    if (k < static_cast<int>(team.players.size())) {
+                        const std::string key = team.name + "|" + team.players[static_cast<std::size_t>(k)].name + "|receiving";
+                        ++S.pq_n[key]; if (ok) ++S.pq_ok[key];
+                    }
+                }
                 ++S.passes; ++S.side_pass[rel.team & 1]; if (rel.x * (rel.team == 0 ? 1.0 : -1.0) + hx < 63) ++S.ppda_pass[rel.team & 1]; if (ok) ++S.pass_ok;   // §8.339: completed counted on the same cut as tried (it took in clearances and no-kick releases that reached a mate), and not when their man got a body to it
                 {   // §8.333 MIDFIELD LOSSES (benchmarks_statsbomb_midloss.py): open-play passes by the kick's m off the line attacked
                     const double tl = hx - rel.x * sg;

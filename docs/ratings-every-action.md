@@ -54,7 +54,58 @@ rating has to act on what separates real passers: which passes he dares (a high 
 under pressure, his weight, and the receiver's first touch. R3 stays off live (`physics.ratings.techniques` = 0) until
 redesigned that way; the harness knob `physics.kick.err_x` stays for tests.
 
+## R3 redesigned: the rating acts on his choice, within his position (11/30, migs 5175–5176)
+
+**The lever map.** 8 matches an arm (Arsenal v Leicester, Spurs v West Brom, seeds 7100/7300), pass completion (baseline
+75.1 %, real 79.1):
+
+| lever (league-wide) | completion | verdict |
+|---|---|---|
+| every kick's error ×0.25 … ×3 (the first R3) | 75.4 … 73.8 | weak |
+| receiver control speed 10 / 24 m/s (16 now) | 72.4 / 75.2 | only hurts — balls rarely arrive past 16 |
+| receiver settle 100 / 700 ms (350) | 75.5 / 75.6 | none |
+| pass arrival pace ×0.8 / ×1.25 (`physics.pass.arrive_x`) | 74.7 / 75.3 | weak |
+| ground-pass risk weight 0.1 / 0.5 (0.25) | 75.3 / 75.3 | flat league-wide (moves WHO completes) |
+| **high-ball risk weight 0.5 (1.0)** | **78.9** (aerial duels 57 → 38, real 44) | **the lever** — fewer high balls |
+| the read's reach for their men 0.9 / 2.0 m (`physics.pass.read_reach_m`, 1) | 74.9 / 74.4 | none |
+
+**The engine already makes most of the spread.** With no ratings on, outfielders' engine success per technique matches the
+real between-player spread from position and situation alone: receiving sd 14.2 v real 15.0 (r 0.90 with his R4 rating),
+driven medium r 0.50, short push r 0.53. R4's percentile is mostly position — applying it would count the position twice.
+What is left inside a position (StatsBomb PL 2015/16, 30+ attempts, binomial noise removed): short push 3.0 pts, driven
+medium 3.8, chip 4.8, long lofted 8.8, switch 9.1, receiving 10.8. So **`role_rating`** (mig 5176) = his success shrunk 20
+attempts toward his position group's mean, his percentile in the group (CB · FB · DM/CM · AM · WIDE · ST · GK).
+
+**The mechanism.** `game_technique_effects` (mig 5175: technique → effect, per point off 50, clamp; rows on one effect
+multiply) → `GameServer::applyTechniqueEffects` → brain params `tq.slot<s>.risk_ground | risk_high | read_reach` →
+`Possession` `[behaviour: poss_pass_risk_rating]`: his rating scales how often he still plays a pass the race read says they
+win. Harness sweep: `GAME_PARAMS=tq.pp.<technique>.<effect>=<per_point>`.
+
+**Measuring it.** Per-player change is noise at this sample: two baselines differing only by seed show r up to −0.42 and a
+13.6-pt top-v-bottom gap on long balls. The measure is POOLED by role band — every top-third passer's attempts v every
+bottom-third's (`band.py`), 16 matches an arm. Target gap = 2.2 × the within-position sd (top-third mean − bottom-third mean
+of a normal): driven medium ≈ 8.3 pts.
+
+| driven medium, per point | top-v-bottom gap | long balls tried, top / bottom passers |
+|---|---|---|
+| 0 | +3.1 | 697 / 806 |
+| −0.015 | +5.7 | 514 / 949 |
+| −0.03 + risk_high −0.03 | +8.2 | 374 / 1114 — and goals 2.28 → 3.00 |
+| **−0.03 alone (fitted, mig 5185)** | **+6.0** | 671 / 842 — completion 75.7 → 75.5 %, goals 2.28 → 2.28 |
+
+Fitted −0.03 (clamp −0.9 … +2: 80+ plays ×0.1 of the forced ground passes, 20 plays ×1.9): two-thirds of the way to 8.3;
+stronger only saturates the top end. It goes live with the next fh-game image (`make game-deploy` + restart).
+
+**Long balls are not a choice rating.** Scaling his high-ball risk changes how many he tries, not how many come off (the read
+cannot tell which high balls fail — mig 1645's note): the gap only opens when top passers stop trying (−46 %) and poor ones
+try 38 % more — nothing says real good long passers try fewer. `risk_high` stays 0; the long-ball rating must act on the
+contest (the drop, who wins it). Next.
+
 ## Where it stands (11/30)
+
+- **First technique rating that works in the engine:** driven medium pass, within his position (mig 5185) — widens the
+  real-style gap between good and poor passers in a position, league totals unchanged. Long balls, receiving and the rest
+  are rows at strength 0 or not yet rows; the long ball needs a contest-based effect.
 
 - Of the 37 attributes only **pace** changes the engine; seven more are plumbed at strength 0 (not fitted to the real
   between-player spread) — the 📊 Ratings tab says so (✅ / 🟡 / ⛔). The harness scratch DB has no `game_rating_effects`.

@@ -133,6 +133,11 @@ struct PossessionParams {
     math::Fixed64 reach_max{math::Fixed64::fromInt(50)};   // G5.210: the longest pass he aims, m (no row = 50; capped by his kick range)
     math::Fixed64 diag_lo{math::Fixed64::fromInt(35)}, diag_hi{math::Fixed64::fromInt(70)};   // G5.210: the §8.284 pass diag's band, m off their line (diag only)
     math::Fixed64 risk_own3{};   // G5.202 (§8.308): risk_weight for passes from our own third (0 = risk_weight)
+    // R3 (11/30): each passer's own risk — his technique rating scales how often he still plays a pass the read says
+    // they win (tq.slot<s>.risk_ground / risk_high, ×1000, written by GameServer from game_technique_effects; none = ×1)
+    math::Fixed64 tq_risk_ground[32]{}, tq_risk_high[32]{}, tq_read_reach[32]{};
+    math::Fixed64 read_reach{};   // physics.pass.read_reach_m: the reach the pass read grants their men (1 m = before)
+    bool tq_risk_on = false;
     math::Fixed64 space_lead_s{};   // G5.195 (§8.301): aim the ball into space ahead of a runner, his spot this far on; 0 = the zone's middle
     bool space_contest = false;   // G5.194 (§8.300): a ball into space theirs reach first stays in at space_risk (else dropped)
     math::Fixed64 space_high{};   // G5.230 (§8.336): the ball into an empty zone goes high at the real share for its length; the high one is played whoever is first

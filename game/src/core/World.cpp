@@ -83,6 +83,7 @@ std::uint8_t World::chooseFoot(SlotIndex s) const {
 void World::configureKicks(const ModelParams& p) {
     arrive_short_ = p.fixed("physics.pass.arrive_short", 9000);   // G5.232 (§8.338)
     arrive_full_m_ = p.fixed("physics.pass.arrive_full_m", 15000);
+    arrive_x_ = p.fixed("physics.pass.arrive_x", 1000);   // R3 lever test (11/30): does a pass's weight decide it? harness only
     kicks_on_ = p.fixed("physics.kick.plant_on", 1000).raw > 0;
     kick_reach_ = p.fixed("physics.kick.reach_m", 1000);
     weak_deg_ = p.fixed("physics.kick.weak_deg", 3000);
@@ -1782,9 +1783,11 @@ std::uint32_t World::deadRoll(Fixed64 lo, Fixed64 hi, std::uint8_t salt) const {
 
 Fixed64 World::passArrive(Fixed64 d) const {
     const Fixed64 lo = Fixed64::fromInt(5);
-    if (arrive_short_ >= kPassArriveSpeed || d >= arrive_full_m_ || arrive_full_m_ <= lo) return kPassArriveSpeed;
-    if (d <= lo) return arrive_short_;
-    return arrive_short_ + (kPassArriveSpeed - arrive_short_) * (d - lo) / (arrive_full_m_ - lo);
+    Fixed64 v;
+    if (arrive_short_ >= kPassArriveSpeed || d >= arrive_full_m_ || arrive_full_m_ <= lo) v = kPassArriveSpeed;
+    else if (d <= lo) v = arrive_short_;
+    else v = arrive_short_ + (kPassArriveSpeed - arrive_short_) * (d - lo) / (arrive_full_m_ - lo);
+    return arrive_x_.raw == Fixed64::one().raw ? v : v * arrive_x_;
 }
 
 Fixed64 World::passSpeed(Fixed64 d) const {

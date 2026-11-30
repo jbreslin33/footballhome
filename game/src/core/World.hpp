@@ -371,6 +371,7 @@ private:
     Locomotion loco_;
     BallFlight ball_flight_;
     math::Fixed64 arrive_short_ = kPassArriveSpeed, arrive_full_m_ = math::Fixed64::fromInt(15);   // G5.232
+    math::Fixed64 arrive_x_ = math::Fixed64::one();   // R3 lever test: physics.pass.arrive_x — every ground pass's arrival pace ×
     math::Fixed64 foul_p_area_{};   // G5.40: the share of challenges in his own area that are fouls (Law 14)
     math::Fixed64 keeper_reach_ = kKeeperReach;
     math::Fixed64 keeper_shot_reach_{};
