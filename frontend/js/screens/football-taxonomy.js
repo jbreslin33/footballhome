@@ -309,6 +309,7 @@ class FootballTaxonomyScreen extends Screen {
       else if (k === 'defshow') this.defShow = v;
       else if (k === 'defview') this.defView = v;
       else if (k === 'srcview') this.srcView = v;
+      else if (k === 'pmoment') this.pmoment = v;
       else if (k === 'defmodel') this.defModel = Number(v);
       else if (k === 'club') { this.club = Number(v) === this.club ? null : Number(v); }
       else if (k === 'plclub') { this.plClub = v === '' ? null : Number(v); this.player = null; }
@@ -1265,10 +1266,18 @@ class FootballTaxonomyScreen extends Screen {
     const pills = levels.map(l => `<button type="button" class="tx-pill ${this.plevel === l ? 'on' : ''}" data-tx="plevel" data-v="${l}">${esc(this._t('pl_' + l))}<span class="n">${n(l)}</span></button>`).join('')
       + `<button type="button" class="tx-pill ${this.plevel === 'sources' ? 'on' : ''}" data-tx="plevel" data-v="sources">${esc(this._t('tab_sources'))}<span class="n">${(d.all_sources || []).filter(x => x.p > 0).length}</span></button>`;   // 11/30: the topic's own sources (the global registry is 🏛 Sources)
     const nsrc = (d.sources || []).length, nent = (d.principle_entries || []).length;
-    let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('pr_intro', { s: nsrc, e: nent }))}</div><div class="tx-pills">${pills}</div>`;
+    // 11/30 owner: "break them into the 4 phases … focus on the top defense ones, offense ones" — a moments row (All + the four,
+    // game_play_principle_moments; a principle can sit in more than one), levels underneath; most-named first within each.
+    const MO = [['', 'pm_all', '', all.length]].concat([['in_possession', '⚽ '], ['out_of_possession', '🛡 '], ['to_attack', '⚡ '], ['to_defend', '🔁 ']]
+      .map(([code, icon]) => [code, null, icon, all.filter(p => (p.moments || []).includes(code)).length]));
+    const mtitle = (code) => ((d.moments || []).find(m => m.code === code) || {}).title || code;
+    if (this.pmoment == null) this.pmoment = '';
+    const mpills = MO.map(([code, tier, icon, cnt]) => `<button type="button" class="tx-pill ${this.pmoment === code ? 'on' : ''}" data-tx="pmoment" data-v="${code}">${esc(tier ? this._t(tier) : icon + mtitle(code))}<span class="n">${cnt}</span></button>`).join('');
+    let html = `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('pr_intro', { s: nsrc, e: nent }))}</div><div class="tx-pills">${mpills}</div>`
+      + `<div class="tx-pills sub">${pills}</div>${this.pmoment ? `<div class="tx-dim" style="font-size:0.8rem; margin:-4px 0 8px;">${esc(this._t('pm_note'))}</div>` : ''}`;
     if (this.plevel === 'federations') this.plevel = 'all';
     if (this.plevel === 'sources') return html + this._topicSourcesHtml(esc);
-    const rows = this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel);
+    const rows = (this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel)).filter(p => !this.pmoment || (p.moments || []).includes(this.pmoment));
     html += `<div class="tx-grid">` + rows.map((p, i) => {
       const verdict = p.verdict ? `<span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
       const built = p.concepts ? esc(this._t('pr_built', { c: p.concepts, e: p.engine, s: p.in_sim })) : esc(this._t('pr_not_built'));

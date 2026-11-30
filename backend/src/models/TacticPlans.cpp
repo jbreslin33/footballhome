@@ -334,6 +334,7 @@ json TacticPlans::taxonomy() {
           -- 📜 Principles of play (migs 1929–1935): the common ground with its popularity, every source's own
           -- words linked to it, the sources with their school, and the federation register.
           'play_principles', (SELECT json_agg(json_build_object('id', p.id, 'code', p.code, 'title', p.title, 'aka', p.aka,
+                                 'moments', (SELECT coalesce(json_agg(pm.moment), '[]') FROM game_play_principle_moments pm WHERE pm.principle_id = p.id),
                                  'definition', p.definition, 'is_not', p.is_not, 'level', p.level, 'side', p.side, 'parent_id', p.parent_id,
                                  'sources', pop.sources, 'overlaps', pop.overlap_sources, 'schools', pop.schools,
                                  'verdict', p.owner_verdict, 'note', p.owner_note, 'decided_by', pop.decided_by,
