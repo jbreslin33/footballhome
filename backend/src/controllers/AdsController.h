@@ -45,6 +45,15 @@ private:
     Response handleAdPreviewIframe(const Request& request);
     Response handleAdImage(const Request& request);
     Response handleSetHidden(const Request& request);
+    // ● Live / 📝 Proposed / 🗂 Archived (mig 4150).
+    //   POST /api/ads/:adId/state        {state: live|proposed|archived}
+    //   GET  /api/ads/drafts             FH drafts (not in Meta yet) + their words
+    //   POST /api/ads/drafts/:id/state   {state: draft|archived}
+    // Writes need a club / super / marketing admin; every switch is logged
+    // in ad_state_changes.
+    Response handleSetState(const Request& request);
+    Response handleDrafts(const Request& request);
+    Response handleDraftState(const Request& request);
 
     // Pulled out so all four handlers share one auth gate.
 

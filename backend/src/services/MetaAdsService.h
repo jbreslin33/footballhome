@@ -108,6 +108,14 @@ public:
     // loads fbcdn directly (tracker blockers strip it on third-party pages).
     std::string fetchAdImageUrl(const std::string& adId);
 
+    // Ads ● Live / 📝 Proposed / 🗂 Archived buttons (mig 4150).  on=true
+    // switches the ad ON — and its ad set and campaign, which
+    // scripts/ads/create-ad.js creates PAUSED, so the ad really delivers.
+    // on=false pauses only the ad (enough to stop delivery and spend).
+    // POST /v21.0/<id> status=ACTIVE|PAUSED.  Throws MetaApiError with
+    // Meta's message on a graph-level refusal.
+    void setDelivery(const std::string& adId, bool on);
+
     // Helper: empty-on-unset means the service is unusable.
     bool hasToken();
 

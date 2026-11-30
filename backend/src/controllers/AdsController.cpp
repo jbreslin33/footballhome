@@ -591,8 +591,14 @@ void AdsController::registerRoutes(Router& router, const std::string& prefix) {
         [this](const Request& r) { return handleAdPreviewIframe(r); });
     router.get(prefix + "/:adId/image",
         [this](const Request& r) { return handleAdImage(r); });
+    router.get(prefix + "/drafts",
+        [this](const Request& r) { return handleDrafts(r); });
+    router.post(prefix + "/drafts/:id/state",
+        [this](const Request& r) { return handleDraftState(r); });
     router.put(prefix + "/:adId/hidden",
         [this](const Request& r) { return handleSetHidden(r); });
+    router.post(prefix + "/:adId/state",
+        [this](const Request& r) { return handleSetState(r); });
 }
 
 
@@ -1264,6 +1270,140 @@ Response AdsController::handleSetHidden(const Request& request) {
         return r;
     } catch (const std::exception& e) {
         std::cerr << "ad_preview_hidden write failed: " << e.what() << std::endl;
+        return errJson(HttpStatus::INTERNAL_SERVER_ERROR, "Could not save");
+    }
+}
+
+
+// ────────────────────────────────────────────────────────────────────────────
+// ● Live / 📝 Proposed / 🗂 Archived (mig 4150)
+// ────────────────────────────────────────────────────────────────────────────
+namespace {
+
+// "/api/ads/<seg>/..." → <seg> at the given index after /api/ads/.
+std::string adsPathSegment(const Request& request, size_t index) {
+    std::string p = request.getPath();
+    auto qm = p.find('?');
+    if (qm != std::string::npos) p = p.substr(0, qm);
+    const std::string marker = "/api/ads/";
+    auto pos = p.find(marker);
+    if (pos == std::string::npos) return {};
+    std::string rest = p.substr(pos + marker.size());
+    for (size_t i = 0; i < index; ++i) {
+        auto slash = rest.find('/');
+        if (slash == std::string::npos) return {};
+        rest = rest.substr(slash + 1);
+    }
+    auto slash = rest.find('/');
+    return slash == std::string::npos ? rest : rest.substr(0, slash);
+}
+
+bool allDigits(const std::string& s) {
+    return !s.empty() && s.find_first_not_of("0123456789") == std::string::npos;
+}
+
+std::string bodyState(const Request& request) {
+    try {
+        auto body = json::parse(request.getBody());
+        if (body.contains("state") && body["state"].is_string()) return body["state"].get<std::string>();
+    } catch (...) {}
+    return {};
+}
+
+Response jsonOk(const json& j) {
+    Response r(HttpStatus::OK, j.dump());
+    r.setHeader("Content-Type", "application/json");
+    return r;
+}
+
+} // namespace
+
+Response AdsController::handleSetState(const Request& request) {
+    if (!requireAdminLevel(request, {"club", "super", "marketing"}))
+        return errJson(denialStatus(request), "Only club admins can switch ads.");
+    const std::string adId = adsPathSegment(request, 0);
+    if (!allDigits(adId)) return errJson(HttpStatus::BAD_REQUEST, "Bad ad id");
+    const std::string state = bodyState(request);
+    if (state != "live" && state != "proposed" && state != "archived")
+        return errJson(HttpStatus::BAD_REQUEST, "state must be live, proposed or archived");
+
+    try {
+        MetaAdsService::getInstance().setDelivery(adId, state == "live");
+    } catch (const MetaApiError& e) {
+        return errJson(HttpStatus::BAD_GATEWAY, e.what());
+    } catch (const std::exception& e) {
+        std::cerr << "[ads state] Meta switch failed: " << e.what() << std::endl;
+        return errJson(HttpStatus::BAD_GATEWAY, "Could not reach Meta");
+    }
+
+    try {
+        auto db = Database::getInstance();
+        const std::string uid = std::to_string(bearerUserId(request));
+        if (state == "archived") {
+            db->query("INSERT INTO ad_preview_hidden (meta_ad_id, hidden_by_user_id) "
+                      "VALUES ($1, NULLIF($2, '0')::int) ON CONFLICT (meta_ad_id) DO NOTHING", {adId, uid});
+        } else {
+            db->query("DELETE FROM ad_preview_hidden WHERE meta_ad_id = $1", {adId});
+        }
+        db->query("INSERT INTO ad_state_changes (meta_ad_id, to_state, by_user_id) "
+                  "VALUES ($1, $2, NULLIF($3, '0')::int)", {adId, state, uid});
+    } catch (const std::exception& e) {
+        // Meta already switched; the FH filing failing must not hide that.
+        std::cerr << "[ads state] FH record failed: " << e.what() << std::endl;
+    }
+    return jsonOk({{"id", adId}, {"state", state}});
+}
+
+Response AdsController::handleDrafts(const Request& request) {
+    if (!requireBearer(request)) return errJson(HttpStatus::UNAUTHORIZED, "Unauthorized");
+    try {
+        json out = json::array();
+        for (const auto& r : Database::getInstance()->query(
+                "SELECT d.id, d.key, d.name, d.status, COALESCE(d.image_url, '') AS image_url, d.audience, "
+                "       COALESCE(d.daily_budget_usd, 0)::float8 AS budget, d.cta, COALESCE(d.project_code, '') AS project_code, "
+                "       d.created_at::text AS created_at, "
+                "       COALESCE((SELECT body FROM message_templates WHERE kind = 'meta_ad_caption' AND tier = d.key AND is_active ORDER BY id LIMIT 1), '') AS caption, "
+                "       COALESCE((SELECT subject FROM message_templates WHERE kind = 'meta_context_card' AND tier = d.key AND is_active ORDER BY id LIMIT 1), '') AS card_title, "
+                "       COALESCE((SELECT body FROM message_templates WHERE kind = 'meta_context_card' AND tier = d.key AND is_active ORDER BY id LIMIT 1), '') AS card_body, "
+                "       COALESCE((SELECT subject FROM message_templates WHERE kind = 'meta_thank_you' AND tier = d.key AND is_active ORDER BY id LIMIT 1), '') AS thanks_title, "
+                "       COALESCE((SELECT body FROM message_templates WHERE kind = 'meta_thank_you' AND tier = d.key AND is_active ORDER BY id LIMIT 1), '') AS thanks_body "
+                "  FROM ad_drafts d ORDER BY d.created_at DESC")) {
+            out.push_back({
+                {"id", r["id"].as<int>()}, {"key", r["key"].c_str()}, {"name", r["name"].c_str()},
+                {"status", r["status"].c_str()}, {"image_url", r["image_url"].c_str()},
+                {"audience", r["audience"].c_str()}, {"daily_budget_usd", r["budget"].as<double>()},
+                {"cta", r["cta"].c_str()}, {"project_code", r["project_code"].c_str()},
+                {"created_time", r["created_at"].c_str()},
+                {"caption", r["caption"].c_str()}, {"card_title", r["card_title"].c_str()},
+                {"card_body", r["card_body"].c_str()}, {"thanks_title", r["thanks_title"].c_str()},
+                {"thanks_body", r["thanks_body"].c_str()},
+            });
+        }
+        return jsonOk(out);
+    } catch (const std::exception& e) {
+        std::cerr << "[ads drafts] " << e.what() << std::endl;
+        return errJson(HttpStatus::INTERNAL_SERVER_ERROR, "Could not load drafts");
+    }
+}
+
+Response AdsController::handleDraftState(const Request& request) {
+    if (!requireAdminLevel(request, {"club", "super", "marketing"}))
+        return errJson(denialStatus(request), "Only club admins can file ads.");
+    const std::string id = adsPathSegment(request, 1);
+    if (!allDigits(id)) return errJson(HttpStatus::BAD_REQUEST, "Bad draft id");
+    const std::string state = bodyState(request);
+    if (state != "draft" && state != "archived")
+        return errJson(HttpStatus::BAD_REQUEST, "state must be draft or archived");
+    try {
+        auto db = Database::getInstance();
+        auto done = db->query("UPDATE ad_drafts SET status = $2, updated_at = now() WHERE id = $1::int RETURNING id",
+                              {id, state});
+        if (done.empty()) return errJson(HttpStatus::NOT_FOUND, "No such draft");
+        db->query("INSERT INTO ad_state_changes (draft_id, to_state, by_user_id) "
+                  "VALUES ($1::int, $2, NULLIF($3, '0')::int)", {id, state, std::to_string(bearerUserId(request))});
+        return jsonOk({{"id", std::stoi(id)}, {"state", state}});
+    } catch (const std::exception& e) {
+        std::cerr << "[ads draft state] " << e.what() << std::endl;
         return errJson(HttpStatus::INTERNAL_SERVER_ERROR, "Could not save");
     }
 }

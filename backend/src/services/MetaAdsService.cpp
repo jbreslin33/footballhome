@@ -489,3 +489,41 @@ std::string MetaAdsService::fetchPreviewIframeSrc(const std::string& adId,
     }
     return decoded;
 }
+
+// ────────────────────────────────────────────────────────────────────────────
+// Ads state buttons (mig 4150): switch an ad on (with its ad set + campaign)
+// or pause it.
+// ────────────────────────────────────────────────────────────────────────────
+namespace {
+json parseGraph(const HttpClient::Response& resp) {
+    if (!resp.error.empty()) throw std::runtime_error(resp.error);
+    json parsed;
+    try { parsed = json::parse(resp.body); }
+    catch (const std::exception& e) {
+        throw std::runtime_error(std::string{"Meta returned malformed JSON: "} + e.what());
+    }
+    if (parsed.contains("error") && parsed["error"].is_object()) {
+        throw MetaApiError(parsed["error"].value("message", "Meta API error"));
+    }
+    return parsed;
+}
+} // namespace
+
+void MetaAdsService::setDelivery(const std::string& adId, bool on) {
+    ensureConfigured();
+    if (token_.empty()) throw std::runtime_error("Missing META_ADS_TOKEN configuration");
+    const std::string status = on ? "ACTIVE" : "PAUSED";
+    auto setStatus = [&](const std::string& id) {
+        parseGraph(http_->postForm(graphUrl(id),
+            "status=" + status + "&access_token=" + HttpClient::urlEncode(token_)));
+    };
+    if (on) {
+        json ad = parseGraph(http_->get(graphUrl(adId)
+            + "?fields=adset_id,campaign_id&access_token=" + token_));
+        const std::string campaign = strOrEmpty(dig(ad, {"campaign_id"}));
+        const std::string adset    = strOrEmpty(dig(ad, {"adset_id"}));
+        if (!campaign.empty()) setStatus(campaign);
+        if (!adset.empty())    setStatus(adset);
+    }
+    setStatus(adId);
+}

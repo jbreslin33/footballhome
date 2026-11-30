@@ -1,4 +1,13 @@
 // AdPreviewScreen — Shows active Meta ads exactly as users see them
+//
+// mig 4150 (James 11/30): three pills — ● Live · 📝 Proposed · 🗂 Archived —
+// one list at a time, and one-tap buttons on every card to move an ad
+// between them (POST /api/ads/:adId/state).  ▶ Go live switches it on in
+// Meta (spends, so it asks first, on the card); ⏸ Back to proposed and
+// 🗂 Archive pause it (archive = paused + filed in FH, never Meta's ARCHIVED).
+// FH drafts (GET /api/ads/drafts) sit under Proposed as "Draft, not in Meta
+// yet"; they archive / restore in FH only (POST /api/ads/drafts/:id/state).
+// Words: message_templates kind 'ads_ui'.
 class AdPreviewScreen extends Screen {
   render() {
     const div = document.createElement('div');
@@ -20,17 +29,17 @@ class AdPreviewScreen extends Screen {
     this.clubId   = params?.clubId;
     this.clubName = params?.clubName;
     this.allAds   = [];
-    this.filter   = 'all';
 
+    this.tab = 'live';
+    this.drafts = [];
+    this.confirming = null;   // the card id whose ▶ Go live is asking
+    this.busy = null;         // the card id being switched
     this.element.addEventListener('click', e => {
-      const hideBtn = e.target.closest('.ap-hide');
-      if (hideBtn) { this.toggleHidden(hideBtn.dataset.id); return; }
       const pill = e.target.closest('.ap-pill');
-      if (pill) {
-        this.filter = pill.dataset.status;
-        this.renderPills();
-        this.renderList();
-      }
+      if (pill) { this.tab = pill.dataset.status; this.confirming = null; this.renderPills(); this.renderList(); return; }
+      const btn = e.target.closest('.ap-state');
+      if (btn) { this.onStateButton(btn.dataset.kind, btn.dataset.id, btn.dataset.state, btn.dataset.confirmed === '1'); return; }
+      if (e.target.closest('.ap-cancel')) { this.confirming = null; this.renderList(); }
     });
 
     this.loadAds();
@@ -49,6 +58,10 @@ class AdPreviewScreen extends Screen {
       const livePromise = this.auth.fetch('/api/ads/live')
         .then(r => r.ok ? r.json() : [])
         .catch(() => []);
+      if (window.MessageCopy) await MessageCopy.load(this.auth);
+      const draftsPromise = this.auth.fetch('/api/ads/drafts')
+        .then(r => r.ok ? r.json() : [])
+        .catch(() => []);
       const res = await this.auth.fetch('/api/ads/preview');
       if (!res.ok) {
         // The backend passes Meta's own message through (e.g. the ad
@@ -59,10 +72,11 @@ class AdPreviewScreen extends Screen {
       const ads = await res.json();
       this.liveStats = {};
       for (const row of (await livePromise) || []) this.liveStats[row.id] = row;
+      this.drafts = (await draftsPromise) || [];
 
       this.find('#ap-loading').style.display = 'none';
 
-      if (!ads.length) {
+      if (!ads.length && !this.drafts.length) {
         this.find('#ap-empty').style.display = 'block';
         return;
       }
@@ -75,7 +89,8 @@ class AdPreviewScreen extends Screen {
         const tb = b.created_time ? Date.parse(b.created_time) : 0;
         return tb - ta;
       });
-      this.filter = 'all';
+      // Open on Live when something is live, else on Proposed.
+      this.tab = this.allAds.some(a => this.stateOf(a) === 'live') ? 'live' : 'proposed';
 
       this.renderPills();
       this.renderList();
@@ -116,46 +131,46 @@ class AdPreviewScreen extends Screen {
     return { bucket: 'OTHER', label: es, color: '#6b7280' };
   }
 
-  // Status pills: "All" plus one per bucket actually present in the
-  // account, each with a count. There's no separate "new/draft" status
-  // in Meta's model — every ad is created PAUSED (see
-  // scripts/ads/create-ad.js) and only becomes ACTIVE when manually
-  // launched, so a freshly-built ad and a deliberately-paused old one
-  // both bucket as PAUSED here. renderAdCard() below adds a "NEW" badge
-  // (created_time-based heuristic) to tell them apart at a glance.
+  _ui(tier, tokens) { return window.MessageCopy ? MessageCopy.block('ads_ui', tier, tokens || {}) : ''; }
+
+  // A Meta ad's FH state.  Live = delivering (or switched on and back in
+  // Meta's review after an edit); Archived = filed in FH (ad_preview_hidden);
+  // Proposed = everything else (paused, pending, never launched).
+  stateOf(ad) {
+    const b = this.classify(ad).bucket;
+    const live = b === 'ACTIVE' || (ad.status === 'ACTIVE' && ['PENDING', 'ISSUES'].includes(b));
+    if (live) return 'live';
+    return ad.hidden ? 'archived' : 'proposed';
+  }
+
+  // The cards in one pill: Meta ads in that state, plus drafts under
+  // Proposed (status draft) and Archived (status archived).
+  cardsFor(tab) {
+    const meta = this.allAds.filter(a => this.stateOf(a) === tab).map(a => ({ kind: 'meta', ad: a }));
+    const drafts = this.drafts
+      .filter(d => (tab === 'proposed' && d.status === 'draft') || (tab === 'archived' && d.status === 'archived'))
+      .map(d => ({ kind: 'draft', ad: this.draftAsAd(d) }));
+    return tab === 'proposed' ? [...drafts, ...meta] : [...meta, ...drafts];
+  }
+
+  draftAsAd(d) {
+    return { id: `draft-${d.id}`, draftId: d.id, draft: true, name: d.name, body: d.caption,
+             image_url: d.image_url || '', cta: d.cta, created_time: d.created_time,
+             status: 'DRAFT', effective_status: 'DRAFT', raw: d };
+  }
+
   renderPills() {
     const pillsEl = this.find('#ap-pills');
     if (!pillsEl) return;
-
-    const bucketMeta = {
-      ACTIVE:   { label: 'Active',   color: '#22c55e' },
-      PAUSED:   { label: 'Paused',   color: '#f59e0b' },
-      PENDING:  { label: 'Pending',  color: '#3b82f6' },
-      ISSUES:   { label: 'Issues',   color: '#ef4444' },
-      ARCHIVED: { label: 'Archived', color: '#6b7280' },
-      OTHER:    { label: 'Other',    color: '#6b7280' },
-    };
-    const bucketOrder = ['ACTIVE', 'PAUSED', 'PENDING', 'ISSUES', 'ARCHIVED', 'OTHER'];
-
-    // Hidden ads (ad_preview_hidden, mig 802) are out of the queue: they
-    // count only toward their own "Hidden" pill.
-    const queue = this.allAds.filter(ad => !ad.hidden);
-    const counts = { all: queue.length, hidden: this.allAds.length - queue.length };
-    for (const ad of queue) {
-      const b = this.classify(ad).bucket;
-      counts[b] = (counts[b] || 0) + 1;
-    }
-
     const pills = [
-      { key: 'all', label: 'Pending approval', color: 'var(--text-secondary, #6b7280)' },
-      ...bucketOrder.filter(b => counts[b]).map(b => ({ key: b, ...bucketMeta[b] })),
+      { key: 'live',     label: this._ui('pill_live') || '● Live',         color: '#22c55e' },
+      { key: 'proposed', label: this._ui('pill_proposed') || '📝 Proposed', color: '#3b82f6' },
+      { key: 'archived', label: this._ui('pill_archived') || '🗂 Archived', color: '#6b7280' },
     ];
-
-    // One status in the queue → the pills only repeat the queue count.
-    if (pills.length <= 2) { pillsEl.style.display = 'none'; this.filter = 'all'; return; }
     pillsEl.style.display = 'flex';
     pillsEl.innerHTML = pills.map(p => {
-      const active = this.filter === p.key;
+      const active = this.tab === p.key;
+      const n = this.cardsFor(p.key).length;
       return `
         <button type="button" class="ap-pill" data-status="${p.key}" style="
           display:flex; align-items:center; gap:6px;
@@ -164,96 +179,110 @@ class AdPreviewScreen extends Screen {
           border: 1px solid ${active ? p.color : 'var(--border-color)'};
           background: ${active ? p.color + '22' : 'transparent'};
           color: ${active ? p.color : 'var(--text-primary)'};
-        ">
-          <span style="width:8px; height:8px; border-radius:50%; background:${p.color}; flex-shrink:0;"></span>
-          ${p.label}
-          <span style="opacity:0.6;">${counts[p.key] || 0}</span>
-        </button>
-      `;
+        ">${p.label} <span style="opacity:0.6;">${n}</span></button>`;
     }).join('');
   }
 
-  // Two sections (owner 2026-10-28: "pending approval … put an archive
-  // section and dump the others in there"):
-  //   📋 Pending approval — ads not in ad_preview_hidden, one Instagram
-  //             preview each (Facebook view one tap away);
-  //   🗂 Archive — collapsed text rows with a Restore button, no mockups.
-  // "Archive" here is FH's view only (ad_preview_hidden) — nothing is
-  // archived on Meta.
-  renderList() {
-    const list = this.find('#ap-list');
-    if (!list) return;
-
-    // ● Live ads (owner 11/13 "i should always be able to view live ads
-    // on fh … ad, graphic, text etc and stats"): every ad Meta is
-    // delivering now, first, never hidden, never in the approval queue.
-    // An ad switched on but back in Meta's review after an edit (creative
-    // swap → IN PROCESS) is still the live ad.
-    const isLive = ad => this.classify(ad).bucket === 'ACTIVE'
-      || (ad.status === 'ACTIVE' && ['PENDING', 'ISSUES'].includes(this.classify(ad).bucket));
-    const live = this.allAds.filter(isLive);
-    const queue = this.allAds.filter(ad => !ad.hidden
-      && !isLive(ad)
-      && (this.filter === 'all' || this.classify(ad).bucket === this.filter));
-    const rest = this.allAds.filter(ad => ad.hidden && !isLive(ad));
-
-    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
-    const restRows = rest.map(ad => {
-      const { label, color } = this.classify(ad);
-      const when = ad.created_time ? new Date(ad.created_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-      return `
-        <div style="display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border-color);">
-          <div style="flex:1; min-width:0;">
-            <div style="font-size:0.9rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(ad.name)}</div>
-            <div style="font-size:0.75rem; opacity:0.6;"><span style="color:${color};">${label}</span>${when ? ' · ' + when : ''}</div>
-          </div>
-          <button type="button" class="ap-hide btn btn-secondary" data-id="${ad.id}" style="font-size:0.75rem; padding:4px 12px; white-space:nowrap;">↩ Restore</button>
-        </div>`;
-    }).join('');
-
-    list.style.display = 'flex';
-    const liveTotals = live.reduce((t, ad) => {
-      const st = this.liveStats && this.liveStats[ad.id];
-      if (st) { t.budget += st.daily_budget_usd || 0; t.spend += st.month.spend || 0; t.leads += st.fh.month || 0; }
-      return t;
-    }, { budget: 0, spend: 0, leads: 0 });
-    list.innerHTML = `
-      <h2 style="margin:0; font-size:1.1rem; max-width:400px; width:100%; margin-inline:auto;">● Live ads <span style="opacity:0.5; font-weight:500;">${live.length}</span></h2>
-      ${live.length ? `<div style="max-width:400px; width:100%; margin:-8px auto 0; font-size:0.8rem; opacity:0.75;">$${liveTotals.budget.toFixed(2)}/day budget · last 30 days $${liveTotals.spend.toFixed(2)} spent · ${liveTotals.leads} leads</div>` : ''}
-      ${live.length
-        ? live.map(ad => this.renderAdCard(ad, (this.liveStats && this.liveStats[ad.id]) || null)).join('')
-        : `<div style="text-align:center; padding: var(--space-4); opacity:0.6;">No ads are live right now.</div>`}
-      <h2 style="margin:var(--space-4) 0 0; font-size:1.1rem; max-width:400px; width:100%; margin-inline:auto;">📋 Pending approval <span style="opacity:0.5; font-weight:500;">${queue.length}</span></h2>
-      ${queue.length
-        ? queue.map(ad => this.renderAdCard(ad)).join('')
-        : `<div style="text-align:center; padding: var(--space-4); opacity:0.6;">Nothing pending approval.</div>`}
-      ${rest.length ? `
-      <details style="max-width:400px; margin:0 auto; width:100%;">
-        <summary style="cursor:pointer; font-weight:600; opacity:0.8;">🗂 Archive <span style="opacity:0.6;">${rest.length}</span></summary>
-        <div style="margin-top:8px;">${restRows}</div>
-      </details>` : ''}`;
-    this.loadImages(list);
+  // The buttons on one card: the other two states, one tap each.
+  actionsFor(kind, ad) {
+    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+    const btn = (state, tier, fallback, primary) =>
+      `<button type="button" class="ap-state btn ${primary ? 'btn-primary' : 'btn-secondary'}" data-kind="${kind}" data-id="${esc(kind === 'draft' ? ad.draftId : ad.id)}" data-state="${state}" style="font-size:0.75rem; padding:4px 12px; white-space:nowrap;">${esc(this._ui(tier) || fallback)}</button>`;
+    const key = kind === 'draft' ? `draft-${ad.draftId}` : ad.id;
+    if (this.busy === key) return `<span style="font-size:0.75rem; opacity:0.7;">${esc(this._ui('working') || 'Switching…')}</span>`;
+    let buttons;
+    if (kind === 'draft') {
+      buttons = ad.raw.status === 'draft' ? btn('archived', 'btn_archive', '🗂 Archive') : btn('draft', 'btn_restore', '📝 Back to proposed');
+    } else {
+      const st = this.stateOf(ad);
+      if (st === 'live') buttons = btn('proposed', 'btn_proposed', '⏸ Back to proposed') + btn('archived', 'btn_archive', '🗂 Archive');
+      else if (st === 'proposed') buttons = btn('live', 'btn_live', '▶ Go live', true) + btn('archived', 'btn_archive', '🗂 Archive');
+      else buttons = btn('live', 'btn_live', '▶ Go live', true) + btn('proposed', 'btn_restore', '📝 Back to proposed');
+    }
+    let confirm = '';
+    if (this.confirming === key) {
+      confirm = `<div style="flex-basis:100%; margin-top:8px; padding:10px 12px; border:1px solid #22c55e; border-radius:8px; font-size:0.82rem;">
+          <div style="margin-bottom:8px;">${esc(this._ui('confirm_live', { name: ad.name }) || `Go live: ${ad.name}. This switches it on in Meta and starts spending now.`)}</div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="ap-state btn btn-primary" data-kind="meta" data-id="${esc(ad.id)}" data-state="live" data-confirmed="1" style="font-size:0.8rem; padding:5px 14px;">${esc(this._ui('confirm_yes') || '▶ Yes, go live')}</button>
+            <button type="button" class="ap-cancel btn btn-secondary" style="font-size:0.8rem; padding:5px 14px;">${esc(this._ui('confirm_cancel') || 'Cancel')}</button>
+          </div></div>`;
+    }
+    return `<div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${buttons}${confirm}</div>`;
   }
 
-  // Hide / unhide one ad from the queue — an FH view preference only,
-  // nothing goes to Meta (PUT /api/ads/:adId/hidden).
-  async toggleHidden(id) {
-    const ad = this.allAds.find(a => a.id === id);
-    if (!ad) return;
-    const hidden = !ad.hidden;
+  async onStateButton(kind, id, state, confirmed) {
+    const key = kind === 'draft' ? `draft-${id}` : id;
+    if (kind === 'meta' && state === 'live' && !confirmed) { this.confirming = key; this.renderList(); return; }
+    this.confirming = null;
+    this.busy = key;
+    this.renderList();
     try {
-      const res = await this.auth.fetch(`/api/ads/${id}/hidden`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hidden }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      ad.hidden = hidden;
+      const url = kind === 'draft' ? `/api/ads/drafts/${encodeURIComponent(id)}/state` : `/api/ads/${encodeURIComponent(id)}/state`;
+      const res = await this.auth.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (kind === 'draft') {
+        const d = this.drafts.find(x => String(x.id) === String(id));
+        if (d) d.status = state;
+      } else {
+        const ad = this.allAds.find(a => a.id === id);
+        if (ad) {
+          ad.hidden = state === 'archived';
+          ad.status = state === 'live' ? 'ACTIVE' : 'PAUSED';
+          ad.effective_status = state === 'live' ? 'ACTIVE' : 'PAUSED';
+        }
+      }
+      this.busy = null;
+      this.tab = kind === 'draft' ? (state === 'archived' ? 'archived' : 'proposed') : state;
       this.renderPills();
       this.renderList();
     } catch (err) {
-      console.error('[AdPreview] hide toggle failed', err);
+      this.busy = null;
+      this.renderList();
+      const box = this.find('#ap-error');
+      if (box) { box.style.display = 'block'; box.textContent = err.message || String(err); }
     }
+  }
+
+  renderList() {
+    const list = this.find('#ap-list');
+    if (!list) return;
+    const cards = this.cardsFor(this.tab);
+    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    list.style.display = 'flex';
+    let head = '';
+    if (this.tab === 'live') {
+      const t = cards.reduce((acc, c) => {
+        const st = this.liveStats && this.liveStats[c.ad.id];
+        if (st) { acc.budget += st.daily_budget_usd || 0; acc.spend += st.month.spend || 0; acc.leads += st.fh.month || 0; }
+        return acc;
+      }, { budget: 0, spend: 0, leads: 0 });
+      if (cards.length) head = `<div style="max-width:400px; width:100%; margin:0 auto; font-size:0.8rem; opacity:0.75;">$${t.budget.toFixed(2)}/day budget · last 30 days $${t.spend.toFixed(2)} spent · ${t.leads} leads</div>`;
+    }
+    const empty = this._ui(`empty_${this.tab}`) || { live: 'No ads are live right now.', proposed: 'Nothing proposed.', archived: 'Nothing archived.' }[this.tab];
+    list.innerHTML = head + (cards.length
+      ? cards.map(c => this.renderAdCard(c.ad,
+          c.kind === 'meta' && this.stateOf(c.ad) === 'live' ? ((this.liveStats && this.liveStats[c.ad.id]) || null) : undefined,
+          this.actionsFor(c.kind, c.ad))).join('')
+      : `<div style="text-align:center; padding: var(--space-4); opacity:0.6;">${esc(empty)}</div>`);
+    this.loadImages(list);
+  }
+
+  // What a draft shows besides its preview: who sees it, the budget, and
+  // the lead form's words.
+  renderDraftInfo(d) {
+    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const budget = d.daily_budget_usd ? (this._ui('budget', { amount: Number(d.daily_budget_usd).toFixed(2) }) || `$${Number(d.daily_budget_usd).toFixed(2)}/day`) : '';
+    return `
+      <div style="border:1px dashed var(--border-color); border-radius:8px; padding:10px 12px; margin-bottom: var(--space-3); font-size:0.82rem;">
+        <div style="font-weight:600; color:#3b82f6; margin-bottom:6px;">${esc(this._ui('draft_badge') || '📝 Draft, not in Meta yet')}</div>
+        ${budget ? `<div><b>${esc(budget)}</b></div>` : ''}
+        ${d.audience ? `<div style="opacity:0.85; margin-top:4px;"><span style="opacity:0.7;">${esc(this._ui('audience') || 'Who sees it')}:</span> ${esc(d.audience)}</div>` : ''}
+        ${d.card_title ? `<div style="margin-top:8px;"><b>${esc(d.card_title)}</b><br>${esc(d.card_body)}</div>` : ''}
+        ${d.thanks_title ? `<div style="margin-top:6px; opacity:0.85;"><b>${esc(d.thanks_title)}</b> ${esc(d.thanks_body)}</div>` : ''}
+        <div style="margin-top:8px; font-size:0.75rem; opacity:0.7;">${esc(this._ui('draft_note') || '')}</div>
+      </div>`;
   }
 
   // Ad images come through /api/ads/:adId/image, not fbcdn directly —
@@ -311,7 +340,7 @@ class AdPreviewScreen extends Screen {
       </div>`;
   }
 
-  renderAdCard(ad, liveStats) {
+  renderAdCard(ad, liveStats, actions) {
     const { bucket, label: statusLabel, color: statusColor } = this.classify(ad);
 
     // "NEW" badge: created in the last 7 days and bucketed PAUSED — every
@@ -338,7 +367,12 @@ class AdPreviewScreen extends Screen {
       GET_QUOTE:     'Get Quote',
     }[ad.cta] || ad.cta || 'Sign Up';
 
-    const imageBlock = ad.image_url
+    const draftImage = ad.draft
+      ? (ad.image_url
+          ? `<div style="width:100%; aspect-ratio:1/1; overflow:hidden; background:#f0f2f5;"><img src="${String(ad.image_url).replace(/"/g, '&quot;')}" alt="Ad image" style="width:100%; height:100%; object-fit:cover; display:block;"></div>`
+          : `<div style="width:100%; aspect-ratio:1/1; background:#0d2247; color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; opacity:0.85;">${(this._ui('no_photo') || 'Photo to come').replace(/</g,'&lt;')}</div>`)
+      : null;
+    const imageBlock = draftImage ? draftImage : ad.image_url
       ? `<div style="width:100%; aspect-ratio:1/1; overflow:hidden; background:#f0f2f5;">
            <img data-ad-image="${ad.id}" alt="Ad image"
              style="width:100%; height:100%; object-fit:cover; display:block;"
@@ -447,10 +481,11 @@ class AdPreviewScreen extends Screen {
             ${isNew ? '<span style="font-size:0.65rem; font-weight:700; color:#fff; background:#3b82f6; padding:1px 7px; border-radius:999px; letter-spacing:.03em;">NEW</span>' : ''}
             ${createdLabel ? `<span style="font-size:0.7rem; opacity:0.45; white-space:nowrap;">${createdLabel}</span>` : ''}
           </div>
-          ${liveStats !== undefined ? '' : `<button type="button" class="ap-hide btn btn-secondary" data-id="${ad.id}" style="font-size:0.75rem; padding:4px 12px; white-space:nowrap;">🗂 Archive</button>`}
+          ${actions || ''}
         </div>
         <div style="font-weight:700; font-size:0.95rem; margin-bottom: var(--space-3);">${ad.name.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div>
         ${liveStats !== undefined ? this.renderLiveStats(liveStats) : ''}
+        ${ad.draft ? this.renderDraftInfo(ad.raw) : ''}
         ${instagramMockup}
         <details style="margin-top: var(--space-3);">
           <summary style="cursor:pointer; font-size:0.8rem; opacity:0.7;">📘 Facebook view</summary>
