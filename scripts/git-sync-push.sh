@@ -13,6 +13,16 @@ cd "$REPO" || exit 1
 exec 9>/tmp/footballhome-git-sync.lock
 flock -n 9 || { echo "another sync is running"; exit 0; }
 
+# Heartbeat on the sync line (mig 5226): ok = GitHub has every commit;
+# failed = fetch/push failed or
+# diverged; stale = this timer stopped (it did, 12/01 09:59–12:54).
+beat() {
+  local e="NULL"; [ -n "${2:-}" ] && e="'${2//\'/\'\'}'"
+  echo "SELECT fh_sync_beat('code_push', $1, $e);" \
+    | sudo -n podman exec -i footballhome_db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q' > /dev/null 2>&1 || true
+}
+trap 'rc=$?; if [ $rc -eq 0 ]; then beat true; else beat false "code push to GitHub failed (exit $rc)"; fi' EXIT
+
 branch=$(git symbolic-ref --short HEAD 2>/dev/null)
 if [ "$branch" != "main" ]; then echo "on '$branch', not main — skipped"; exit 0; fi
 git fetch -q origin main || { echo "fetch failed (network?)"; exit 1; }

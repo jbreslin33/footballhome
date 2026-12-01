@@ -11,7 +11,7 @@
 # frontend/proposals/<code>.pdf.  Nothing changed = nothing done, so it is
 # cheap to run every minute:
 #
-#   * * * * * /srv/footballhome/scripts/proposal-pdf.sh   (jbreslin's crontab)
+#   systemd/proposal-pdf.timer (every minute; installed by setup-jobs.sh)
 #
 # A proposal that is no longer public loses its PDF.  The PDFs and the hashes
 # (frontend/proposals/.pdf-state/) are generated files, not in git.

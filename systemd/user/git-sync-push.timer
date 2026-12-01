@@ -4,12 +4,11 @@ Documentation=file:///srv/footballhome/scripts/git-sync-push.sh
 
 [Timer]
 # User timer (jbreslin, Linger=yes) — runs logged out; GitHub creds are
-# jbreslin's (~/.git-credentials).  Install:
-#   mkdir -p ~/.config/systemd/user
-#   ln -sf /srv/footballhome/systemd/user/git-sync-push.{service,timer} ~/.config/systemd/user/
-#   systemctl --user daemon-reload && systemctl --user enable --now git-sync-push.timer
-OnBootSec=2min
-OnUnitActiveSec=10min
+# jbreslin's (~/.git-credentials).  Installed by scripts/setup/setup-jobs.sh.
+# Wall-clock, not OnBootSec/OnUnitActiveSec: those stopped for good when the
+# user manager restarted at 09:59 on 2026-12-01 ("Trigger: n/a" — no code
+# pushed for hours).  OnCalendar always has a next run.
+OnCalendar=*:0/10
 Persistent=true
 
 [Install]

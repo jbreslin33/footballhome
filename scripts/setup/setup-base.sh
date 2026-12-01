@@ -48,3 +48,27 @@ if [ "$OS_TYPE" = "Linux" ]; then
     print_success "vm.swappiness already 10"
   fi
 fi
+
+# Shared group for everyone who deploys (jbreslin, lbreslin): the repo,
+# backups/ and the off-site backup repo are group footballhome, setgid
+# dirs so new files keep the group.  Was made by hand (groupadd + chgrp)
+# on this box; a fresh clone had none of it (audit 2026-12-01).
+if [ "$OS_TYPE" = "Linux" ]; then
+  FH_USER="${SUDO_USER:-$USER}"
+  [ "$FH_USER" = root ] && FH_USER=jbreslin
+  REPO_DIR="$(setup_repo_root)"
+  if ! getent group footballhome > /dev/null; then
+    print_status "Creating group footballhome..."
+    sudo groupadd footballhome
+  fi
+  if ! id -nG "$FH_USER" | tr ' ' '\n' | grep -qx footballhome; then
+    print_status "Adding $FH_USER to group footballhome (takes effect at next login)..."
+    sudo usermod -aG footballhome "$FH_USER"
+  fi
+  if [ "$(stat -c %G "$REPO_DIR")" != footballhome ] || [ ! -g "$REPO_DIR" ]; then
+    print_status "Giving $REPO_DIR to group footballhome (setgid dirs, group-writable)..."
+    sudo chgrp -R footballhome "$REPO_DIR"
+    sudo find "$REPO_DIR" -type d -not -path '*/node_modules/*' -exec chmod g+ws {} +
+  fi
+  print_success "group footballhome ready ($(getent group footballhome | cut -d: -f4))"
+fi

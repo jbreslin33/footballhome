@@ -9,7 +9,7 @@ if this one crashes".
 |---|---|---|
 | Code, migrations, frontend | GitHub `jbreslin33/footballhome` | `git-sync-push.timer` (user timer, every 10 min) — pushes `main` |
 | Secrets (`env`, scrape VPN, APSL login) | `env.age`, `scrape-vpn.conf.age`, `apsl-credentials.conf.age` in that repo | by hand: `age -p -o env.age env` after editing `env` |
-| Database (everything: people, payments, events, uploaded files, logos …) | GitHub `jbreslin33/footballhome-backups` — `daily/<date>/` last 7, `weekly/<date>/` last 4 | `backup-db.timer` (root, 3am) → `scripts/backup-db.sh` → `scripts/backup-offsite.sh` |
+| Database (everything: people, payments, events, uploaded files, logos …) | GitHub `jbreslin33/footballhome-backups` — `daily/<date>/` last 3, `weekly/<date>/` last 4, plus `blobs/<table>/<key>/` for the write-once tables (coaching-book pages, official roster PDFs), each uploaded once | `backup-db.timer` (root, 3am) → `scripts/backup-db.sh` → `scripts/backup-offsite.sh`; red on the sync line (Members/Tuition/Payments/Finances) if it fails or stops |
 
 You need **two secrets that are not on any server** — keep both in your
 password manager:
@@ -35,16 +35,10 @@ cd /srv/footballhome
 # 3. Containers (empty database)
 make up
 
-# 4. Database — newest daily backup
-git clone --depth 1 https://github.com/jbreslin33/footballhome-backups ~/fh-restore
-cd ~/fh-restore/daily/$(ls ~/fh-restore/daily | sort | tail -1)
-sha256sum -c SHA256SUMS
-# backup key from the password manager → ~/backup-age-key.txt (chmod 600)
-cat footballhome.dump.age.part-* | age -d -i ~/backup-age-key.txt > /tmp/footballhome.dump
-sudo podman cp /tmp/footballhome.dump footballhome_db:/tmp/footballhome.dump
-sudo podman exec footballhome_db sh -c \
-  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner /tmp/footballhome.dump'
-cd /srv/footballhome
+# 4. Database — newest daily backup + the blob tables
+# backup key from the password manager → ~/.config/footballhome/backup-age-key.txt (chmod 600)
+mkdir -p ~/.config/footballhome && chmod 700 ~/.config/footballhome
+bash scripts/restore-db.sh          # asks before overwriting; YES=1 to skip the question
 
 # 5. Backend build + any migrations newer than the backup
 make builder-up && make deploy
@@ -60,9 +54,6 @@ ln -sf /srv/footballhome/systemd/user/git-sync-push.{service,timer} ~/.config/sy
 systemctl --user daemon-reload && systemctl --user enable --now git-sync-push.timer
 loginctl enable-linger $USER
 
-# 7. Put the backup key back where the nightly job expects it
-mkdir -p ~/.config/footballhome && chmod 700 ~/.config/footballhome
-mv ~/backup-age-key.txt ~/.config/footballhome/backup-age-key.txt
 ```
 
 Then: point DNS (GoDaddy) at the new IP (see the home-hosting notes), get
@@ -73,7 +64,7 @@ and one `git push` with a personal access token.
 ## Check the backups are working
 
 ```bash
-journalctl -u backup-db -n 20 --no-pager      # last night: "Pushed off-site backup <date>"
+journalctl -u backup-db -n 20 --no-pager      # last night: "Off-site backup <date> done"
 systemctl --user list-timers | grep git-sync  # code push timer is on
 journalctl --user -u git-sync-push -n 5       # "pushed N commit(s)" / DIVERGED
 ```
@@ -82,6 +73,13 @@ Restore test (2026-11-19): a backup was restored into a scratch database
 on the old server and its row counts matched production.
 
 ## History
+
+- 2026-12-01: off-site copies had stopped on 11/24 (GitHub HTTP 500 on
+  the push) and from 11/27 every run hit the unit's 600 s timeout (the
+  coaching-books library made each dump ~2 GB).  Rewritten: blob tables go
+  up once per key, the nightly dump leaves their data out, the unit allows
+  an hour, and the job beats `backup_offsite` on the sync line (mig 5225).
+  Restore is one script, `scripts/restore-db.sh`.
 
 - Until 2026-10: the plain `.sql` dump was committed to the backups repo.
   It passed GitHub's 100 MB file limit in early October and every push

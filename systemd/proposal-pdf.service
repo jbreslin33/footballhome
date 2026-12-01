@@ -1,0 +1,16 @@
+[Unit]
+Description=Football Home — PDF of every public proposal, remade when it changes (mig 1739)
+Documentation=file:///srv/footballhome/scripts/proposal-pdf.sh
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=jbreslin
+Group=jbreslin
+WorkingDirectory=/srv/footballhome
+# Cheap when nothing changed (hash compare); headless Chrome only on a change.
+ExecStart=/bin/bash /srv/footballhome/scripts/proposal-pdf.sh
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=300s
+Nice=10

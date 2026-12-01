@@ -133,3 +133,21 @@ for enc in "${NEEDS_DECRYPT[@]}"; do
   chmod 600 "$plain"
   print_success "$(basename "$plain") decrypted"
 done
+
+# ── 5. Unpack fh-secrets.tar (scripts/seal-secrets.sh) ────────────────
+# repo/… → into the repo (LeagueApps keys in config/), home/… → the
+# owner's home (Android signing key in ~/fh-android/).  Never overwrites
+# a file that is newer on disk.
+if [ -f "$REPO_ROOT/fh-secrets.tar" ]; then
+  FH_USER="${SUDO_USER:-$USER}"; [ "$FH_USER" = root ] && FH_USER=jbreslin
+  FH_HOME=$(getent passwd "$FH_USER" | cut -d: -f6)
+  STAGE=$(mktemp -d)
+  tar -C "$STAGE" -xf "$REPO_ROOT/fh-secrets.tar"
+  [ -d "$STAGE/repo" ] && cp -rpu "$STAGE/repo/." "$REPO_ROOT/"
+  if [ -d "$STAGE/home" ]; then
+    cp -rpu "$STAGE/home/." "$FH_HOME/"
+    chown -R "$FH_USER" "$FH_HOME/fh-android" 2>/dev/null || true
+  fi
+  rm -rf "$STAGE"
+  print_success "fh-secrets.tar unpacked (LeagueApps keys, Android signing key)"
+fi

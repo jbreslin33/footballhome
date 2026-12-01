@@ -50,11 +50,12 @@ echo -e "${BLUE}Football Home - First-Time Setup${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Order matters: base -> age -> podman -> node -> chrome -> env -> scraper -> vendor -> sim -> vpn -> nginx -> gcal -> jobs
+# Order matters: base -> sudoers -> age -> podman -> node -> chrome -> env -> scraper -> vendor -> sim -> vpn -> nginx -> gcal -> jobs -> stack
+# (stack = build + start containers, restore the DB from the off-site backup if empty, migrate)
 # (age must precede vpn so scrape-vpn.conf.age is decrypted before vpn step reads it)
 # (gcal runs before jobs — both need node deps + env decrypted + podman DB up so their unit files can be installed and fired once)
-STEPS=(base age podman node chrome env scraper vendor sim)
-[ "$OS_TYPE" = "Linux" ] && STEPS+=(vpn nginx gcal jobs)
+STEPS=(base sudoers age podman node chrome env scraper vendor sim)
+[ "$OS_TYPE" = "Linux" ] && STEPS+=(vpn nginx gcal jobs stack)
 
 step_enabled() {
   local s="$1"
@@ -118,22 +119,12 @@ echo -e "${GREEN}========================================${NC}"
 echo ""
 echo "Next steps:"
 echo ""
-echo "  ${STEP}. Build app containers + load schema/bootstrap data:"
-if [ "$OS_TYPE" = "Linux" ]; then
-  echo -e "     ${YELLOW}sudo make rebuild${NC}"
-else
-  echo -e "     ${YELLOW}make rebuild${NC}"
+if [ "$OS_TYPE" != "Linux" ]; then
+  echo "  ${STEP}. Build app containers:"
+  echo -e "     ${YELLOW}make build${NC}"
+  STEP=$((STEP+1))
+  echo ""
 fi
-STEP=$((STEP+1))
-echo ""
-echo "  ${STEP}. Sync all Lighthouse data (APSL + CASA):"
-if [ "$OS_TYPE" = "Linux" ]; then
-  echo -e "     ${YELLOW}sudo make lighthouse${NC}"
-else
-  echo -e "     ${YELLOW}make lighthouse${NC}"
-fi
-STEP=$((STEP+1))
-echo ""
 echo "  ${STEP}. Open in your browser:"
 if [ "$HAS_CERT" -eq 1 ]; then
   echo -e "     ${YELLOW}https://footballhome.org${NC}    (public)"

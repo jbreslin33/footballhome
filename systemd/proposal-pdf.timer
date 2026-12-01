@@ -1,0 +1,12 @@
+[Unit]
+Description=Football Home — proposal PDFs every minute
+Documentation=file:///srv/footballhome/scripts/proposal-pdf.sh
+
+[Timer]
+# Was a hand-added line in jbreslin's crontab (never in any setup step).
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Unit=proposal-pdf.service
+
+[Install]
+WantedBy=timers.target

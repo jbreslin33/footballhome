@@ -183,7 +183,7 @@ services:
   archive-drop:
     image: python:3.11-slim
     container_name: footballhome_archive_drop
-    restart: unless-stopped
+    restart: always   # podman-restart.service only brings back "always" after a reboot
     env_file: ./env
     volumes:
       - ./scripts/archive-drop.py:/app/recv.py:ro
@@ -195,7 +195,7 @@ services:
   leagueapps-sync:
     image: python:3.11-slim
     container_name: footballhome_leagueapps_sync
-    restart: unless-stopped
+    restart: always   # podman-restart.service only brings back "always" after a reboot
     env_file: ./env
     environment:
       BACKEND_URL: http://backend:3001

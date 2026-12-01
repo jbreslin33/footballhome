@@ -20,13 +20,16 @@
 #   * refresh-instagram-token — 1st/20th 3:30am IG long-lived token refresh
 #   * casa-insta-scores      — CASA scores off club Instagram pages (mig 749):
 #                              Sun 6pm + 11:59pm, Mon 6am, noon Mon–Sat
+#   * pyramid-chrome-sync    — #apsl browser-only pyramid tables, Mon/Tue 6am
+#   * proposal-pdf           — public proposal PDFs, every minute (was a
+#                              hand-added crontab line until 2026-12-01)
+#   * git-sync-push (USER timer, jbreslin, + linger) — pushes main to GitHub
+#                              every 10 min (was a by-hand install)
 #
-# backup-db also pushes each dump to the jbreslin33/footballhome-backups
-# GitHub repo, cloned to /srv/footballhome-backups. That clone doesn't
-# exist on a fresh box either, so this script clones it too (skipped
-# quietly if jbreslin's stored git credential — ~/.git-credentials via
-# `git config credential.helper store` — isn't set up yet; re-run this
-# step once it is).
+# backup-db then runs scripts/backup-offsite.sh: encrypted dump pushed to
+# the jbreslin33/footballhome-backups GitHub repo (needs jbreslin's stored
+# git credential — ~/.git-credentials via `git config credential.helper
+# store`). (The old /srv/footballhome-backups clone is unused since 11/19.)
 #
 # Prereqs (setup.sh handles these earlier in the run):
 #   * setup-podman.sh — footballhome_db running
@@ -54,56 +57,59 @@ if ! command -v systemctl &> /dev/null; then
 fi
 
 SRC="$REPO_ROOT/systemd"
-for f in backup-db.service backup-db.timer \
-         refresh-instagram-token.service refresh-instagram-token.timer \
-         casa-insta-scores.service casa-insta-scores.timer; do
+UNITS=(backup-db refresh-instagram-token casa-insta-scores pyramid-chrome-sync proposal-pdf)
+for u in "${UNITS[@]}"; do for f in "$u.service" "$u.timer"; do
   if [ ! -f "$SRC/$f" ]; then
     print_error "setup-jobs: $f missing in $SRC"
     exit 1
   fi
-done
+done; done
 
-BACKUP_REPO="/srv/footballhome-backups"
-if [ -d "$BACKUP_REPO/.git" ]; then
-  print_status "setup-jobs: $BACKUP_REPO already cloned, skipping"
-elif sudo -u jbreslin -H git ls-remote https://github.com/jbreslin33/footballhome-backups.git &> /dev/null; then
-  print_status "Cloning footballhome-backups to $BACKUP_REPO..."
-  sudo -u jbreslin -H git clone https://github.com/jbreslin33/footballhome-backups.git "$BACKUP_REPO"
-else
-  print_warning "setup-jobs: can't reach jbreslin33/footballhome-backups (jbreslin's stored"
-  print_warning "  git credential not set up yet?) — backup-db.sh will just skip the git"
-  print_warning "  push step until $BACKUP_REPO exists. Re-run this step once creds are ready."
+# The off-site repo (~jbreslin/footballhome-backups-offsite) is created by
+# scripts/backup-offsite.sh itself on its first run; it needs only
+# jbreslin's stored GitHub credential (~/.git-credentials) and the backup
+# key's public half (scripts/backup-age-recipient.txt, in git).
+if ! sudo -u jbreslin -H git ls-remote https://github.com/jbreslin33/footballhome-backups.git &> /dev/null; then
+  print_warning "setup-jobs: jbreslin can't reach jbreslin33/footballhome-backups (stored git"
+  print_warning "  credential not set up yet?) — the nightly off-site push will fail (and show"
+  print_warning "  red on the sync line) until it is."
 fi
 
-print_status "Installing backup-db.service + backup-db.timer..."
-sudo install -m 0644 "$SRC/backup-db.service" /etc/systemd/system/backup-db.service
-sudo install -m 0644 "$SRC/backup-db.timer"   /etc/systemd/system/backup-db.timer
-
-print_status "Installing refresh-instagram-token.service + timer..."
-sudo install -m 0644 "$SRC/refresh-instagram-token.service" \
-     /etc/systemd/system/refresh-instagram-token.service
-sudo install -m 0644 "$SRC/refresh-instagram-token.timer" \
-     /etc/systemd/system/refresh-instagram-token.timer
-
-print_status "Installing casa-insta-scores.service + timer..."
-sudo install -m 0644 "$SRC/casa-insta-scores.service" /etc/systemd/system/casa-insta-scores.service
-sudo install -m 0644 "$SRC/casa-insta-scores.timer"   /etc/systemd/system/casa-insta-scores.timer
+for u in "${UNITS[@]}"; do
+  print_status "Installing $u.service + $u.timer..."
+  sudo install -m 0644 "$SRC/$u.service" "/etc/systemd/system/$u.service"
+  sudo install -m 0644 "$SRC/$u.timer"   "/etc/systemd/system/$u.timer"
+done
 
 print_status "Reloading systemd..."
 sudo systemctl daemon-reload
+for u in "${UNITS[@]}"; do
+  print_status "Enabling + starting $u.timer..."
+  sudo systemctl enable --now "$u.timer"
+done
 
-print_status "Enabling + starting backup-db.timer..."
-sudo systemctl enable --now backup-db.timer
-print_status "Enabling + starting refresh-instagram-token.timer..."
-sudo systemctl enable --now refresh-instagram-token.timer
-print_status "Enabling + starting casa-insta-scores.timer..."
-sudo systemctl enable --now casa-insta-scores.timer
+# proposal-pdf used to be a crontab line; drop it so it doesn't run twice.
+OWNER_USER="${SUDO_USER:-jbreslin}"
+if sudo -u "$OWNER_USER" crontab -l 2>/dev/null | grep -q 'proposal-pdf.sh'; then
+  print_status "Removing the old proposal-pdf crontab line (now a timer)..."
+  sudo -u "$OWNER_USER" crontab -l | grep -v 'proposal-pdf.sh' | sudo -u "$OWNER_USER" crontab -
+fi
 
-print_success "backup-db + refresh-instagram-token timers installed."
-print_status  "Verify: sudo systemctl list-timers | grep -E 'backup-db|refresh-instagram'"
+# git-sync-push: a USER timer (jbreslin's GitHub credential), so linger
+# keeps it running while nobody is logged in.
+print_status "Installing git-sync-push user timer for $OWNER_USER (+ linger)..."
+sudo loginctl enable-linger "$OWNER_USER"
+OWNER_HOME=$(getent passwd "$OWNER_USER" | cut -d: -f6)
+sudo -u "$OWNER_USER" mkdir -p "$OWNER_HOME/.config/systemd/user"
+for f in git-sync-push.service git-sync-push.timer; do
+  sudo -u "$OWNER_USER" ln -sf "$SRC/user/$f" "$OWNER_HOME/.config/systemd/user/$f"
+done
+OWNER_UID=$(id -u "$OWNER_USER")
+sudo -u "$OWNER_USER" XDG_RUNTIME_DIR="/run/user/$OWNER_UID" systemctl --user daemon-reload \
+  && sudo -u "$OWNER_USER" XDG_RUNTIME_DIR="/run/user/$OWNER_UID" systemctl --user enable --now git-sync-push.timer \
+  || print_warning "setup-jobs: couldn't reach $OWNER_USER's user systemd — log in as $OWNER_USER once and re-run this step"
+
+print_success "Timers installed: ${UNITS[*]} + git-sync-push (user)."
+print_status  "Verify: systemctl list-timers; systemctl --user list-timers"
 print_status  "Logs:   sudo journalctl -u backup-db.service --since '1 day ago'"
 print_status  ""
-print_warning "If you had the old crontab lines for these two jobs, remove them"
-print_warning "now (crontab -e) so backups don't run twice a day:"
-print_warning "  0 3 * * * .../backup-db.sh ..."
-print_warning "  30 3 1,20 * * ... refresh-instagram-token.sh"

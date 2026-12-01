@@ -120,3 +120,6 @@ phone-app/**/local.properties
 
 # Concept clips: a build output (game/src/tools/concept_clips_main.cpp), rebuilt per engine
 frontend/game-clips/
+
+# Plaintext of fh-secrets.tar.age (scripts/seal-secrets.sh) — never commit
+fh-secrets.tar

@@ -24,10 +24,11 @@ WorkingDirectory=/srv/footballhome
 ExecStart=/bin/bash /srv/footballhome/scripts/backup-db.sh
 StandardOutput=journal
 StandardError=journal
-# pg_dump of the full DB + git push to the backup repo should finish
-# in well under a minute at current DB size; generous ceiling in case
-# the DB grows a lot before anyone revisits this.
-TimeoutStartSec=600s
+# Local plain dump (~2 min) + off-site dump/encrypt (~2 min) + GitHub
+# push. 600 s killed it every night from 11/27 (2 GB dumps once the
+# coaching-books library landed; books now go off-site once, as blobs).
+# Blob catch-up after a big upload can push several times in one run.
+TimeoutStartSec=3600s
 Nice=10
 IOSchedulingClass=best-effort
 IOSchedulingPriority=6
