@@ -536,7 +536,7 @@ Response OpponentsController::handleLeague(const Request& request) {
     try {
         auto* db = Database::getInstance();
         // Every access to the section pulls the league's fixture feed first (mig 488).
-        json pulls = LeagueFixtureSync::refreshLeague(label);
+        json pulls = LeagueFixtureSync::refreshLeagueInBackground(label);
         json out = {{"league", leagueFor(label)}, {"label", label}, {"competitions", json::array()}, {"contacts", json::array()},
                     {"tiers", tiers("casa")}, {"our_links", json::array()}, {"recent", json::array()}, {"fixtures", fixturesSummary(label, pulls)}};
         // Played games still without a score — the count on the hub's "Scores to chase" tile (mig 520).
@@ -629,7 +629,7 @@ Response OpponentsController::handleLeagueFixtures(const Request& request) {
     std::string label = request.getQueryParam("label"); if (label.empty()) label = "CASA";
     try {
         auto* db = Database::getInstance();
-        json pulls = LeagueFixtureSync::refreshLeague(label);
+        json pulls = LeagueFixtureSync::refreshLeagueInBackground(label);
         json out = {{"league", leagueFor(label)}, {"label", label}, {"summary", fixturesSummary(label, pulls)},
                     {"divisions", json::array()}, {"fixtures", json::array()}, {"our_links", json::array()}, {"our_club_id", (long long)WelcomeLog::kLighthouseClubId}};
         for (const auto& r : db->query(R"SQL(
@@ -681,7 +681,7 @@ Response OpponentsController::handleLeagueScores(const Request& request) {
     std::string label = request.getQueryParam("label"); if (label.empty()) label = "CASA";
     try {
         auto* db = Database::getInstance();
-        json pulls = LeagueFixtureSync::refreshLeague(label);
+        json pulls = LeagueFixtureSync::refreshLeagueInBackground(label);
         json out = {{"league", leagueFor(label)}, {"label", label}, {"summary", fixturesSummary(label, pulls)},
                     {"waiting", json::array()}, {"recent", json::array()}, {"competitions", json::array()}, {"contacts", json::array()},
                     {"asks", json::array()}, {"teams", json::array()}, {"our_club_id", (long long)WelcomeLog::kLighthouseClubId}};

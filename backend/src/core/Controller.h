@@ -14,6 +14,9 @@ class Router;
 
 class Controller {
 public:
+    // Background LA sync hooks for main.cpp (see syncProgramsCached below).
+    static std::string laSyncWaitJson(const std::string& token, int timeoutSec);
+    static void warmLaCache();
     Controller() = default;
     virtual ~Controller() = default;
     
@@ -75,6 +78,26 @@ protected:
     // outside the router but still need to obey the STRICT rule; new
     // code should always go through la* route helpers instead.
     static LaSyncMap syncPrograms(const std::vector<int>& programs);
+
+    // ── Background LA sync (owner 12/01 "pages should load w/o … then
+    // assemble in later" · "i like sync in backround") ─────────────────
+    // laGet routes answer from the last sync result kept in memory per
+    // program and refresh it in the background when it is older than
+    // kLaFreshSeconds; only a cold program (nothing kept yet, e.g. right
+    // after a restart) syncs inline, once, shared by every request that
+    // wants it.  `refreshing` gets "pid:gen,pid:gen" for each program a
+    // background refresh was started (or already running) for; laGet
+    // hands it to the page as the X-LA-Refreshing header, and the page
+    // asks GET /api/la-sync/wait?t=<that> whether the refresh landed
+    // (green), failed or ran out of time (red) — frontend lib/la-sync.js.
+    // Writes (laPost/Put/Del) and the direct callers keep syncPrograms():
+    // always live, and the result is kept for the next read.
+    // What laGet tells the page about the data it just got (headers):
+    //   X-LA-Refreshing  "pid:gen:changes,…" while a refresh runs (🟡)
+    //   X-LA-Synced-At   oldest last-good sync of those programs (ISO, UTC)
+    //   X-LA-Failed      "1" when the last attempt failed and none runs (🔴)
+    struct LaSyncInfo { std::string refreshing; std::string syncedAt; bool failed = false; };
+    static LaSyncMap syncProgramsCached(const std::vector<int>& programs, LaSyncInfo* info);
 
     // Returns every program_id currently in leagueapps_programs (active
     // variants first, then paused/pickup by id) — the canonical "every

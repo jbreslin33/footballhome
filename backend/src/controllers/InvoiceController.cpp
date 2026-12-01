@@ -402,7 +402,7 @@ Response InvoiceController::handleRefFees(const Request& request) {
         for (const auto& r : Database::getInstance()->query(
                 "SELECT DISTINCT fixture_league_label AS l FROM ref_fee_policies WHERE club_id = $1::int AND is_active AND fixture_league_label IS NOT NULL",
                 {std::to_string((long long)WelcomeLog::kLighthouseClubId)}))
-            LeagueFixtureSync::refreshLeague(r["l"].c_str());
+            LeagueFixtureSync::refreshLeagueInBackground(r["l"].c_str());
         // ?invoice=<id> (mig 624): the 📅 calendar's view — include the
         // fees billed on THAT invoice (on_this + their billed amount) and
         // the ones declined off it, so chips can read green / red.

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../core/HttpClient.h"
+#include "../core/BackgroundSync.h"
 #include "../database/Database.h"
 
 using nlohmann::json;
@@ -304,3 +305,36 @@ json LeagueFixtureSync::refreshLeague(const std::string& leagueLabel) {
     return out;
 }
 
+
+namespace {
+// What the pages show from one label's fixtures: kick-offs, scores, status.
+std::string fixturesFingerprint(const std::string& label) {
+    auto r = Database::getInstance()->query(
+        "SELECT md5(COALESCE(string_agg(f.id::text || ':' || COALESCE(f.starts_at::text,'') || ':' || COALESCE(f.home_score::text,'') || '-' || COALESCE(f.away_score::text,'')"
+        "       || ':' || COALESCE(f.status,'') || ':' || (f.removed_at IS NULL)::text, ',' ORDER BY f.id), '')) AS h "
+        "  FROM league_fixtures f JOIN league_fixture_sources s ON s.id = f.source_id WHERE s.league_label = $1 AND s.is_active", {label});
+    return r.empty() ? "" : r[0]["h"].c_str();
+}
+} // namespace
+
+json LeagueFixtureSync::refreshLeagueInBackground(const std::string& leagueLabel) {
+    std::string seed;
+    try {
+        auto r = Database::getInstance()->query(
+            "SELECT COALESCE(to_char(MIN(last_fetched_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), '') AS at "
+            "  FROM league_fixture_sources WHERE league_label = $1 AND is_active", {leagueLabel});
+        if (!r.empty()) seed = r[0]["at"].c_str();
+    } catch (const std::exception& e) { std::cerr << "[fixture sync] seed " << leagueLabel << ": " << e.what() << std::endl; }
+    std::string key = "fixtures_";
+    for (char c : leagueLabel) key += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
+    BackgroundSync::kick(key, kFreshSeconds, seed, [leagueLabel](std::string& error, bool& changed) {
+        const std::string before = fixturesFingerprint(leagueLabel);
+        bool ok = true;
+        for (const auto& p : refreshLeague(leagueLabel)) {
+            if (!p.value("ok", false)) { ok = false; if (error.empty()) error = p.value("note", std::string("pull failed")); }
+        }
+        changed = fixturesFingerprint(leagueLabel) != before;
+        return ok;
+    });
+    return json::array();
+}

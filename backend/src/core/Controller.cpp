@@ -3,7 +3,15 @@
 #include "../database/Database.h"
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
 #include <future>
 #include <sstream>
 #include <regex>
@@ -297,9 +305,9 @@ bool Controller::canManageTeam(const Request& request, int teamId) {
 // Pattern:  every la<Verb>(router, path, programs, handler) call registers
 // a route whose dispatch is:
 //   1. Run LaProgramSync::run() for each programId in `programs` — in
-//      PARALLEL when there is more than one (std::async).  This satisfies
-//      the STRICT rule: LA is queried on every request that renders
-//      LA-derived state, DB gets upserted, then the handler reads the DB.
+//      PARALLEL when there is more than one (std::async).  Since 12/01
+//      laGet takes the kept result (LaCache below) and refreshes it in the
+//      background when stale; writes still sync live.
 //   2. Aggregate results into an LaSyncMap keyed by programId.  Programs
 //      whose sync threw are absent from the map (already logged); the
 //      handler decides whether to serve stale DB state or 5xx.
@@ -310,6 +318,198 @@ bool Controller::canManageTeam(const Request& request, int teamId) {
 // that read person_la_memberships without going through a la* wrapper.
 // ────────────────────────────────────────────────────────────────────────────
 
+
+// ── LaCache — the last LA sync result per program (owner 12/01) ────────────
+namespace {
+
+constexpr int kLaFreshSeconds = 60;   // a result younger than this is used as-is
+
+struct LaEntry {
+    std::shared_ptr<const LaProgramSync::Result> result;   // last good sync
+    std::chrono::steady_clock::time_point attemptedAt{};    // last try, good or bad
+    std::chrono::system_clock::time_point syncedAt{};       // last good sync (wall clock)
+    bool        running = false;
+    bool        lastFailed = false;
+    std::string lastError;
+    size_t      fingerprint = 0;
+    unsigned long long gen = 0;      // +1 every finished attempt
+    unsigned long long changes = 0;  // +1 when a sync changed what pages show
+};
+
+std::mutex& laMu() { static std::mutex m; return m; }
+std::condition_variable& laCv() { static std::condition_variable c; return c; }
+std::unordered_map<int, LaEntry>& laMap() { static std::unordered_map<int, LaEntry> m; return m; }
+
+// What a page shows from a sync: who is active, statuses, LA payment state.
+size_t laFingerprint(const LaProgramSync::Result& r) {
+    std::ostringstream o;
+    for (const auto& u : r.activeUserIds) o << u << ',';
+    o << '|';
+    std::map<std::string, std::string> st(r.statusByUser.begin(), r.statusByUser.end());
+    for (const auto& [u, v] : st) o << u << '=' << v << ',';
+    o << '|';
+    std::map<long long, LaProgramSync::LaPayment> pay(r.paymentByRegistration.begin(), r.paymentByRegistration.end());
+    for (const auto& [id, p] : pay) o << id << ':' << p.amountPaid << '/' << p.totalDue << '/' << p.outstanding << '/' << p.paymentStatus << ',';
+    return std::hash<std::string>{}(o.str());
+}
+
+// Record a finished attempt.  Caller does NOT hold laMu().  `owner` = the
+// attempt that set running (a live write-path sync is not, and must not
+// end a background refresh still out).
+void laStore(int pid, const LaProgramSync::Result* r, const std::string& error, bool owner = true) {
+    std::lock_guard<std::mutex> lk(laMu());
+    auto& e = laMap()[pid];
+    if (owner) e.running = false;
+    e.attemptedAt = std::chrono::steady_clock::now();
+    ++e.gen;
+    if (r) {
+        const size_t fp = laFingerprint(*r);
+        if (e.result && fp != e.fingerprint) ++e.changes;
+        e.fingerprint = fp;
+        e.result = std::make_shared<const LaProgramSync::Result>(*r);
+        e.syncedAt = std::chrono::system_clock::now();
+        e.lastFailed = false;
+        e.lastError.clear();
+    } else {
+        e.lastFailed = true;
+        e.lastError = error;
+    }
+    laCv().notify_all();
+}
+
+// One attempt for a program the caller has marked running.  Never throws.
+void laRunOne(int pid) {
+    try {
+        LaProgramSync sync;
+        auto r = sync.run(pid);
+        laStore(pid, &r, "");
+    } catch (const std::exception& ex) {
+        std::cerr << "[laSync program=" << pid << "] failed: " << ex.what() << std::endl;
+        laStore(pid, nullptr, ex.what());
+    } catch (...) {
+        laStore(pid, nullptr, "unknown error");
+    }
+}
+
+std::string laIso(std::chrono::system_clock::time_point tp) {
+    if (tp == std::chrono::system_clock::time_point::max() || !tp.time_since_epoch().count()) return "";
+    const std::time_t t = std::chrono::system_clock::to_time_t(tp);
+    char buf[32]; std::tm tm{}; gmtime_r(&t, &tm);
+    std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &tm);
+    return buf;
+}
+
+std::string laJsonEsc(const std::string& s) {
+    std::string o;
+    for (char c : s) {
+        if (c == '"' || c == '\\') { o += '\\'; o += c; }
+        else if (static_cast<unsigned char>(c) < 0x20) o += ' ';
+        else o += c;
+    }
+    return o;
+}
+
+} // namespace
+
+Controller::LaSyncMap Controller::syncProgramsCached(const std::vector<int>& programs, LaSyncInfo* info) {
+    LaSyncMap out;
+    if (programs.empty()) return out;
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<int> coldOwned, coldWait, warmKick;
+    {
+        std::lock_guard<std::mutex> lk(laMu());
+        for (int pid : programs) {
+            auto& e = laMap()[pid];
+            if (e.result) {
+                out.emplace(pid, *e.result);
+                const bool stale = now - e.attemptedAt >= std::chrono::seconds(kLaFreshSeconds);
+                if (stale && !e.running) { e.running = true; warmKick.push_back(pid); }
+                if (e.running && info) {
+                    if (!info->refreshing.empty()) info->refreshing += ',';
+                    info->refreshing += std::to_string(pid) + ':' + std::to_string(e.gen) + ':' + std::to_string(e.changes);
+                }
+            } else if (e.running) {
+                coldWait.push_back(pid);
+            } else {
+                e.running = true;
+                coldOwned.push_back(pid);
+            }
+        }
+    }
+    for (int pid : warmKick) std::thread([pid]() { laRunOne(pid); }).detach();
+
+    // Cold programs (nothing kept yet): sync now, in parallel, like before.
+    std::vector<std::future<void>> futures;
+    for (int pid : coldOwned) futures.push_back(std::async(std::launch::async, [pid]() { laRunOne(pid); }));
+    for (auto& f : futures) f.get();
+    if (!coldOwned.empty() || !coldWait.empty()) {
+        std::unique_lock<std::mutex> lk(laMu());
+        laCv().wait_for(lk, std::chrono::seconds(90), [&]() {
+            for (int pid : coldWait) if (laMap()[pid].running) return false;
+            return true;
+        });
+        for (int pid : coldOwned) if (auto& e = laMap()[pid]; e.result) out.emplace(pid, *e.result);
+        for (int pid : coldWait)  if (auto& e = laMap()[pid]; e.result) out.emplace(pid, *e.result);
+    }
+    if (info) {
+        std::lock_guard<std::mutex> lk(laMu());
+        auto oldest = std::chrono::system_clock::time_point::max();
+        for (int pid : programs) {
+            const auto& e = laMap()[pid];
+            if (e.lastFailed && !e.running) info->failed = true;
+            if (!e.result) info->failed = true;
+            else if (e.syncedAt < oldest) oldest = e.syncedAt;
+        }
+        info->syncedAt = laIso(oldest);
+    }
+    return out;
+}
+
+// GET /api/la-sync/wait?t=pid:gen:changes,…  → waits (≤ timeoutSec) for
+// those background refreshes, then answers
+//   {"done":bool,"ok":bool,"changed":bool,"synced_at":"ISO","error":"…"}
+// done=false = still running at the timeout (the page shows red).
+std::string Controller::laSyncWaitJson(const std::string& token, int timeoutSec) {
+    struct Want { int pid; unsigned long long gen, changes; };
+    std::vector<Want> wants;
+    std::stringstream ss(token);
+    std::string part;
+    while (std::getline(ss, part, ',')) {
+        unsigned long long a = 0, b = 0, c = 0;
+        if (std::sscanf(part.c_str(), "%llu:%llu:%llu", &a, &b, &c) == 3) wants.push_back({static_cast<int>(a), b, c});
+    }
+    if (wants.empty()) return "{\"done\":true,\"ok\":true,\"changed\":false}";
+    std::unique_lock<std::mutex> lk(laMu());
+    const bool done = laCv().wait_for(lk, std::chrono::seconds(timeoutSec), [&]() {
+        for (const auto& w : wants) { const auto& e = laMap()[w.pid]; if (e.running || e.gen <= w.gen) return false; }
+        return true;
+    });
+    bool ok = true, changed = false;
+    std::string error;
+    std::chrono::system_clock::time_point oldest = std::chrono::system_clock::time_point::max();
+    for (const auto& w : wants) {
+        const auto& e = laMap()[w.pid];
+        if (e.changes != w.changes) changed = true;
+        if (e.gen > w.gen && e.lastFailed) { ok = false; if (error.empty()) error = e.lastError; }
+        if (e.syncedAt.time_since_epoch().count() && e.syncedAt < oldest) oldest = e.syncedAt;
+    }
+    const std::string iso = laIso(oldest);
+    return std::string("{\"done\":") + (done ? "true" : "false")
+         + ",\"ok\":" + (done && ok ? "true" : "false")
+         + ",\"changed\":" + (changed ? "true" : "false")
+         + ",\"synced_at\":\"" + iso + "\""
+         + ",\"error\":\"" + laJsonEsc(error) + "\"}";
+}
+
+// Fill the cache for every program right after boot, so the first page
+// after a deploy doesn't wait on LeagueApps.
+void Controller::warmLaCache() {
+    std::thread([]() {
+        try { syncPrograms(allLaProgramIds()); }
+        catch (const std::exception& e) { std::cerr << "[laSync warm] " << e.what() << std::endl; }
+    }).detach();
+}
+
 Controller::LaSyncMap Controller::syncPrograms(const std::vector<int>& programs) {
     LaSyncMap out;
     if (programs.empty()) return out;
@@ -319,7 +519,9 @@ Controller::LaSyncMap Controller::syncPrograms(const std::vector<int>& programs)
     if (programs.size() == 1) {
         try {
             LaProgramSync sync;
-            out.emplace(programs[0], sync.run(programs[0]));
+            auto r = sync.run(programs[0]);
+            laStore(programs[0], &r, "", false);
+            out.emplace(programs[0], std::move(r));
         } catch (const std::exception& e) {
             std::cerr << "[laSync program=" << programs[0]
                       << "] failed: " << e.what() << std::endl;
@@ -336,7 +538,9 @@ Controller::LaSyncMap Controller::syncPrograms(const std::vector<int>& programs)
     for (int pid : programs) {
         futures.push_back(std::async(std::launch::async, [pid]() {
             LaProgramSync sync;
-            return std::make_pair(pid, sync.run(pid));
+            auto r = sync.run(pid);
+            laStore(pid, &r, "", false);
+            return std::make_pair(pid, std::move(r));
         }));
     }
     for (auto& f : futures) {
@@ -407,8 +611,13 @@ void Controller::laGet(Router& router, const std::string& path,
                        std::vector<int> programs, LaHandler handler) {
     router.get(path, [programs = std::move(programs),
                       handler  = std::move(handler)](const Request& req) {
-        auto sync = Controller::syncPrograms(programs);
-        return handler(req, sync);
+        LaSyncInfo info;
+        auto sync = Controller::syncProgramsCached(programs, &info);
+        Response res = handler(req, sync);
+        if (!info.refreshing.empty()) res.setHeader("X-LA-Refreshing", info.refreshing);
+        if (!info.syncedAt.empty())   res.setHeader("X-LA-Synced-At", info.syncedAt);
+        if (info.failed)              res.setHeader("X-LA-Failed", "1");
+        return res;
     });
 }
 void Controller::laPost(Router& router, const std::string& path,
@@ -442,8 +651,13 @@ void Controller::laGet(Router& router, const std::string& path,
                        LaProgramsForRequest programsForRequest, LaHandler handler) {
     router.get(path, [programsForRequest = std::move(programsForRequest),
                       handler            = std::move(handler)](const Request& req) {
-        auto sync = Controller::syncPrograms(programsForRequest(req));
-        return handler(req, sync);
+        LaSyncInfo info;
+        auto sync = Controller::syncProgramsCached(programsForRequest(req), &info);
+        Response res = handler(req, sync);
+        if (!info.refreshing.empty()) res.setHeader("X-LA-Refreshing", info.refreshing);
+        if (!info.syncedAt.empty())   res.setHeader("X-LA-Synced-At", info.syncedAt);
+        if (info.failed)              res.setHeader("X-LA-Failed", "1");
+        return res;
     });
 }
 void Controller::laPost(Router& router, const std::string& path,

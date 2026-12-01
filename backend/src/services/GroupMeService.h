@@ -52,9 +52,17 @@ private:
 
     static constexpr int kCacheSeconds = 60;
 
+    // Network calls run OUTSIDE mutex_ (owner 12/01 "pages should load
+    // w/o groupme"): one slow GroupMe call no longer queues every other
+    // feed and post behind it.  A failure is kept for a cache window too
+    // (ok=false), so a dead GroupMe is asked once a minute, not per load.
+    static constexpr long kTimeoutSec = 6;
     struct CacheEntry {
         std::chrono::steady_clock::time_point fetchedAt;
         std::vector<Message> messages;
+        bool ok = true;            // last fetch worked
+        std::string error;         // why it didn't
+        bool fetching = false;     // a fetch is out right now
     };
 
     std::unique_ptr<HttpClient> http_;

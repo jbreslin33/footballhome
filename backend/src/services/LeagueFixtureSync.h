@@ -22,6 +22,15 @@ public:
     // returned array has one {source_id, ok, games, note} per source.
     static nlohmann::json refreshLeague(const std::string& leagueLabel);
 
+    // Page loads (owner 12/01 "pages should load w/o … then assemble in
+    // later"): starts refreshLeague on its own thread when the label's
+    // last try is over kFreshSeconds old and answers at once — the page
+    // reads the table as it stands; the top line shows 🟡/🟢/🔴 and the page
+    // redraws when the pull changed the fixtures (core/BackgroundSync.h).
+    // Returns [] so callers' "fresh this request" flags read false.
+    static constexpr int kFreshSeconds = 300;
+    static nlohmann::json refreshLeagueInBackground(const std::string& leagueLabel);
+
     // One source.  Pulls every page, upserts, marks rows the full pull no
     // longer lists (removed_at), and stamps the source row.  system says
     // the feed shape: 'sportsengine' (paged JSON, mig 488), 'teampass_ics'

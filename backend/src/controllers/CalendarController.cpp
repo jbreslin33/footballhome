@@ -25,6 +25,19 @@
 #include <iostream>
 #include <optional>
 #include <regex>
+#include <algorithm>
+#include "../core/BackgroundSync.h"
+
+namespace {
+// Oldest last pull of the Google calendars (gcal-sync.js stamps it), ISO UTC.
+std::string gcalSyncedAt() {
+    try {
+        auto r = Database::getInstance()->query(
+            "SELECT COALESCE(to_char(MIN(last_synced_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), '') AS at FROM gcal_calendars");
+        return r.empty() ? std::string() : std::string(r[0]["at"].c_str());
+    } catch (const std::exception& e) { std::cerr << "[gcal-status] " << e.what() << std::endl; return ""; }
+}
+} // namespace
 #include <string>
 #include <set>
 #include <sstream>
@@ -575,7 +588,13 @@ void CalendarController::registerRoutes(Router& router, const std::string& prefi
                 }
             }
         }
-        return jsonOk({{"queued", queued}});
+        // 🟢🟡🔴 the sync line (frontend components/sync-status.js) shows when
+        // Google Calendar last landed; GET …/gcal-status re-reads it.
+        return jsonOk({{"queued", queued}, {"synced_at", gcalSyncedAt()}});
+    });
+    router.get(prefix + "/calendar/gcal-status", [this](const Request& req) {
+        if (resolveOptionalPersonId(req) <= 0) return jsonError(HttpStatus::UNAUTHORIZED, "Unauthorized");
+        return jsonOk({{"synced_at", gcalSyncedAt()}});
     });
     router.post(prefix + "/calendar/rsvp", [this](const Request& req) {
         return this->handlePostRsvp(req);
@@ -1873,6 +1892,7 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
 
         json events = json::array();
         events.get_ref<json::array_t&>().reserve(rows.size());
+        std::vector<std::string> logosToFind;   // new opponents → background lookup (below)
 
         for (const auto& row : rows) {
             json ev;
@@ -1915,14 +1935,16 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
             }
             ev["league_logo_url"]   = textOrNull(row, "league_logo_url");
             // No DB match (hand-seeded alias / exact teams.name / prior
-            // cache) — try a live lookup exactly once per distinct
-            // opponent text, then cache whatever we found (or didn't).
+            // cache) — look it up once per distinct opponent text and cache
+            // whatever we found (or didn't).  Since 12/01 in the background
+            // (owner "pages should load w/o … then assemble in later"): the
+            // card shows no crest now, the page redraws when one lands.
             if (ev["opponent_logo_url"].is_null()
                 && !row["opponent"].is_null()
                 && std::string(row["kind"].c_str()) == "match"
                 && !row["opponent_logo_checked"].as<bool>()) {
-                auto found = fetchAndCacheOpponentLogo(row["opponent"].as<std::string>());
-                if (found) ev["opponent_logo_url"] = *found;
+                const std::string opp = row["opponent"].as<std::string>();
+                if (std::find(logosToFind.begin(), logosToFind.end(), opp) == logosToFind.end()) logosToFind.push_back(opp);
             }
             ev["fh_notes"]          = textOrNull(row, "fh_notes");
             // What this event's description is missing, in plain words,
@@ -2103,6 +2125,12 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                     std::cerr << "[calendar feed] event graphics: " << ex.what() << std::endl;
                 }
             }
+        }
+        if (!logosToFind.empty()) {
+            BackgroundSync::kick("opponent_logos", 0, "", [this, logosToFind](std::string&, bool& changed) {
+                for (const auto& opp : logosToFind) if (fetchAndCacheOpponentLogo(opp)) changed = true;
+                return true;
+            });
         }
 
         // FH-only season fixtures (team_schedule_fixtures, mig 362) for the

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <algorithm>
 #include <curl/curl.h>
+#include "core/BackgroundSync.h"
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -397,6 +398,9 @@ public:
         setupRoutes();
         
         // Start background schedulers
+        // Keep every LA program's last sync in memory from boot, so the
+        // first page after a deploy draws without waiting on LeagueApps.
+        Controller::warmLaCache();
         social_controller_->startScheduler();
 
         // LA membership sync (2026-08-30) — previously ran ONLY when an
@@ -824,6 +828,17 @@ private:
         //   GET  /api/tactical/trail-test/results   (caller's history)
         router_.useController("/api/tactical", trail_test_controller_);
 
+        // 🔄 Background LA sync (owner 12/01): a page whose data came from the
+        // kept LeagueApps result asks here whether the refresh behind it
+        // landed — 🟢 synced / 🔴 failed or still running after 30 s
+        // (frontend lib/la-sync.js, core/Controller.cpp LaCache).
+        router_.get("/api/la-sync/wait", [](const Request& request) {
+            return Response::json(Controller::laSyncWaitJson(request.getQueryParam("t"), 30));
+        });
+        router_.get("/api/sync/wait", [](const Request& request) {
+            return Response::json(BackgroundSync::waitJson(request.getQueryParam("t"), 30));
+        });
+
         // Add basic health check endpoint
         router_.get("/health", [](const Request& request) {
             return Response::json("{\"status\":\"healthy\",\"service\":\"footballhome-backend\"}");
@@ -972,7 +987,10 @@ private:
             
             // 🎭 View-as: the request runs as the viewed person (reads only).
             auto viewAsDenied = ViewAs::apply(request);
+            BackgroundSync::beginRequest();
             Response response = viewAsDenied ? *viewAsDenied : router_.handle(request);
+            // 🟢🟡🔴 the outside syncs this answer kicked (core/BackgroundSync.h).
+            if (std::string xs = BackgroundSync::takeHeader(); !xs.empty()) response.setHeader("X-Sync", xs);
 
             // Streaming responses (SSE) take ownership of the socket: the
             // handler writes the HTTP preamble itself, registers with the

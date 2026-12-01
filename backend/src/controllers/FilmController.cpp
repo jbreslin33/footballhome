@@ -4,6 +4,7 @@
 
 #include "../database/Database.h"
 #include "../services/FilmSync.h"
+#include "../core/BackgroundSync.h"
 #include "../third_party/json.hpp"
 
 using json = nlohmann::json;
@@ -75,7 +76,23 @@ void FilmController::registerRoutes(Router& router, const std::string& prefix) {
 Response FilmController::handleList(const Request& request) {
     if (!requireBearer(request)) return jsonError(HttpStatus::UNAUTHORIZED, "Unauthorized");
     try {
-        FilmSync::refreshIfStale(60);
+        // The film sheet + fixture feeds refresh in the background (owner
+        // 12/01 "pages should load w/o … then assemble in later"); the list
+        // answers from the table now, the top line shows 🟡/🟢/🔴.
+        {
+            auto* db = Database::getInstance();
+            auto fp = [db]() {
+                auto r = db->query("SELECT md5(COALESCE(string_agg(id::text || ':' || url || ':' || (removed_at IS NULL)::text, ',' ORDER BY id), '')) AS h FROM film_links", {});
+                return r.empty() ? std::string() : std::string(r[0]["h"].c_str());
+            };
+            auto seed = db->query("SELECT COALESCE(to_char(MIN(fetched_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), '') AS at FROM film_sources WHERE is_active", {});
+            BackgroundSync::kick("film", 300, seed.empty() ? "" : seed[0]["at"].c_str(), [fp](std::string&, bool& changed) {
+                const std::string before = fp();
+                FilmSync::refreshIfStale(60);
+                changed = fp() != before;
+                return true;
+            });
+        }
         json rows = json::array();
         for (const auto& r : Database::getInstance()->query(kListSql, {})) {
             json game = nullptr;

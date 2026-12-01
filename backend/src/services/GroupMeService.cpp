@@ -20,7 +20,7 @@ GroupMeService& GroupMeService::getInstance() {
 }
 
 GroupMeService::GroupMeService()
-    : http_(std::make_unique<HttpClient>()) {}
+    : http_(std::make_unique<HttpClient>()) { http_->setTotalTimeoutSec(kTimeoutSec); }
 
 GroupMeService::~GroupMeService() = default;
 
@@ -37,7 +37,7 @@ void GroupMeService::ensureConfigured() {
 
 std::vector<GroupMeService::Message>
 GroupMeService::recentMessages(const std::string& externalGroupId, int limit) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
     ensureConfigured();
     if (accessToken_.empty()) {
         throw std::runtime_error("GROUPME_ACCESS_TOKEN not configured");
@@ -47,29 +47,43 @@ GroupMeService::recentMessages(const std::string& externalGroupId, int limit) {
     }
 
     const auto now = std::chrono::steady_clock::now();
-    auto it = cache_.find(externalGroupId);
-    if (it != cache_.end()
-        && now - it->second.fetchedAt < std::chrono::seconds(kCacheSeconds)) {
-        return it->second.messages;
+    auto& e = cache_[externalGroupId];
+    const bool fresh = now - e.fetchedAt < std::chrono::seconds(kCacheSeconds);
+    if (fresh || e.fetching) {
+        // Fresh, or another request is already asking GroupMe: answer with
+        // what we have rather than queue behind it.
+        if (!e.ok && e.messages.empty()) throw std::runtime_error(e.error.empty() ? "GroupMe feed unavailable" : e.error);
+        if (e.fetching && e.messages.empty() && e.ok) throw std::runtime_error("GroupMe feed still loading");
+        return e.messages;
+    }
+    e.fetching = true;
+    lock.unlock();
+
+    std::vector<Message> fresh_;
+    std::string error;
+    try {
+        fresh_ = fetchMessages(externalGroupId, limit);
+    } catch (const std::exception& ex) {
+        error = ex.what();
     }
 
-    try {
-        auto fresh = fetchMessages(externalGroupId, limit);
-        cache_[externalGroupId] = {now, fresh};
-        return fresh;
-    } catch (const std::exception& e) {
-        // Never log the URL — it carries the token.
-        std::cerr << "[GroupMeService] " << e.what() << std::endl;
-        if (it != cache_.end()) {
-            it->second.fetchedAt = now;   // back off for a cache window
-            return it->second.messages;
-        }
-        throw;
+    lock.lock();
+    auto& e2 = cache_[externalGroupId];
+    e2.fetching = false;
+    e2.fetchedAt = std::chrono::steady_clock::now();   // success or failure: one try per window
+    if (error.empty()) {
+        e2.ok = true; e2.error.clear(); e2.messages = fresh_;
+        return fresh_;
     }
+    // Never log the URL — it carries the token.
+    std::cerr << "[GroupMeService] " << error << std::endl;
+    e2.ok = false; e2.error = error;
+    if (!e2.messages.empty()) return e2.messages;      // last good feed
+    throw std::runtime_error(error);
 }
 
 std::string GroupMeService::postMessage(const std::string& externalGroupId, const std::string& text) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::unique_lock<std::mutex> lock(mutex_);
     ensureConfigured();
     if (accessToken_.empty()) throw std::runtime_error("GROUPME_ACCESS_TOKEN not configured");
     if (externalGroupId.empty()) throw std::runtime_error("GroupMeService::postMessage: empty group id");
@@ -85,6 +99,7 @@ std::string GroupMeService::postMessage(const std::string& externalGroupId, cons
     const std::string url = std::string(kApiBase) + "/groups/"
                           + HttpClient::urlEncode(externalGroupId)
                           + "/messages?token=" + HttpClient::urlEncode(accessToken_);
+    lock.unlock();   // the post itself runs outside the lock
     const HttpClient::Response r = http_->postJson(url, body.dump());
     if (!r.ok()) {
         // Never log the URL — it carries the token.
@@ -99,7 +114,8 @@ std::string GroupMeService::postMessage(const std::string& externalGroupId, cons
             id = j["response"]["message"]["id"].get<std::string>();
         }
     } catch (...) { /* id stays empty — the post went through */ }
-    cache_.erase(externalGroupId);
+    lock.lock();
+    if (auto it = cache_.find(externalGroupId); it != cache_.end() && !it->second.fetching) cache_.erase(it);
     return id;
 }
 

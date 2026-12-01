@@ -171,6 +171,7 @@ class NavigationStateMachine {
     }
 
     // Tell screen manager to show the screen
+    if (window.SyncStatus) SyncStatus.begin();   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
     this.screenManager.show(state, params);
 
     console.log(`Navigation: ${state}`, { context: this.context, history: this.history });
@@ -321,6 +322,7 @@ class NavigationStateMachine {
     try {
       window.history.replaceState(this._historyState(entry.screen, params), '', this._hashFor(entry.screen, params));
     } catch (_) { /* nothing to do — the screen still shows */ }
+    if (window.SyncStatus) SyncStatus.begin();   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
     this.screenManager.show(entry.screen, params);
   }
 
@@ -356,6 +358,7 @@ class NavigationStateMachine {
     this.updateContextHeader();
 
     // Show the screen
+    if (window.SyncStatus) SyncStatus.begin();   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
     this.screenManager.show(state.screen, this.currentParams);
   }
 

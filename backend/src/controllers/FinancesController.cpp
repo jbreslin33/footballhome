@@ -168,7 +168,7 @@ Response FinancesController::handleExpenses(const Request& request) {
         for (const auto& r : Database::getInstance()->query(
                 "SELECT DISTINCT fixture_league_label AS l FROM ref_fee_policies WHERE club_id = $1::int AND is_active AND fixture_league_label IS NOT NULL ORDER BY 1",
                 {std::to_string((long long)WelcomeLog::kLighthouseClubId)}))
-            for (const auto& p : LeagueFixtureSync::refreshLeague(r["l"].c_str())) pulls.push_back(p);
+            for (const auto& p : LeagueFixtureSync::refreshLeagueInBackground(r["l"].c_str())) pulls.push_back(p);
         json out = Expenses::projection(WelcomeLog::kLighthouseClubId);
         out["games"] = Expenses::games(WelcomeLog::kLighthouseClubId);
         out["pulls"] = pulls;
