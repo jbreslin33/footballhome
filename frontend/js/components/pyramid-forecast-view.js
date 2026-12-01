@@ -35,8 +35,8 @@ class PyramidForecastView {
   // 🔗 the link to what's on screen — the conference, and the team if one is open
   _shareUrl() {
     const sec = this.section && this.section !== 'story' ? `&s=${this.section}` : '';
-    if (this.conf === 0) return `${window.location.origin}/?fc=all${sec}#apsl-pyramid`;
-    return `${window.location.origin}/?fc=${this.conf}${this.team ? `&focus=${this.team}` : ''}${!this.team && this.feederFocus ? `&ff=${encodeURIComponent(this.feederFocus)}` : ''}${sec}#apsl-pyramid`;
+    if (this.conf === 0) return `${window.location.origin}/?fc=all${sec}#pyramid`;
+    return `${window.location.origin}/?fc=${this.conf}${this.team ? `&focus=${this.team}` : ''}${!this.team && this.feederFocus ? `&ff=${encodeURIComponent(this.feederFocus)}` : ''}${sec}#pyramid`;
   }
   _shareHtml() {
     return `<button class="ap-pill" data-fc-share style="float:right; margin-left:8px;">${this._esc(this._copy('fc_share'))}</button>`;

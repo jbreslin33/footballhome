@@ -114,6 +114,9 @@ class NavigationStateMachine {
     // The one 📅 Calendar (owner 11/16) reads #calendar; its screen key is
     // still 'event-center'.
     if (state === 'event-center') return '#calendar';
+    // The pyramid (owner 12/01) reads #pyramid/<league> — one stop for every
+    // pyramid; its screen key is still 'apsl-pyramid' (old #apsl-pyramid links land).
+    if (state === 'apsl-pyramid') return params && params.entity ? `#pyramid/${params.entity}` : '#pyramid';
     return params && params.entity ? `#${state}/${params.entity}` : `#${state}`;
   }
 

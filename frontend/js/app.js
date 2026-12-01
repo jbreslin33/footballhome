@@ -330,8 +330,8 @@ class App {
 
       // The APSL pyramid is public (mig 870).  Signed in, it stays a normal
       // screen with its back stack — start() below opens it.
-      // #apsl-pyramid/<league> (mig 1913) opens on that league's pyramid.
-      const pyramidHash = hash.match(/^#apsl-pyramid(?:\/([a-z0-9-]+))?$/);
+      // #pyramid/<league> (mig 1913; was #apsl-pyramid, still lands) opens on that league's pyramid.
+      const pyramidHash = hash.match(/^#(?:apsl-)?pyramid(?:\/([a-z0-9-]+))?$/);
       if (pyramidHash && !this.auth.isLoggedIn()) {
         this.screenManager.show('apsl-pyramid', pyramidHash[1] ? { entity: pyramidHash[1] } : {});
         return true;
@@ -457,7 +457,7 @@ class App {
         this.navigation.goTo('film-analysis', filmClipLink[1] ? { entity: filmClipLink[1] } : {});
         return;
       }
-      const pyramidLink = (window.location.hash || '').match(/^#apsl-pyramid(?:\/([a-z0-9-]+))?$/);
+      const pyramidLink = (window.location.hash || '').match(/^#(?:apsl-)?pyramid(?:\/([a-z0-9-]+))?$/);
       if (pyramidLink) {
         this.navigation.goTo('apsl-pyramid', pyramidLink[1] ? { entity: pyramidLink[1] } : {});
         return;
