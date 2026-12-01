@@ -1437,6 +1437,7 @@ class RosterScreenBase extends Screen {
             <span style="font-size:14px; text-transform:uppercase; letter-spacing:4px; font-weight:800;">${esc(label)}</span>
             <span style="font-size:14px; font-weight:800; color:#f5d442;">${groups.active.length}</span>
           </div>
+          ${(() => { const rb = this.teamRegistrationButton(col); return rb ? `<div style="margin:-2px 0 8px;">${rb}</div>` : ''; })()}
           ${illegalBanner(listTeamIds)}
           <div data-tc-tally="${esc(groups.active.map(p => p.personId).join(','))}" style="font-size:12px; font-weight:800; margin:-4px 0 8px; opacity:0.95;">${tallyHtml(groups.active.map(p => p.personId))}</div>
           ${pitch(groups.active, col, listTeamIds, injuredRole)}
@@ -3556,10 +3557,24 @@ class RosterScreenBase extends Screen {
     const reg = col && col.registration;
     if (!reg || !reg.body || !window.ContactPopup) return '';
     const cp = (tier, fb) => (window.MessageCopy && MessageCopy.block('contact_popup', tier)) || fb;
+    // WHO: anyone, then the team's coaches (owner 12/01 "i need ashlie as
+    // option to send to") — filled in when /api/team-coaches answers; the
+    // popup reads this same array when it opens.
+    const teamId = Number(col.teamId);
+    const recipients = [{ anyone: true, name: cp('anyone_name', 'anyone — pick them in your texting app or Gmail'), phone: null, email: null }];
+    const addCoaches = (d) => (d && d.coaches || []).forEach(c => {
+      if (!c.phone && !c.email) return;
+      if (recipients.some(r => r.personId === c.person_id)) return;
+      recipients.push({ personId: c.person_id, name: `${c.first_name || ''} ${c.last_name || ''}`.trim() + (c.role_label ? ` · ${c.role_label}` : ''),
+                        phone: c.phone || null, email: c.email || null, forPersonId: c.person_id });
+    });
+    if (!this._coaches) this._coaches = new Map();
+    if (this._coaches.get(teamId)) addCoaches(this._coaches.get(teamId));
+    else this.auth.fetch(`/api/team-coaches/${teamId}`).then(r => r.ok ? r.json() : null).then(addCoaches).catch(() => {});
     return ContactPopup.button({
       key: `teamreg:${col.teamId}`,
       screen: this,
-      recipients: [{ anyone: true, name: cp('anyone_name', 'anyone — pick them in your texting app or Gmail'), phone: null, email: null }],
+      recipients,
       messages: [{ key: 'reg', label: reg.label, subject: reg.subject || '', body: reg.body }],
       defaultKey: 'reg',
       label: cp('reg_button', '📝 Send registration'),

@@ -310,7 +310,7 @@
           <b style="font-size:1.02rem;">${esc(r.anyone ? t('anyone_title', {}, '📝 Send to anyone') : t('title', { name: r.name || '' }, `📇 Contact ${r.name || ''}`))}</b>
           <button type="button" data-cp-close style="border:none; background:none; color:#94a3b8; font-size:1.3rem; cursor:pointer;">×</button>
         </div>
-        ${r.anyone ? head(t('who', {}, 'WHO')) + `<div style="padding:6px 8px; font-size:0.85rem; opacity:0.85;">${esc(r.name || '')}</div>` : ''}
+        ${r.anyone && cfg.recipients.length === 1 ? head(t('who', {}, 'WHO')) + `<div style="padding:6px 8px; font-size:0.85rem; opacity:0.85;">${esc(r.name || '')}</div>` : ''}
         ${cfg.recipients.length > 1 ? head(t('who', {}, 'WHO')) + cfg.recipients.map((x, i) => radio('who', i, x.name, i === st.who, '')).join('') : ''}
         ${head(t('message', {}, 'MESSAGE'))}
         ${cfg.messages.map(x => radio('msg', x.key, x.label, x.key === st.msg, '')).join('')}
