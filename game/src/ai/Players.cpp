@@ -38,6 +38,21 @@ Fixed64 bandLookup(const Fixed64 (&row)[kBandCount], Fixed64 off) {
 
 namespace {
 
+bool keeperClaims(std::uint8_t slot, const PlayerCtx& c) {
+    const auto& P = c.poss.params();
+    const auto& w = c.world;
+    const auto& ball = w.ball();
+    if (!P.keeper_claim || ball.owner || w.restartTeam() != 0xFF || w.outStage() != 0) return false;
+    if (w.lastTouchTeam() == c.team.team || (w.theirKickIsShot() && w.keeperShotsOnly())) return false;
+    const auto& fr = c.reads.flightRead(w);
+    if (!fr.live || slot >= fr.tick.size() || fr.tick[slot] < 0) return false;
+    const math::Vec2 at = fr.at[slot];
+    const Fixed64 sg = c.team.team == 0 ? Fixed64::one() : -Fixed64::one();   // +1 attacks +x: our goal at -x
+    if ((at.x * sg) > -(w.pitchHalfX() - Fixed64::fromFraction(33, 2)) || math::fx_abs(at.y) > Fixed64::fromFraction(2016, 100)) return false;
+    const int theirs = fr.first[c.team.team ^ 1];
+    return theirs < 0 || fr.tick[theirs] < 0 || fr.tick[slot] <= fr.tick[theirs] + P.keeper_claim_margin;
+}
+
 bool defendingPhase(Phase p) {
     return p == Phase::DefendingBlock || p == Phase::DefensiveTransition || p == Phase::TheirSetPiece;
 }
@@ -66,6 +81,11 @@ public:
         else if (!ball.owner && ball.pass_to == a.slot && c.world.lastTouchTeam() == team &&
                  c.world.outStage() == 0 && c.world.restartTeam() == 0xFF)
             next = Possession::receive();
+        // [behaviour: keeper_claims_ball_in_his_box]
+        // 12/01 (physics.keeper.claim): their ball dropping into his box — not a strike at goal — that he can take there no later
+        // than their first man (+ claim_margin): he comes for it. The block's rule "their pass, their man first: nobody chases"
+        // sent him back to set position 0.2 s before a lofted pass dropped 3 m behind him and rolled in (sim v real, 12/01).
+        else if (c.world.isKeeper(a.slot) && keeperClaims(a.slot, c)) next = DefendingBlock::chaseBall();
         else if (c.world.isKeeper(a.slot)) next = Possession::keeper();
         else if (defendingPhase(a.read.phase()))   // his own read of who has the ball
             next = c.block.presser(team) == a.slot ? DefendingBlock::pressBall()

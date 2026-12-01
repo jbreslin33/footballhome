@@ -1719,6 +1719,9 @@ void PossessionParams::configure(const core::ModelParams& p) {
     }
     behind_risk = p.fixed("physics.behind.risk_weight", 1000);   // G5.51 fit: 0.5 / 0.75 / 1.0 → in behind 21.0 / 26.3 / 29.3 (37.7), completed 46 / 52 / 50% (47.5) — the read does not pick the ones that fail   // [FH] start; fit to completion 79.1%
     keeper_depth_m = p.fixed("physics.keeper.depth_m", 1000);
+    keeper_claim = p.integer("physics.keeper.claim", 0) != 0;                 // 12/01: he comes for their ball in his box
+    keeper_claim_margin = p.integer("physics.keeper.claim_margin_ticks", 3);   // 0.1 s: hands beat a head at the same time
+    keeper_claim_set = p.integer("physics.keeper.claim_set", 0) != 0;        // 12/01: set under the drop, not run through it
     keeper_depth_k = p.fixed("physics.keeper.depth_k", 80);
     keeper_depth_max_m = p.fixed("physics.keeper.depth_max_m", 12000);
     {   // G5.122 (§8.223)

@@ -163,6 +163,11 @@ struct PossessionParams {
     // (<12 / 12-18 / 18-25) x our outfielders goal-side of it (0-1 / 2-3 / 4+) — StatsBomb PL 15/16 freeze
     // frames at the strike, medians (benchmarks_statsbomb_finish.py). keeper_gs_on false = the old formula.
     bool keeper_gs_on = true; math::Fixed64 keeper_gs_depth[3][3]{};
+    // 12/01 (physics.keeper.claim): their ball (not a strike) he can take inside his box, no later than their first man
+    // + claim_margin ticks — he comes for it (the chase), whatever the block's "their pass, nobody chases" says. 0 = off.
+    bool keeper_claim = false; int keeper_claim_margin = 0;
+    // 12/01 (physics.keeper.claim_set): his chase for a ball in the air eases off over his stopping run (sets under it). 0 = off.
+    bool keeper_claim_set = false;
     // Runs into the box (G5.26), by the ball's zone (their line 0-18 / 18-35 /
     // 35-52 × centre or wide): the share of time with 0 / 1 / 2 / 3+ of ours in
     // the box zone (0-18 m, |y| < 20.16), the mean count by role, where they stand

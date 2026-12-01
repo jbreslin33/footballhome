@@ -206,7 +206,7 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
             // crosses end in a defender's headed clearance). No row = off.
             const bool header = read_header_ && !gk && vel.z.raw < 0 && pos.z > core::kOutfieldReachZ &&
                                 pos.z >= aerial_min_z_ && pos.z <= world.body(i).headReach();
-            if (!header && pos.z > (gk ? core::kKeeperReachZ : core::kOutfieldReachZ)) continue;   // G4.94
+            if (!header && pos.z > (gk ? world.keeperReachZ() : core::kOutfieldReachZ)) continue;   // G4.94 (12/01: his hands' height)
             const Fixed64 cap = gk ? core::kCaptureMaxSpeed + core::kKeeperHandsBonus : core::kCaptureMaxSpeed;
             if (!header && sp2 > cap * cap) continue;
             // [behaviour: read_own_touch_pace]

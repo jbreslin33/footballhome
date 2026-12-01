@@ -1,6 +1,7 @@
 // game/src/ai/DefendingBlock.cpp — out of possession (G5.21, DESIGN §8.119).
 #include "ai/DefendingBlock.hpp"
 
+#include "ai/Possession.hpp"
 #include "ai/Steering.hpp"
 #include "core/Ball.hpp"
 #include "core/PlayerSkill.hpp"
@@ -216,7 +217,20 @@ public:
     const char* name() const override { return "chase the ball"; }
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
         o.target = v.chase_to;
-        o.move.move = seek(c.world.player(v.slot).pos, o.target, Fixed64::fromFraction(1, 10));
+        Fixed64 arrive = Fixed64::fromFraction(1, 10);
+        // [behaviour: keeper_sets_under_the_drop]
+        // 12/01 (physics.keeper.claim_set): a keeper going for a ball still in the air sets his feet under the read's point —
+        // he eases off over his own stopping run (speed x brake tau) — not the run-through of a chase on the ground. Before,
+        // he arrived at full pace, ran 1.5 m past the point, was under the ball while it was still 3.4 m up, and it dropped
+        // in behind him (GAME_KEEPER_TRACE, sim v real 12/01).
+        if (c.poss.params().keeper_claim_set && c.world.isKeeper(v.slot) && !c.world.ball().owner &&
+            c.world.ball().pos.z > Fixed64::one()) {
+            const auto& me = c.world.player(v.slot);
+            const Fixed64 sp = math::length(math::Vec2{me.vel.x, me.vel.y});
+            const Fixed64 stop = sp * c.world.body(v.slot).brakeTau();
+            if (stop > arrive) arrive = stop;
+        }
+        o.move.move = seek(c.world.player(v.slot).pos, o.target, arrive);
         o.why = Why::Chase;
         return true;
     }

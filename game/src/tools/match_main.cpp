@@ -19,6 +19,8 @@
 // pos>target@speed/toward target/asked and his order; =all: out to 30 m; §8.186),
 // GAME_GOAL_TRACE=<path> (12/01, record only: every executed action, ownership change, restart and goal, one line
 // each, for scripts/benchmarks_sim_goals_vs_real.py — how each sim goal was made, vs PL 2015/16).
+// GAME_KEEPER_TRACE=1 (12/01, record only, stderr "KT": their loose ball in the last 45 m, every 3 ticks — ball, the
+// defending keeper, his orders' why and target).
 
 #include "ai/concepts/TechniqueOf.hpp"
 #include "ai/Brain.hpp"
@@ -885,6 +887,22 @@ int main(int argc, char** argv) {
                         shot.on = false;
                     }
                 }
+            // 12/01 GAME_KEEPER_TRACE (record only): their loose ball in the last 45 m of a side's half, every 3 ticks — the ball,
+            // the defending keeper (where, his orders' why and target) — to see why a lofted pass drops past him untouched.
+            if (std::getenv("GAME_KEEPER_TRACE") && k % 3 == 0 && !b.owner && W.restartTeam() == 0xFF && W.outStage() == 0) {
+                const double bx = b.pos.x.toDouble(), hx = W.pitchHalfX().toDouble();
+                const int def = bx < 0 ? 0 : 1;   // team 0 defends -x
+                if (std::fabs(bx) > hx - 45 && W.lastTouchTeam() != def)
+                    for (std::uint8_t j = 0; j < N; ++j)
+                        if (W.isKeeper(j) && W.player(j).team == def) {
+                            const auto& o = s.lastOrders()[j];
+                            std::fprintf(stderr, "KT m%d t%lu ball %.1f,%.1f,%.2f v %.1f,%.1f,%.1f gk %.1f,%.1f d %.1f why %d tgt %.1f,%.1f\n", m,
+                                         static_cast<unsigned long>(k), bx, b.pos.y.toDouble(), b.pos.z.toDouble(), b.vel.x.toDouble(),
+                                         b.vel.y.toDouble(), b.vel.z.toDouble(), W.player(j).pos.x.toDouble(), W.player(j).pos.y.toDouble(),
+                                         std::hypot(W.player(j).pos.x.toDouble() - bx, W.player(j).pos.y.toDouble() - b.pos.y.toDouble()),
+                                         static_cast<int>(o.why), o.target.x.toDouble(), o.target.y.toDouble());
+                        }
+            }
             if (std::getenv("GAME_PLAY_TRACE") && k % 300 == 0)
                 std::fprintf(stderr, "play m%d %lds ball %.1f,%.1f,%.1f v %.1f,%.1f owner %d last %d restart %d out %d lastTouch %d pass_to %d\n", m, k / 30, b.pos.x.toDouble(), b.pos.y.toDouble(), b.pos.z.toDouble(),
                              b.vel.x.toDouble(), b.vel.y.toDouble(), b.owner ? *b.owner : -1, b.last_kicker, W.restartTeam(), W.outStage(), W.lastTouchTeam(), b.pass_to);

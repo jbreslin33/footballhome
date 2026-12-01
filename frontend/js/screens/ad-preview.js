@@ -37,6 +37,8 @@ class AdPreviewScreen extends Screen {
     this.element.addEventListener('click', e => {
       const pill = e.target.closest('.ap-pill');
       if (pill) { this.tab = pill.dataset.status; this.confirming = null; this.renderPills(); this.renderList(); return; }
+      const jump = e.target.closest('.ap-jump');
+      if (jump) { const el = this.find(`#ap-ad-${jump.dataset.id}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
       const btn = e.target.closest('.ap-state');
       if (btn) { this.onStateButton(btn.dataset.kind, btn.dataset.id, btn.dataset.state, btn.dataset.confirmed === '1'); return; }
       if (e.target.closest('.ap-cancel')) { this.confirming = null; this.renderList(); }
@@ -245,6 +247,60 @@ class AdPreviewScreen extends Screen {
     }
   }
 
+  // mig 5208 (James 12/01 "ads live should show how much spent in total in
+  // all live ads at top but also each individual one under it and also
+  // above each one"): Live opens on the total spent across every live ad
+  // (since each started, plus 30 / 7 days), then one row per ad (tap →
+  // its card); each card carries its own spend strip above it.
+  spendOf(ad) {
+    const st = this.liveStats && this.liveStats[ad.id];
+    if (!st) return null;
+    return { life: st.life?.spend || 0, month: st.month?.spend || 0, week: st.week?.spend || 0,
+             budget: st.daily_budget_usd || 0, leads: st.fh?.life || 0,
+             started: st.started ? new Date(st.started).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '' };
+  }
+
+  renderSpendSummary(cards) {
+    const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const money = n => '$' + (n || 0).toFixed(2);
+    const rows = cards.map(c => ({ ad: c.ad, s: this.spendOf(c.ad) }))
+      .sort((a, b) => (b.s?.life || 0) - (a.s?.life || 0));
+    const t = rows.reduce((acc, r) => {
+      if (r.s) { acc.life += r.s.life; acc.month += r.s.month; acc.week += r.s.week; acc.budget += r.s.budget; acc.leads += r.s.leads; }
+      return acc;
+    }, { life: 0, month: 0, week: 0, budget: 0, leads: 0 });
+    const tok = { life: money(t.life), month: money(t.month), week: money(t.week), budget: money(t.budget), leads: t.leads, count: rows.length };
+    const title = this._ui('spend_total_title', tok) || `💵 Spent on ${tok.count} live ads`;
+    const sub   = this._ui('spend_total_sub', tok)   || `${tok.month} last 30 days · ${tok.week} last 7 days · ${tok.budget}/day now · ${tok.leads} leads in all`;
+    const since = this._ui('spend_since', {}) || 'total';
+    const list = rows.map(r => `
+        <div class="ap-jump" data-id="${esc(r.ad.id)}" style="display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-top:1px solid var(--border-color); cursor:pointer;">
+          <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(r.ad.name)}</span>
+          <span style="white-space:nowrap; font-variant-numeric:tabular-nums;">${r.s
+            ? `<b>${money(r.s.life)}</b> <span style="opacity:0.6; font-size:0.75rem;">· ${money(r.s.month)} 30d</span>`
+            : '<span style="opacity:0.5;">—</span>'}</span>
+        </div>`).join('');
+    return `
+      <div style="max-width:400px; width:100%; margin:0 auto; border:1px solid var(--border-color); border-radius:8px; padding:12px; font-size:0.85rem;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; gap:10px;">
+          <span style="font-weight:600;">${esc(title)}</span>
+          <span style="font-size:1.4rem; font-weight:700; font-variant-numeric:tabular-nums;">${tok.life}</span>
+        </div>
+        <div style="font-size:0.75rem; opacity:0.7; margin:2px 0 8px; text-align:right;">${esc(since)}</div>
+        <div style="font-size:0.78rem; opacity:0.75; margin-bottom:8px;">${esc(sub)}</div>
+        ${list}
+      </div>`;
+  }
+
+  renderSpendStrip(ad) {
+    const s = this.spendOf(ad);
+    if (!s) return '';
+    const money = n => '$' + (n || 0).toFixed(2);
+    const tok = { life: money(s.life), month: money(s.month), week: money(s.week), started: s.started || '—' };
+    const text = this._ui('spend_strip', tok) || `💵 ${tok.life} spent since ${tok.started} · ${tok.month} last 30 days · ${tok.week} last 7 days`;
+    return `<div id="ap-ad-${String(ad.id).replace(/"/g,'')}" style="max-width:400px; width:100%; margin:0 auto -8px; padding:8px 12px; border-radius:8px; background:rgba(34,197,94,0.12); font-size:0.82rem; font-weight:600; font-variant-numeric:tabular-nums; scroll-margin-top:70px;">${String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div>`;
+  }
+
   renderList() {
     const list = this.find('#ap-list');
     if (!list) return;
@@ -252,17 +308,10 @@ class AdPreviewScreen extends Screen {
     const esc = t => String(t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;');
     list.style.display = 'flex';
     let head = '';
-    if (this.tab === 'live') {
-      const t = cards.reduce((acc, c) => {
-        const st = this.liveStats && this.liveStats[c.ad.id];
-        if (st) { acc.budget += st.daily_budget_usd || 0; acc.spend += st.month.spend || 0; acc.leads += st.fh.month || 0; }
-        return acc;
-      }, { budget: 0, spend: 0, leads: 0 });
-      if (cards.length) head = `<div style="max-width:400px; width:100%; margin:0 auto; font-size:0.8rem; opacity:0.75;">$${t.budget.toFixed(2)}/day budget · last 30 days $${t.spend.toFixed(2)} spent · ${t.leads} leads</div>`;
-    }
+    if (this.tab === 'live' && cards.length) head = this.renderSpendSummary(cards);
     const empty = this._ui(`empty_${this.tab}`) || { live: 'No ads are live right now.', proposed: 'Nothing proposed.', archived: 'Nothing archived.' }[this.tab];
     list.innerHTML = head + (cards.length
-      ? cards.map(c => this.renderAdCard(c.ad,
+      ? cards.map(c => (this.tab === 'live' ? this.renderSpendStrip(c.ad) : '') + this.renderAdCard(c.ad,
           c.kind === 'meta' && this.stateOf(c.ad) === 'live' ? ((this.liveStats && this.liveStats[c.ad.id]) || null) : undefined,
           this.actionsFor(c.kind, c.ad))).join('')
       : `<div style="text-align:center; padding: var(--space-4); opacity:0.6;">${esc(empty)}</div>`);

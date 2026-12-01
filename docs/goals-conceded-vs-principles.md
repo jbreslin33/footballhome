@@ -410,3 +410,49 @@ against headers and penalties, and looked better than it was (goals 5.30 → 4.4
 height (`kKeeperReachZ` 2.2 m, a chest height; a keeper's jumping hands reach about 3 m) — and his brain leaves the chase for
 "set position" **0.2 s before** the ball arrives, so it drops 3 m behind him and rolls in. Next: a keeper's catch height from
 real data, and the chase held to the drop.
+
+### Fix 2, built and left off: the keeper comes for it (12/01; `physics.keeper.claim`, `claim_set`, `catch_z_m`)
+
+**What was built** (engine switches, all off by default; the defaults play byte-identical, 31/31 engine tests):
+
+- `physics.keeper.claim` — their ball (not a strike) that he can take inside his box no later than their first man
+  (+ `claim_margin_ticks`, 3): he chases it, whatever the block's "their pass, their man first: nobody chases" says.
+- `physics.keeper.claim_set` — chasing a ball still in the air (> 1 m), he eases off over his own stopping run
+  (speed × brake τ) and sets under the read's point. `GAME_KEEPER_TRACE` (new, record only) showed why: with `claim` alone
+  he ran to the point at 5 m/s, went 1.4–1.5 m past it, was under the ball while it was still 2.7–3.4 m up, and it
+  dropped in behind him (seeds 7103, 7253).
+- `physics.keeper.catch_z_m` — the height he takes the ball with his hands (default `kKeeperReachZ` 2.2 m). Tried at
+  2.8 m: an outfielder's header already reaches 2.3–2.9 m (mig 929, by jumping rating, [FH]), and a keeper's hands at
+  full stretch are above his head. Not sourced from data.
+
+**Goals, 40 matches an arm** (same seeds and pairings as above; engine b7321977 + the switches):
+
+| arm | goals a match | pass / cross in, no shot | off a control touch | long shot share | cross share | corner share |
+|---|---:|---:|---:|---:|---:|---:|
+| off | 5.10 | 19 | 16 | 2.68× | 1.07× | 0.23× |
+| claim | 4.47 | 19 | 4 | 3.05× | 0.82× | 0.22× |
+| claim + 2.8 m | 3.98 | 19 | 3 | 2.24× | 0.88× | 0.15× |
+| claim + set | 3.67 | 7 | 0 | 1.77× | 0.38× | 0.27× |
+| claim + set + 2.8 m | **2.92** | 6 | 1 | 0.50× | 0.41× | 0.07× |
+
+**Why it stays off — the keeper-claims ruler** (`game/scripts/benchmarks_keeper_claims.py`): of their high balls into the
+box, who touches it first. Real = StatsBomb PL 2015/16 (High Pass ending in the box; out of play not counted).
+
+| | keeper first: corners | crosses | other high balls | outfield first: crosses |
+|---|---:|---:|---:|---:|
+| **real** | **12.6%** (n 3,092) | **11.0%** (n 5,631) | **5.0%** (n 6,776) | **60.3%** |
+| off | 0.0% | 42.6% | 23.3% | 27.7% |
+| claim + set | 7.2% | 62.8% | 42.6% | 18.9% |
+| claim + set + 2.8 m | 28.6% | 68.8% | 45.1% | 17.1% |
+
+The full set brings goals to the real 2.70 by having the keeper take **six times** the real share of crosses — cross goals
+fall to 0.41× their real share and corner goals nearly vanish. That is the right total for the wrong reason. And the
+engine was already 4× over on keeper claims before the switches. Two upstream numbers explain it:
+
+1. **Defenders don't attack the ball.** A defending outfielder is first to 17–28% of crosses against 60% real — the
+   block's "their pass, their man first: nobody chases" leaves the cross to the keeper or their man.
+2. **Crosses land in one band.** 75–81% of sim crosses are aimed 6–9 m off the goal line; real crosses end 3–6 / 6–9 /
+   9–12 / 12–15 m at 17 / 30 / 27 / 15%. A ball into the keeper's zone every time is his.
+
+**Next:** defenders attack the cross (outfield first toward 60%), then the crosser's target spread, then re-measure
+`claim` + `claim_set` against the 11 / 12.6 / 5% ruler before any of the three goes on.
