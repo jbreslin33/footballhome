@@ -117,7 +117,7 @@ std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg);
 struct TechniqueEffect { std::string technique, effect; std::int64_t per_point_milli = 0, min_milli = INT64_MIN, max_milli = INT64_MAX; };
 std::vector<TechniqueEffect> loadTechniqueEffects(const DbConfig& cfg);
 // 11/30: each man's real aerial duels won (mig 5190), ‰, shrunk 20 duels toward 50 % (roster order; -1 = no record)
-// 11/30: generalised — each man's real success ‰ on a technique, shrunk `shrink` attempts toward `toward_pct` (roster order; -1 = none)
+// 11/30: generalised — each man's real success ‰ on a technique (or several, comma-separated: pooled by attempts), shrunk `shrink` attempts toward `toward_pct` (roster order; -1 = none)
 std::vector<int> loadTeamTechniqueSuccess(const DbConfig& cfg, const std::string& team_name, const std::string& code, int toward_pct, int shrink);
 inline std::vector<int> loadTeamAerialWon(const DbConfig& cfg, const std::string& team_name) { return loadTeamTechniqueSuccess(cfg, team_name, "def-aerial-duel", 50, 20); }
 // Mig 5125 — the pieces each man does NOT hold (game_team_missing_pieces: mastery-0 pieces and those his beliefs

@@ -258,6 +258,7 @@ void GameServer::startMatch() {
         applyTechniqueRatings();   // R3
         applyAerials();   // 11/30: aerial shares from real duels
         applyTackles();   // 11/30: tackles from real records
+        applySaves();     // 11/30: keepers' reach from real save %
     }
     // The officials (G4.88): their own judgement numbers; body and speed the
     // default (6.4 m/s, the old 50-rated official's).
@@ -518,6 +519,7 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
                 applyTechniqueRatings();   // R3
                 applyAerials();   // 11/30: aerial shares from real duels
                 applyTackles();   // 11/30: tackles from real records
+                applySaves();     // 11/30: keepers' reach from real save %
             }
             broadcastTeams();
             broadcastRoster();
@@ -703,6 +705,40 @@ void GameServer::applyTackles() {
         }
     }
     std::printf("fh-game: tackles from real records — %d man/men\n", n);
+}
+
+// 11/30 — every keeper's shot-stopping from his real record. A shot is saved when it comes within his reach for their shot
+// (World: physics.keeper.shot_reach_m, fitted to the real 70.4 % of on-target shots saved) — the same for every keeper. Now his
+// own: league reach + reach_per_pct cm × (his real save % − the league's), his StatsBomb PL 2015/16 standing + diving saves
+// pooled (saved / on target faced), shrunk 40 shots toward the league's 71 %, clamped 30-200 cm. 0 = the league's for all.
+void GameServer::applySaves() {
+    const std::int64_t k_milli = cfg_.model_params.milli("physics.keeper.reach_per_pct", 0);
+    if (k_milli == 0) return;
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    const std::int64_t league = cfg_.model_params.integer("physics.keeper.league_save_pct", 71);
+    const std::int64_t base_cm = cfg_.model_params.milli("physics.keeper.shot_reach_m", 900) / 10;
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int n = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto saved = persistence::loadTeamTechniqueSuccess(*db, team.name, "gk-set-save,gk-dive-save", static_cast<int>(league), 40);
+        for (std::uint8_t k = 0; k < per_team && k < saved.size(); ++k) {
+            if (saved[k] < 0) continue;
+            const auto slot = static_cast<std::uint8_t>(t == 0 ? k : per_team + k);
+            // (only keepers carry save records; the keeper flag is set after this, at the spawn)
+            core::PlayerSkill sk = world_.skillOf(slot);
+            std::int64_t cm_milli = base_cm * 1000 + k_milli * (saved[k] - league * 10) / 10;
+            if (cm_milli < 30000) cm_milli = 30000;
+            if (cm_milli > 200000) cm_milli = 200000;
+            sk.keeper_shot_reach_cm = static_cast<std::int32_t>((cm_milli + 500) / 1000);
+            world_.setSkill(slot, sk);
+            std::printf("fh-game: %s keeper (slot %d) real save %.1f %% -> shot reach %d cm\n", team.name.c_str(), slot, saved[k] / 10.0, sk.keeper_shot_reach_cm);
+            ++n;
+        }
+    }
+    std::printf("fh-game: keepers' reach from real saves — %d keeper(s)\n", n);
 }
 
 // R3 — load each man's technique ratings (roster order, like applyRatings) and the technique tree.

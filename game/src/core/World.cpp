@@ -1124,7 +1124,8 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                                 players_[ball_.last_kicker].team != players_[i].team &&
                                 (!keeper_shots_only_ || strike_at_goal_);
         bool body_i = false;   // G5.165: he can only be hit by it
-        Fixed64 reach = gk ? (their_shot && keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_)
+        Fixed64 reach = gk ? (their_shot && skillOf(i).keeper_shot_reach_cm >= 0 ? Fixed64::fromFraction(skillOf(i).keeper_shot_reach_cm, 100)   // 11/30: his own, from his real save %
+                              : their_shot && keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_)
                               : box_def ? box_reach_m_
                               : (i == ball_.pass_to && stretch_m_.raw > 0 && players_[i].team == last_touch_team_ ? stretch_m_ : controlRadius());
         // G5.165 (§8.271): their kick, inside his reaction (G4.85: his reaction + perception delay) — he hasn't moved a
