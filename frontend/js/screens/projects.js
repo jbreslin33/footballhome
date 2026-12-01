@@ -26,17 +26,27 @@ class ProjectsScreen extends ProposalsScreen {
       .prj-bar { height:6px; border-radius:3px; background:var(--border-color, #374151); margin:6px 0 10px; overflow:hidden; }
       .prj-bar > i { display:block; height:100%; background:#22c55e; }
       .prj-month { font-weight:700; font-size:0.85rem; opacity:0.75; margin:12px 0 4px; }
-      .prj-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:8px; align-items:start; padding:6px 0; border-top:1px solid var(--border-color, #374151); }
+      .prj-row { display:grid; grid-template-columns:22px minmax(0,1fr) auto; gap:8px; align-items:center; padding:4px 0; border-top:1px solid var(--border-color, #374151); }
       .prj-row.done .prj-text { opacity:0.55; text-decoration:line-through; }
       .prj-mark { font-weight:700; }
-      .prj-side { display:flex; flex-direction:column; align-items:flex-end; gap:4px; font-size:0.8rem; white-space:nowrap; }
+      .prj-title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .prj-body { font-size:0.88rem; opacity:0.85; margin-top:4px; overflow-wrap:anywhere; }
+      .prj-side { display:flex; align-items:center; gap:6px; font-size:0.8rem; white-space:nowrap; }
       .prj-late { color:#f87171; font-weight:600; }
       .prj-who { font-size:0.8rem; opacity:0.7; }
       .prj-side button { padding:3px 10px; border-radius:6px; border:1px solid var(--border-color, #374151); background:transparent; color:inherit; cursor:pointer; font-weight:600; }`;
     div.prepend(css);
     div.querySelector('#prp-body').addEventListener('click', (e) => {
       const b = e.target.closest('[data-prj-tick]');
-      if (b) this._tick(Number(b.dataset.prjTick), b.dataset.prjDone === '1');
+      if (b) { this._tick(Number(b.dataset.prjTick), b.dataset.prjDone === '1'); return; }
+      const o = e.target.closest('[data-prj-more]');
+      if (o) {
+        const row = o.closest('.prj-row'), bodyEl = row && row.querySelector('.prj-body');
+        if (!bodyEl) return;
+        const show = bodyEl.hidden;
+        bodyEl.hidden = !show;
+        o.textContent = this._copy(show ? 'todo_less' : 'todo_more');
+      }
     });
   }
 
@@ -65,11 +75,14 @@ class ProjectsScreen extends ProposalsScreen {
       const head = m !== month ? `<div class="prj-month">${this._esc(m)}</div>` : '';
       month = m;
       const late = !t.done && t.dueOn && t.dueOn < today;
-      const btn = this.mine.has(t.id)
-        ? `<button type="button" data-prj-tick="${t.id}" data-prj-done="${t.done ? '1' : '0'}">${this._esc(this._copy(t.done ? 'untick' : 'tick'))}</button>` : '';
+      // mig 5205/5207 (owner 12/01): one line = the title; Open › unfolds the body.
+      const more = t.title && t.title !== t.body
+        ? `<button type="button" data-prj-more="${t.id}">${this._esc(this._copy('todo_more'))}</button>` : '';
+      const btn = more + (this.mine.has(t.id)
+        ? `<button type="button" data-prj-tick="${t.id}" data-prj-done="${t.done ? '1' : '0'}">${this._esc(this._copy(t.done ? 'untick' : 'tick'))}</button>` : '');
       return `${head}<div class="prj-row${t.done ? ' done' : ''}">
           <div class="prj-mark">${t.done ? '✓' : '○'}</div>
-          <div><div class="prj-text">${ProposalBody.inline(t.body)}</div>${holders.size > 1 || !this.mine.has(t.id) ? `<div class="prj-who">${this._esc(t.holder)}</div>` : ''}</div>
+          <div style="min-width:0;"><div class="prj-text prj-title">${this._esc(t.title || t.body)}</div>${t.title && t.title !== t.body ? `<div class="prj-body" hidden>${ProposalBody.inline(t.body)}</div>` : ''}${holders.size > 1 || !this.mine.has(t.id) ? `<div class="prj-who">${this._esc(t.holder)}</div>` : ''}</div>
           <div class="prj-side">${t.dueOn ? `<span>${this._esc(fill('due', { when: dayOf(t.dueOn) }))}</span>` : ''}${late ? `<span class="prj-late">${this._esc(this._copy('overdue'))}</span>` : ''}${btn}</div>
         </div>`;
     }).join('');

@@ -58,7 +58,7 @@ json Proposals::one(const std::string& code) {
 json Proposals::checklist(int categoryId) {
     json out = json::array();
     for (const auto& r : Database::getInstance()->query(
-            "SELECT t.id, t.person_id, t.body, to_char(t.due_on, 'YYYY-MM-DD') AS due_on, "
+            "SELECT t.id, t.person_id, t.body, t.title, to_char(t.due_on, 'YYYY-MM-DD') AS due_on, "
             "       (t.done_at IS NOT NULL) AS done, "
             "       COALESCE(NULLIF(btrim(COALESCE(pe.nickname, pe.first_name, '')), ''), '') "
             "         || CASE WHEN pe.last_name IS NULL THEN '' ELSE ' ' || pe.last_name END AS holder "
@@ -67,7 +67,8 @@ json Proposals::checklist(int categoryId) {
             " ORDER BY t.due_on NULLS LAST, t.id",
             {std::to_string(categoryId)})) {
         out.push_back({{"id", r["id"].as<long long>()}, {"personId", r["person_id"].as<long long>()},
-                       {"body", r["body"].c_str()}, {"dueOn", r["due_on"].is_null() ? "" : r["due_on"].c_str()},
+                       {"body", r["body"].c_str()}, {"title", r["title"].is_null() ? "" : r["title"].c_str()},   // mig 5205
+                       {"dueOn", r["due_on"].is_null() ? "" : r["due_on"].c_str()},
                        {"done", r["done"].as<bool>()}, {"holder", r["holder"].c_str()}});
     }
     return out;
