@@ -3533,7 +3533,7 @@ class RosterScreenBase extends Screen {
   groupContactHtml(col, players, extraHtml = '', { asLabel = false } = {}) {
     if (!col || col.isUnassigned) return '';
     const name = String(col.label || '').replace(/^[^\p{L}\p{N}]+/u, '');
-    const btns = this.renderMessageButtons(name, players, { compact: true }) + (extraHtml || '');
+    const btns = this.renderMessageButtons(name, players, { compact: true }) + (extraHtml || '') + this.teamRegistrationButton(col);
     if (!btns.trim()) return '';
     const word = (window.MessageCopy && MessageCopy.block('contact_popup', 'button')) || 'CONTACT';
     const n = (players || []).filter(Boolean).length;
@@ -3545,6 +3545,26 @@ class RosterScreenBase extends Screen {
         <div style="position:absolute; ${asLabel ? 'left' : 'right'}:0; top:calc(100% + 4px); z-index:30; display:flex; flex-direction:column; align-items:flex-end; gap:6px;
           padding:8px; border-radius:8px; background:#0f172a; border:1px solid #475569; box-shadow:0 8px 24px rgba(0,0,0,0.5);">${btns}</div>
       </details>`;
+  }
+
+  // 📝 Send registration (mig 5236, owner 12/01: "i thought there was link on
+  // u14 girls team or button to send to contact"): the team's registration
+  // message (teams.registration_template_id, link filled by the server) in
+  // the 📇 popup with nobody picked — 💬 opens the texting app to choose the
+  // contact, ✉ Gmail with no To, 📋 copies.  For people not in FH yet.
+  teamRegistrationButton(col) {
+    const reg = col && col.registration;
+    if (!reg || !reg.body || !window.ContactPopup) return '';
+    const cp = (tier, fb) => (window.MessageCopy && MessageCopy.block('contact_popup', tier)) || fb;
+    return ContactPopup.button({
+      key: `teamreg:${col.teamId}`,
+      screen: this,
+      recipients: [{ anyone: true, name: cp('anyone_name', 'anyone — pick them in your texting app or Gmail'), phone: null, email: null }],
+      messages: [{ key: 'reg', label: reg.label, subject: reg.subject || '', body: reg.body }],
+      defaultKey: 'reg',
+      label: cp('reg_button', '📝 Send registration'),
+      title: reg.label,
+    });
   }
 
   // The column title: the 📇 button carrying the label and the head count

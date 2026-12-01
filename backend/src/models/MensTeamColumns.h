@@ -53,6 +53,12 @@ public:
         // teams.board_row (mig 3107): which row of the #teams board the
         // column sits on (1 = top; NULL reads as 1).
         int         boardRow = 1;
+        // teams.registration_template_id (mig 5236): the registration
+        // message the column header's 📝 button sends to anyone (link
+        // filled server-side). Empty label = the team has none.
+        std::string regLabel;
+        std::string regSubject;
+        std::string regBody;
     };
 
     // domain param scopes every query.  Default 'mens' keeps existing

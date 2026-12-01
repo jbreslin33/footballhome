@@ -1284,6 +1284,7 @@ MensRoster::Result MensRoster::run(bool includeAll,
         col["leagueRoster"]  = c.leagueRoster;
         col["teamPillFoldInto"] = c.teamPillFoldInto ? json(c.teamPillFoldInto) : json(nullptr);
         col["notOnRosterHome"] = c.notOnRosterHome;
+        col["registration"] = c.regLabel.empty() ? json(nullptr) : json{{"label", c.regLabel}, {"subject", c.regSubject}, {"body", c.regBody}};
         col["matchdaySquad"] = c.matchdaySquad ? json(c.matchdaySquad) : json(nullptr);
         col["fieldSize"]     = c.hasFieldSize ? json(c.fieldSize) : json(nullptr);
         col["leagueId"]      = c.leagueId ? json(c.leagueId) : json(nullptr);

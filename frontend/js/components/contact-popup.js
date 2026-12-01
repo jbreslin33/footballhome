@@ -60,6 +60,7 @@
   // this viewer does not get that route, never that the popup fails.
   const consentKey = (r) => r.personId || `phone:${r.phone || ''}`;
   async function loadRoutes(st, r) {
+    if (r.anyone) return;
     const key = consentKey(r);
     if (st.relayLoaded === undefined) {
       st.relayLoaded = true;
@@ -79,6 +80,11 @@
   }
 
   function routes(st, r, m) {
+    // A send to anyone (mig 5236, a team's 📝 registration): no person —
+    // the texting app / Gmail open with no recipient to pick one there.
+    if (r.anyone) return [{ key: 'text', label: t('via_text', {}, '💬 Regular text'), why: '' },
+                          { key: 'email', label: t('via_email', {}, '✉ Email'), why: '' },
+                          { key: 'copy', label: t('via_copy', {}, '📋 Copy'), why: '' }];
     const dev = st.relay && (st.relay.devices || [])[0];
     const consent = st.consent[consentKey(r)];
     const stopped = consent === 'stopped';
@@ -158,6 +164,7 @@
   // messages sent to that contact … method and message") ──────────────
   async function loadLog(st, el) {
     const r = recipient(st);
+    if (r.anyone) return;
     const key = `${r.personId || ''}|${r.phone || ''}|${r.email || ''}`;
     st.log.key = key;
     try {
@@ -300,9 +307,10 @@
     el.innerHTML = `
       <div style="width:100%; max-width:480px; max-height:90vh; overflow:auto; margin:12px; padding:16px 18px; border-radius:14px; background:#0f172a; color:#f8fafc; border:1px solid #334155; font-size:0.9rem; box-sizing:border-box;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <b style="font-size:1.02rem;">${esc(t('title', { name: r.name || '' }, `📇 Contact ${r.name || ''}`))}</b>
+          <b style="font-size:1.02rem;">${esc(r.anyone ? t('anyone_title', {}, '📝 Send to anyone') : t('title', { name: r.name || '' }, `📇 Contact ${r.name || ''}`))}</b>
           <button type="button" data-cp-close style="border:none; background:none; color:#94a3b8; font-size:1.3rem; cursor:pointer;">×</button>
         </div>
+        ${r.anyone ? head(t('who', {}, 'WHO')) + `<div style="padding:6px 8px; font-size:0.85rem; opacity:0.85;">${esc(r.name || '')}</div>` : ''}
         ${cfg.recipients.length > 1 ? head(t('who', {}, 'WHO')) + cfg.recipients.map((x, i) => radio('who', i, x.name, i === st.who, '')).join('') : ''}
         ${head(t('message', {}, 'MESSAGE'))}
         ${cfg.messages.map(x => radio('msg', x.key, x.label, x.key === st.msg, '')).join('')}
@@ -360,6 +368,14 @@
       } else if (m.resolve) {
         resolved = await m.resolve(r, via === 'email' ? 'email' : 'sms');
         href = resolved.href;
+      } else if (r.anyone && via === 'email') {
+        const p = new URLSearchParams({ view: 'cm', fs: '1', tf: '1', authuser: (window.MessageCopy && MessageCopy.outreachEmail) || '', su: m.subject || '', body: wordsFor(st) });
+        href = /Android/i.test(navigator.userAgent || '')
+          ? `mailto:?subject=${encodeURIComponent(m.subject || '')}&body=${encodeURIComponent(wordsFor(st))}`
+          : `https://mail.google.com/mail/?${p.toString()}`;
+      } else if (r.anyone) {
+        const words = Screen.withSmsLinkHint(wordsFor(st));
+        href = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') ? `sms:&body=${encodeURIComponent(words)}` : `sms:?body=${encodeURIComponent(words)}`;
       } else if (via === 'email') {
         href = screen.buildGmailComposeHref({ to: r.email, subject: m.subject || '', body: wordsFor(st) });
       } else {
@@ -372,6 +388,7 @@
       // just the sign-in link, plus a contact_sends row for the log.
       const track = { via, tokenId, sid: null, relayId: null };
       const logDevice = (kind) => {
+        if (r.anyone) return;   // no person, nothing to log against
         let subject = m.subject || '', body = words;
         try {
           if (kind === 'email' && href) { const u = new URL(href); body = u.searchParams.get('body') || body; subject = u.searchParams.get('su') || subject; }
@@ -412,7 +429,7 @@
       if (m.onSent) m.onSent(resolved, via, words);
       st.track = track;
       st.status = [];
-      setTimeout(() => poll(st, el), via === 'email' || via === 'text' ? 0 : 1500);
+      if (!r.anyone) setTimeout(() => poll(st, el), via === 'email' || via === 'text' ? 0 : 1500);
     } catch (err) {
       say(`⚠ ${err.message}`, true);
     }

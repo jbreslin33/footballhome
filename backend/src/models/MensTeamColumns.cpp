@@ -26,6 +26,9 @@ MensTeamColumns::Column rowToColumn(const pqxx::row& row) {
     c.notOnRosterHome = !row["not_on_roster_home"].is_null() && row["not_on_roster_home"].as<bool>();
     c.matchdaySquad = row["matchday_squad"].is_null() ? 0 : row["matchday_squad"].as<int>();
     c.boardRow      = row["board_row"].is_null() ? 1 : row["board_row"].as<int>();
+    c.regLabel      = row["reg_label"].is_null() ? std::string{} : row["reg_label"].c_str();
+    c.regSubject    = row["reg_subject"].is_null() ? std::string{} : row["reg_subject"].c_str();
+    c.regBody       = row["reg_body"].is_null() ? std::string{} : row["reg_body"].c_str();
     return c;
 }
 
@@ -49,11 +52,14 @@ std::vector<MensTeamColumns::Column> MensTeamColumns::loadAll(bool includeInacti
         "SELECT t.id, t.id AS team_id, COALESCE(t.label, t.name) AS label, "
         "       t.short_label, t.board_sort_order AS sort_order, "
         "       t.color, t.mutex_group, t.max_roster, t.field_size, t.league_roster, t.team_pill_fold_into_id, t.not_on_roster_home, COALESCE(t.matchday_squad_size, t.field_size + 9) AS matchday_squad, t.board_row, "
-        "       l.id AS league_id, l.name AS league_name "
+        "       l.id AS league_id, l.name AS league_name, "
+        "       rt.label AS reg_label, rt.subject AS reg_subject, "
+        "       CASE WHEN rt.id IS NOT NULL THEN fh_fill_form_links(rt.body, t.club_id) END AS reg_body "
         "  FROM teams t "
         "  LEFT JOIN divisions d ON d.id = t.division_id "
         "  LEFT JOIN seasons   s ON s.id = d.season_id "
         "  LEFT JOIN leagues   l ON l.id = s.league_id "
+        "  LEFT JOIN message_templates rt ON rt.id = t.registration_template_id AND rt.is_active "
         " WHERE (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "   AND t.board_sort_order IS NOT NULL " +
         std::string(includeInactive ? "" : "   AND t.is_active = true ") +
@@ -69,11 +75,14 @@ std::optional<MensTeamColumns::Column> MensTeamColumns::findByTeamId(int teamId)
         "SELECT t.id, t.id AS team_id, COALESCE(t.label, t.name) AS label, "
         "       t.short_label, t.board_sort_order AS sort_order, "
         "       t.color, t.mutex_group, t.max_roster, t.field_size, t.league_roster, t.team_pill_fold_into_id, t.not_on_roster_home, COALESCE(t.matchday_squad_size, t.field_size + 9) AS matchday_squad, t.board_row, "
-        "       l.id AS league_id, l.name AS league_name "
+        "       l.id AS league_id, l.name AS league_name, "
+        "       rt.label AS reg_label, rt.subject AS reg_subject, "
+        "       CASE WHEN rt.id IS NOT NULL THEN fh_fill_form_links(rt.body, t.club_id) END AS reg_body "
         "  FROM teams t "
         "  LEFT JOIN divisions d ON d.id = t.division_id "
         "  LEFT JOIN seasons   s ON s.id = d.season_id "
         "  LEFT JOIN leagues   l ON l.id = s.league_id "
+        "  LEFT JOIN message_templates rt ON rt.id = t.registration_template_id AND rt.is_active "
         " WHERE (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "   AND t.id = $2 "
         "   AND t.board_sort_order IS NOT NULL "
