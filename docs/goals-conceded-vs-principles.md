@@ -388,3 +388,25 @@ Read it together with through ball (merged 1.32×).
   not size.
 - The sim scores twice the real goals, so share ratios hide absolute excess. Nearly every bucket is over real *per match*.
 - The pressure flag isn't StatsBomb's, so the free and pressed long-shot split isn't comparable. Use the merged row.
+
+### Fix 1: only a strike at goal is a shot for the keeper (12/01, mig 5219, `physics.keeper.shots_only`)
+
+Traced (seed 7100 and 7253, `GAME_GK_DIAG` scratch trace): the "long shots" that went in untouched are lofted passes from
+50–60 m. Two engine rules treated **any fast ball of theirs** (12 m/s+) as a shot: World's touch shrank the keeper's reach to
+the shot reach (0.9 m against his 1.2), and his brain braced for a strike (reaction hold, then a dive line). His own read used
+the full reach, so he arrived where he expected to catch it and missed by centimetres.
+
+Now `World::strike_at_goal_` marks a strike: a shot (penalties and free kicks too — the old per-kicker `kick_kind_` skipped
+restarts) or a header at goal; any other kick or header clears it. A first try keyed on `kick_kind_` gave keepers their full reach
+against headers and penalties, and looked better than it was (goals 5.30 → 4.40); with the strike flag, 40 matches an arm:
+
+| | before | after |
+|---|---:|---:|
+| goals a match | 5.30 | 5.17 |
+| goals off a pass / cross with no shot | 20 | 16 |
+| goals off a control touch | 10 | 10 |
+
+**What is left** (one remaining case, tick by tick): the lofted pass passes 0.5 m from him at **2.6–2.9 m** — above his catch
+height (`kKeeperReachZ` 2.2 m, a chest height; a keeper's jumping hands reach about 3 m) — and his brain leaves the chase for
+"set position" **0.2 s before** the ball arrives, so it drops 3 m behind him and rolls in. Next: a keeper's catch height from
+real data, and the chase held to the drop.

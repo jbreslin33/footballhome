@@ -1027,7 +1027,8 @@ public:
         // new line, no dive. Reacting on the strike's own tick he ran to where
         // every shot was going and saved 100% of them 3 m+ from him (real 5-30%,
         // StatsBomb PL 2015/16 freeze frames, benchmarks_statsbomb_placement.py).
-        if (!ball.owner && w.restartTeam() == 0xFF && ball.vel.x * v.sg < Fixed64::fromInt(-8) &&
+        // 12/01 (physics.keeper.shots_only): only their SHOT — a pass or cross coming his way is a ball to read, not a strike.
+        if (!ball.owner && w.restartTeam() == 0xFF && ball.vel.x * v.sg < Fixed64::fromInt(-8) && w.theirKickIsShot() &&
             ball.last_kicker < c.team_of_slot.size() && c.team_of_slot[ball.last_kicker] != v.team) {
             const Fixed64 since = Fixed64::fromInt(static_cast<std::int32_t>(w.tickCount() - w.flightTick())) * core::kTickDt;
             if (since < w.body(v.slot).reaction()) {
@@ -1038,7 +1039,7 @@ public:
         }
         // [behaviour: keeper_dive]
         // A shot on goal he can't run to: dive at where it crosses his line.
-        if (!ball.owner && w.restartTeam() == 0xFF && ball.vel.x * v.sg < Fixed64::fromInt(-8)) {
+        if (!ball.owner && w.restartTeam() == 0xFF && ball.vel.x * v.sg < Fixed64::fromInt(-8) && w.theirKickIsShot()) {
             const Fixed64 t = (me.pos.x - ball.pos.x) / ball.vel.x;
             if (t > Fixed64::zero() && t < Fixed64::fromFraction(6, 5)) {
                 const Vec2 p{me.pos.x, ball.pos.y + ball.vel.y * t};

@@ -162,6 +162,9 @@ public:
     math::Fixed64 keeperReach() const noexcept { return keeper_reach_; }
     // §8.246: an outfielder's reach to a ball on the ground (physics.ball.reach_m; no row = kBallControlRadius).
     math::Fixed64 controlRadius() const noexcept { return control_r_.raw > 0 ? control_r_ : kBallControlRadius; }
+    bool keeperShotsOnly() const noexcept { return keeper_shots_only_; }   // 12/01: physics.keeper.shots_only
+    // 12/01: their kick in flight is a SHOT (with physics.keeper.shots_only; else any fast ball of theirs counts, as before)
+    bool theirKickIsShot() const noexcept { return !keeper_shots_only_ || strike_at_goal_; }
     math::Fixed64 keeperShotReach() const noexcept { return keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_; }
     math::Fixed64 shotLift(math::Fixed64 v, math::Fixed64 d, math::Fixed64 h) const;
     const BallFlight& ballFlight() const noexcept { return ball_flight_; }
@@ -438,6 +441,8 @@ private:
     std::uint8_t bad_touch_slot_ = 0xFF;
     std::uint64_t bad_touch_tick_ = 0;
     std::uint64_t flight_tick_ = 0;
+    bool keeper_shots_only_ = false;   // 12/01 physics.keeper.shots_only
+    bool strike_at_goal_ = false;      // 12/01: the ball in flight was struck at goal (a shot or a header at goal)
     std::uint64_t shot_flight_tick_ = ~std::uint64_t{0};   // G5.163: the flight_tick_ of the last shot
     // G5.192 (§8.298): a keeper's save of a shot he would hold is parried at parry_share (StatsBomb PL 15/16: 60% of
     // saves not held), parry_out_share of those pushed behind (touched out 22.8% of saves); 0 = off.

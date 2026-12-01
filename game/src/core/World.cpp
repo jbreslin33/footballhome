@@ -561,6 +561,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 }
                 pend_.act = Action::None;
             }
+            strike_at_goal_ = act == Action::Shot;   // 12/01: a shot (penalties and free kicks too), for physics.keeper.shots_only
             if (kicks_on_ && !heldRestart() && !isKeeper(kicker) && kicker < kick_foot_.size()) {
                 kick_foot_[kicker] = kfoot;
                 kick_kind_[kicker] = act == Action::Shot ? 3 : act == Action::LoftedKick ? 2 : act == Action::GroundKick ? 1 : 0;
@@ -1114,8 +1115,14 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // G5.37: against their ball at shot speed a keeper takes it only this
         // close (his body behind it) — the fit to the real save share; any
         // other ball (a back pass, a loose one, a cross) at his full reach.
+        // 12/01 (physics.keeper.shots_only): only a STRIKE AT GOAL (a shot — penalties and free kicks too — or a header at goal)
+        // shrinks his reach — their fast pass or cross dropping into his box is
+        // a ball he takes at his full reach, as his read already assumes. Treated as a shot, a lofted pass from 50-60 m that
+        // dropped 1-2 m from him at chest height went in untouched: 20 of 212 sim goals were passes with no shot at all
+        // (docs/goals-conceded-vs-principles.md, "Sim vs real"). No row = 0 = any fast ball of theirs (as before).
         const bool their_shot = gk && planar_speed_sq > Fixed64::fromInt(144) && ball_.last_kicker < players_.size() &&
-                                players_[ball_.last_kicker].team != players_[i].team;
+                                players_[ball_.last_kicker].team != players_[i].team &&
+                                (!keeper_shots_only_ || strike_at_goal_);
         bool body_i = false;   // G5.165: he can only be hit by it
         Fixed64 reach = gk ? (their_shot && keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_)
                               : box_def ? box_reach_m_
@@ -1656,6 +1663,7 @@ void World::configureTempo(const ModelParams& p) {
     // to the real save curve (StatsBomb PL 2015/16 freeze frames); 1.2 = the old constant.
     keeper_reach_ = p.fixed("physics.keeper.reach_m", 1200);
     keeper_shot_reach_ = p.fixed("physics.keeper.shot_reach_m", 0);   // 0 = his full reach
+    keeper_shots_only_ = p.integer("physics.keeper.shots_only", 0) != 0;   // 12/01: only a shot is a shot (see the touch)
     hold_under1_ = p.fixed("physics.tempo.hold_under1", 0);
     hold_under2_ = p.fixed("physics.tempo.hold_under2", 0);
     hold_under4_ = p.fixed("physics.tempo.hold_under4", 0);
@@ -1902,6 +1910,7 @@ void World::headIt(SlotIndex slot, bool duel) {
         err = duel ? aerial_goal_err_duel_ : aerial_goal_err_;
         up = Fixed64::zero();
         ++headers_at_goal_[p.team];
+        strike_at_goal_ = true;   // 12/01: a header at goal is a strike (physics.keeper.shots_only)
     } else if (headRangeOfOwn(p.team) || half_x_ + ball_.pos.x * sg < aerial_clear_range_) {
         dir = math::normalized(Vec2{ball_.pos.x + sg * half_x_, ball_.pos.y});
         // G5.180 (§8.286): pulled upfield by clear_up; and inside his 18 m, at the real share, glanced behind — at the goal
@@ -1941,6 +1950,7 @@ void World::headIt(SlotIndex slot, bool duel) {
     const Fixed64 c = math::fx_cos(ang), sn = math::fx_sin(ang);
     ball_.spin = false;   // G5.156: only an aimed loft carries backspin
     ball_.vel = Vec3{(dir.x * c - dir.y * sn) * speed, (dir.x * sn + dir.y * c) * speed, up};
+    if (pass_to != 0xFF || !headRangeOfGoal(p.team)) strike_at_goal_ = false;   // 12/01: any other header is not a strike
     ball_.last_kicker = slot;
     ball_.pass_to = pass_to;
     ball_.kicker_lockout = kBobbleLockoutTicks;
