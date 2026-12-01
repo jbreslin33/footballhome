@@ -19,8 +19,26 @@ open-play goals breaks none of our cards, a principle is missing.
 > | open play: rebound / second ball in the box | 97 | 115 |
 >
 > 5 s = the first phase (delivery + first contact); 5–15 s = the second phase, mostly half-clearances that come back
-> into the box as rebounds — the same gap as the one in the conclusion. Penalties should be traced back to the move
-> that won them (not done yet).
+> into the box as rebounds — the same gap as the one in the conclusion.
+>
+> **Penalties traced to the move that won them (12/01, owner "yes").** The kick is only how the goal is scored; the
+> principle broke on the move before (`trace_penalty`: the last penalty foul / handball before the kick, then what the
+> fouled side did just before it). n = 74:
+>
+> | move that won it | penalties | card that broke |
+> |---|---:|---|
+> | duel or receiving in the box, nothing before it | 29 (39 %) | — (ambiguous: a mistimed tackle, a pull) |
+> | at a corner / free kick / throw-in | 17 (23 %) | — (set-piece defending) |
+> | the fouled man had just beaten a defender | 11 (15 %) | Pressure, Cover |
+> | cross (foul or handball on it) | 10 (14 %) | Mark |
+> | through ball / pass behind the line | 7 (9 %) | Cover, Balance |
+>
+> 28 of 74 land on a current card; open play + counter + open-play penalties together: 61 % on a current card
+> (62 % without them) — penalties don't change the picture. The big "duel in the box" group reads most like
+> *going to ground in the box* — a Delay idea ("stay on your feet") — but events can't show it, so it stays ambiguous.
+>
+> **Close the passing lanes (12/01, owner "yes"):** filed as a way to do Compactness (mig 5213), not a card —
+> Denmark, Wales, Bielsa ×2 link to Compactness as part of it; Compactness 22 → 24 sources.
 >
 > **What it means for game models (12/01):** of the 64 game models mapped to principle cards, none names all 14
 > fundamental principles (best: 3 attacking + 4 defending); Balance and Cover almost never appear. Models take the

@@ -116,7 +116,8 @@ def classify(ev, idx, si):
     s = ev[si]; sh = s["shot"]; team = s["team"]["id"]; pos = s["possession"]; t_s = secs(s)
     out = {"tags": [], "flags": {}}
     stype = sh["type"]["name"]
-    if stype == "Penalty": out["origin"] = "penalty"; return out
+    if stype == "Penalty":
+        out["origin"] = "penalty"; out["pen_move"] = trace_penalty(ev, idx, si); return out
     if stype == "Free Kick": out["origin"] = "direct_fk"; return out
     pev = [e for e in ev[:si] if e["possession"] == pos]
     pp = s["play_pattern"]["name"]
@@ -224,6 +225,56 @@ def classify(ev, idx, si):
     if kp is not None and in_box(kp["pass"].get("end_location", kp["location"])):
         out["tags"].append("box_pass"); return out
     out["tags"].append("other"); return out
+
+
+# Owner 12/01: a penalty comes out of open play — trace it back to the move that WON it, and count the principle
+# that broke there (the kick itself is only how the goal was scored).
+PEN_RULES = {
+    # move that won the penalty → (current cards that broke, note)
+    "dribble":      (["Pressure", "Cover"], "the fouled man had just beaten a defender (Dribble Complete <=5 s)"),
+    "through_ball": (["Cover", "Balance"], "fouled after a through ball / pass behind the line"),
+    "cross":        (["Mark"], "fouled / handball on a cross into the box"),
+    "set_piece":    ([], "foul or handball at a corner / free kick / throw-in (set-piece defending)"),
+    "handball":     ([], "handball in open play, no clear move before it (ambiguous)"),
+    "box_duel":     ([], "fouled receiving or in a duel in the box, no dribble or through ball before it (ambiguous)"),
+    "unknown":      ([], "no foul event found before the penalty"),
+}
+
+
+def trace_penalty(ev, idx, si):
+    """The move that won the penalty: the last penalty foul before the kick, and what the fouled side did just before."""
+    s = ev[si]; team = s["team"]["id"]; foul = None
+    for j in range(si - 1, max(-1, si - 400), -1):
+        e = ev[j]; n = e["type"]["name"]
+        if n == "Foul Committed" and e.get("foul_committed", {}).get("penalty") and e["team"]["id"] != team:
+            foul = e; break
+        if n == "Foul Won" and e.get("foul_won", {}).get("penalty") and e["team"]["id"] == team:
+            foul = e; break
+        if n == "Handball" and e["team"]["id"] != team:
+            foul = e; break
+    if foul is None: return "unknown"
+    fi = idx[foul["id"]]; tf = secs(foul)
+    pp = foul.get("play_pattern", {}).get("name", "")
+    before = [e for e in ev[max(0, fi - 40):fi] if e.get("possession") == foul.get("possession")]
+    for e in before[::-1]:   # a restart within 15 s → set piece
+        if e["type"]["name"] == "Pass" and e["team"]["id"] == team and \
+                e["pass"].get("type", {}).get("name") in ("Corner", "Free Kick", "Throw-in") and tf - secs(e) <= N_SET:
+            return "set_piece"
+    for e in before[::-1]:
+        if tf - secs(e) > 5: break
+        if e["type"]["name"] == "Dribble" and e["team"]["id"] == team and \
+                e["dribble"].get("outcome", {}).get("name") == "Complete":
+            return "dribble"
+    for e in before[::-1]:
+        if tf - secs(e) > 8: break
+        if e["type"]["name"] == "Pass" and e["team"]["id"] == team:
+            p = e["pass"]; a = e["location"]; b = p.get("end_location", a)
+            if p.get("technique", {}).get("name") == "Through Ball" or p.get("through_ball"): return "through_ball"
+            if p.get("cross") or ((a[1] < WIDE[0] or a[1] > WIDE[1]) and a[0] >= 80 and in_box(b)): return "cross"
+            if p.get("height", {}).get("name") == "High" and dist(a, b) >= 25 and in_box(b): return "through_ball"
+            break
+    hb = foul["type"]["name"] == "Handball" or foul.get("foul_committed", {}).get("type", {}).get("name") == "Handball"
+    return "handball" if hb else "box_duel"
 
 
 def principles_for(g):
@@ -353,6 +404,22 @@ def main():
     sp = [g for g in goals if g["origin"] in ("corner", "indirect_fk", "throw_in")]
     print(f"Set-piece (corner / indirect FK / throw-in) goals {len(sp)}: scorer free of a defender <{FREE_M} m "
           f"{sum(1 for g in sp if g.get('sp_free'))}, headers {sum(1 for g in sp if g.get('sp_head'))}")
+
+    pens = [g for g in goals if g["origin"] == "penalty"]
+    pm = collections.Counter(g.get("pen_move", "unknown") for g in pens)
+    print(f"\n## Penalties traced to the move that won them (n={len(pens)})\n\n| move | penalties | % | cards that broke |\n|---|---:|---:|---|")
+    for k, v in pm.most_common():
+        print(f"| {k} | {v} | {pct(v, len(pens))} | {', '.join(PEN_RULES[k][0]) or '—'} |")
+    pen_cov = sum(1 for g in pens if PEN_RULES[g.get("pen_move", "unknown")][0])
+    op_cur = sum(1 for g in OP if g["cur"])
+    open_pens = [g for g in pens if g.get("pen_move") != "set_piece"]
+    print(f"\nPenalties on a current card: {pen_cov} / {len(pens)} ({pct(pen_cov, len(pens))}); from a set piece: "
+          f"{pm.get('set_piece', 0)}. Open play + counter + open-play penalties: {nop + len(open_pens)} goals, "
+          f"on >=1 current card {op_cur + pen_cov} ({pct(op_cur + pen_cov, nop + len(open_pens))}) v "
+          f"{pct(op_cur, nop)} without penalties.")
+    for k in pm:
+        ex = [g for g in pens if g.get("pen_move") == k][:5]
+        print(f"- **pen:{k}** ({pm[k]}): " + "; ".join(f"{g['match']} {g['minute']}' {g['scorer']} v {g['conceded']}" for g in ex))
 
     print("\n## Examples (5 per bucket)\n")
     groups = collections.OrderedDict()
