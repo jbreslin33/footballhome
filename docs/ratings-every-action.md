@@ -135,7 +135,29 @@ lone headers 47 → 63, long lofted completion 35.7 → 32.5 %, goals 2.81 → 1
 smarter — the wall §8.108 hit with crosses (where the defenders stand when it comes down). Long balls, crosses and headers
 are one high-ball realism slice, measured on DFL tracking at the drop; the long-ball rating waits for it.
 
-## Where it stands (11/30)
+**Keepers from real records (12/01, mig 5227).** A shot is saved when it comes within the keeper's reach for their shot
+(`physics.keeper.shot_reach_m` 0.9 m, fitted league-wide to the real 70.4 %) — the same reach for every keeper.
+`GameServer::applySaves`: his own reach = 0.9 m + `physics.keeper.reach_per_pct` cm × (his real save % − 71), his StatsBomb
+standing + diving saves pooled (saved / on target faced; league 71.4 % over 3,154 shots), shrunk 40 shots toward 71, clamped
+30-200 cm (`PlayerSkill::keeper_shot_reach_cm`, −1 = the league's). Starting keepers run Boruc 62.5 % … Čech 76.9 %. The
+harness counts each keeper's shots on target faced / saved (`|gk-save` in GAME_TECHNIQUES players). 32 matches an arm:
+
+| cm per point | league save % | real-good (73.3 %+) v real-poor (≤ 71 %) engine save % | gap (real +9.0) |
+|---|---|---|---|
+| 0 | 70.3 | 68.8 v 69.1 | −0.4 |
+| **1.5 (mig 5227)** | 66.8 | 67.2 v 59.2 | **+8.0** |
+| 3 | 71.1 | 71.9 v 68.6 | +3.3 (noise) |
+| 5 | 67.5 | 76.7 v 49.3 | +27.4 |
+
+~300 shots on target an arm, so ±4-5 a band; 1.5 reproduces the real gap, 5 is far past it. Caveat: the open data has no
+post-shot xG, so a real save % also carries the shots his defence let through.
+
+**"Keepers save about ¼ of the real" was a ruler, not the engine.** StatsBomb's count is every shot on target faced (a goal
+= a failure), success = saved; `game_technique_ours` counted only the balls our keeper touched (`Done::KeeperSave`), success
+= HELD (42.9 %). On the real cut (the per-keeper counter above) our keepers face ~4.6 on target a team-match and save
+66-71 % v the real 71.4.
+
+## Where it stands (12/01)
 
 - **First technique rating that works in the engine:** driven medium pass, within his position (mig 5185) — widens the
   real-style gap between good and poor passers in a position, league totals unchanged. Long balls, receiving and the rest
@@ -145,11 +167,13 @@ are one high-ball realism slice, measured on DFL tracking at the drop; the long-
   everyone; now his real success (shrunk 20 toward 60). Pooled by record over 16 matches: real-good (65 %+) v real-poor (55 %-)
   tacklers' engine gap −4.2 → +3.5 pts (±5; outcomes outside the roll dilute it). Per-man counts are too thin for a slope.
 
+- **Keepers' shot reach per man from real save %** (mig 5227): real-good v real-poor keepers' engine gap −0.4 → +8.0 (real +9).
+
 - Of the 37 attributes only **pace** changes the engine; seven more are plumbed at strength 0 (not fitted to the real
   between-player spread) — the 📊 Ratings tab says so (✅ / 🟡 / ⛔). The harness scratch DB has no `game_rating_effects`.
 - Engine v real (48 team-matches, `game_technique_ours`): passes, throw-ins, aerial duels, tackles (62 % won v 60),
   headed clearances, long shots on the real numbers; too many lofted (×1.9), chips (×3), balls in behind (×4); too few
-  switches, foot clearances, corners, far-post crosses (×0.12); keepers save about ¼ of the real.
+  switches, foot clearances, corners, far-post crosses (×0.12). (Keepers' "¼ of the real" was the ruler's cut — on StatsBomb's, 66-71 % v 71.4.)
 
 ## Sources
 

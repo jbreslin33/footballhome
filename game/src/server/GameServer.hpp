@@ -131,6 +131,7 @@ protected:
     // error scale. physics.ratings.techniques = 0 (the default) = off: every kick ×1, as before.
     void applyTechniqueRatings();
     void applyTackles();   // 11/30: each man's tackle success from his real record
+    void applySaves();     // 11/30: each keeper's reach for their shot from his real save %
     void applyAerials();   // 11/30: each man's aerial duel share from his real record
     void applyTechniqueEffects(core::ModelParams& mp);   // R3 (11/30): technique ratings → each passer's risk (game_technique_effects)
     std::uint16_t techniqueScale(std::uint8_t slot, const ai::Orders& o) const;

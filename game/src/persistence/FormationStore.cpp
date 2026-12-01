@@ -356,9 +356,10 @@ std::vector<int> loadTeamTechniqueSuccess(const DbConfig& cfg, const std::string
         for (const auto& r : tx.exec_params(
                  "WITH men AS (SELECT p.team_id, p.shirt, row_number() OVER (ORDER BY p.lineup_slot NULLS LAST, p.shirt)::int - 1 AS o "
                  "             FROM game_demo_players p JOIN game_demo_teams t ON t.id = p.team_id WHERE t.name = $1) "
-                 "SELECT m.o, round(10 * (r.success_pct * r.n + $3::numeric * $4::int) / (r.n + $4::int))::int FROM men m "
+                 "SELECT m.o, round(10 * (sum(r.success_pct * r.n) + $3::numeric * $4::int) / (sum(r.n) + $4::int))::int FROM men m "
                  "JOIN game_demo_player_techniques r ON r.team_id = m.team_id AND r.shirt = m.shirt "
-                 "JOIN game_techniques g ON g.id = r.technique_id WHERE g.code = $2 AND r.success_pct IS NOT NULL",
+                 "JOIN game_techniques g ON g.id = r.technique_id WHERE g.code = ANY(string_to_array($2, ',')) AND r.success_pct IS NOT NULL "
+                 "GROUP BY m.o",
                  team_name, code, toward_pct, shrink)) {
             const auto ord = static_cast<std::size_t>(r[0].as<int>());
             if (out.size() <= ord) out.resize(ord + 1, -1);

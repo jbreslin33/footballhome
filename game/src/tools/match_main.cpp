@@ -376,7 +376,20 @@ int main(int argc, char** argv) {
         core::MatchEventType so_prk = core::MatchEventType::Kickoff;
         int kp_to = -1, kp_kind = 4; long kp_k = -1;   // §8.265 the last completed pass: its receiver and kind (through ball / cross / cut-back / other)
         long fin_k = 0;   // §8.310: the tick, for fin
-        auto fin = [&](int kd) { if (kd >= 2) { const double ts = (fin_k - shot.tick) / 30.0; ++S.sbk[shot.cell >= 0 ? 0 : 1][kd == 3 ? 4 : ts < 0.3 ? 0 : ts < 1 ? 1 : ts < 2 ? 2 : 3]; } ++S.fn_gs[shot.gsk][kd]; ++S.fn_bg[shot.band][shot.gg][kd]; ++S.spd_n[shot.gg]; S.spd_g[shot.gg] += kd == 0; ++S.spd_k[shot.gg][shot.kp]; if (kd == 0 && shot.dk >= 0) ++S.np_dg[shot.gg == 0 ? 0 : 1][shot.dk][shot.dus]; };
+        auto fin = [&](int kd) { if (kd <= 1) {   // per keeper: shots on target faced / saved (11/30)
+                const int per = static_cast<int>(N) / 2;
+                for (int j = 0; j < static_cast<int>(N); ++j) {
+                    if (!W.isKeeper(static_cast<std::uint8_t>(j)) || W.player(static_cast<std::uint8_t>(j)).team == shot.team) continue;
+                    const auto& team = j < per ? cfg.roster_home : cfg.roster_away;
+                    const int k2 = j < per ? j : j - per;
+                    if (k2 < static_cast<int>(team.players.size())) {
+                        const std::string key = team.name + "|" + team.players[static_cast<std::size_t>(k2)].name + "|gk-save";
+                        ++S.pq_n[key]; if (kd == 1) ++S.pq_ok[key];
+                    }
+                    break;
+                }
+            }
+            if (kd >= 2) { const double ts = (fin_k - shot.tick) / 30.0; ++S.sbk[shot.cell >= 0 ? 0 : 1][kd == 3 ? 4 : ts < 0.3 ? 0 : ts < 1 ? 1 : ts < 2 ? 2 : 3]; } ++S.fn_gs[shot.gsk][kd]; ++S.fn_bg[shot.band][shot.gg][kd]; ++S.spd_n[shot.gg]; S.spd_g[shot.gg] += kd == 0; ++S.spd_k[shot.gg][shot.kp]; if (kd == 0 && shot.dk >= 0) ++S.np_dg[shot.gg == 0 ? 0 : 1][shot.dk][shot.dus]; };
         int last_kick_why = ai::kWhyCount, last_kick_team = -1; long last_kick_k = -1000; double last_kick_own = 0;
         int cl_band = -1, hc_band = -1; int hc_prev = 0;
         bool fk_wait = false, fk_just = false; int fk_slot = -1; long fk_k = 0;   // §8.288 a free kick (or offside FK) pending; its taker, once on the ball

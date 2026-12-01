@@ -1124,7 +1124,8 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                                 players_[ball_.last_kicker].team != players_[i].team &&
                                 (!keeper_shots_only_ || strike_at_goal_);
         bool body_i = false;   // G5.165: he can only be hit by it
-        Fixed64 reach = gk ? (their_shot && keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_)
+        Fixed64 reach = gk ? (their_shot && skillOf(i).keeper_shot_reach_cm >= 0 ? Fixed64::fromFraction(skillOf(i).keeper_shot_reach_cm, 100)   // 11/30: his own, from his real save %
+                              : their_shot && keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_)
                               : box_def ? box_reach_m_
                               : (i == ball_.pass_to && stretch_m_.raw > 0 && players_[i].team == last_touch_team_ ? stretch_m_ : controlRadius());
         // G5.165 (§8.271): their kick, inside his reaction (G4.85: his reaction + perception delay) — he hasn't moved a
@@ -1135,7 +1136,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             const Fixed64 react = body(i).reaction() + Fixed64::fromInt(skillOf(i).perception_delay_ticks) * kTickDt;
             if (Fixed64::fromInt(static_cast<std::int64_t>(clock_.tick() - kick_tick_)) * kTickDt < react) { reach = reactBody(); body_i = true; }
         }
-        const Fixed64 reach_z = gk ? kKeeperReachZ : kOutfieldReachZ;   // G4.94: to the chest
+        const Fixed64 reach_z = gk ? keeperReachZ() : kOutfieldReachZ;   // G4.94: to the chest (12/01: a keeper's hands, physics.keeper.catch_z_m)
         if (ball_.pos.z > reach_z) continue;
         // Hard cap: nobody touches a ball above the engine capture cap
         // (keepers get a hands bonus on top).
@@ -1664,6 +1665,8 @@ void World::configureTempo(const ModelParams& p) {
     keeper_reach_ = p.fixed("physics.keeper.reach_m", 1200);
     keeper_shot_reach_ = p.fixed("physics.keeper.shot_reach_m", 0);   // 0 = his full reach
     keeper_shots_only_ = p.integer("physics.keeper.shots_only", 0) != 0;   // 12/01: only a shot is a shot (see the touch)
+    // 12/01: how high a keeper takes a ball with his hands. No row = kKeeperReachZ (2.2 m, a chest height, as before).
+    keeper_catch_z_ = p.fixed("physics.keeper.catch_z_m", 0);
     hold_under1_ = p.fixed("physics.tempo.hold_under1", 0);
     hold_under2_ = p.fixed("physics.tempo.hold_under2", 0);
     hold_under4_ = p.fixed("physics.tempo.hold_under4", 0);

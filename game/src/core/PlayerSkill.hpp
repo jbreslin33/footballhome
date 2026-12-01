@@ -36,6 +36,7 @@ struct PlayerSkill {
     std::int32_t control_speed_mps = 16;       // the fastest ball his first touch holds
     std::int32_t tackle_success_pct = 60;      // a dive in reach wins it
     std::int32_t keeper_fumble_pct = 5;        // a keeper's catch spills
+    std::int32_t keeper_shot_reach_cm = -1;    // 11/30: his own reach for their shot (−1 = World's league physics.keeper.shot_reach_m)
     std::int32_t kick_range_m = 55;            // the longest ball he can hit
     std::int32_t intercept_control_pct = 62;   // a cut-out pass he keeps
     std::int32_t control_settle_ms = 350;      // his control touch, at rest
