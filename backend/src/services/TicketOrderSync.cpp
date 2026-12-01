@@ -1,4 +1,5 @@
 #include "TicketOrderSync.h"
+#include "../core/BackgroundSync.h"
 
 #include <algorithm>
 #include <chrono>
@@ -117,8 +118,8 @@ json TicketOrderSync::refreshIfStale(bool force) {
 void TicketOrderSync::startLoop() {
     std::thread([]() {
         for (;;) {
-            try { refreshIfStale(); }
-            catch (const std::exception& e) { std::cerr << "[TicketOrderSync loop] " << e.what() << std::endl; }
+            try { refreshIfStale(); BackgroundSync::beat("tickets", true); }
+            catch (const std::exception& e) { std::cerr << "[TicketOrderSync loop] " << e.what() << std::endl; BackgroundSync::beat("tickets", false, e.what()); }
             std::this_thread::sleep_for(std::chrono::minutes(5));
         }
     }).detach();

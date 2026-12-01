@@ -1,4 +1,6 @@
 #include "BackgroundSync.h"
+#include "../database/Database.h"
+#include "../third_party/json.hpp"
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -107,4 +109,37 @@ std::string BackgroundSync::waitJson(const std::string& token, int timeoutSec) {
     return std::string("{\"done\":") + (done ? "true" : "false") + ",\"ok\":" + (ok ? "true" : "false")
          + ",\"changed\":" + (e.changes != changes ? "true" : "false")
          + ",\"synced_at\":\"" + e.syncedAt + "\",\"error\":\"" + jsonEsc(e.error) + "\"}";
+}
+
+void BackgroundSync::beat(const std::string& key, bool ok, const std::string& error) {
+    try {
+        Database::getInstance()->query("SELECT fh_sync_beat($1, $2::boolean, $3)",
+                                       {key, ok ? "true" : "false", error.substr(0, 500)});
+    } catch (const std::exception& e) {
+        std::cerr << "[sync-health] beat " << key << ": " << e.what() << std::endl;
+    }
+}
+
+std::string BackgroundSync::healthJson(const std::string& screen) {
+    nlohmann::json out = nlohmann::json::array();
+    try {
+        const auto rows = Database::getInstance()->query(R"SQL(
+            SELECT s.key, s.label,
+                   CASE WHEN h.key IS NULL OR h.last_checked_at IS NULL THEN 'unseen'
+                        WHEN h.last_checked_at < now() - make_interval(mins => s.stale_after_minutes) THEN 'stale'
+                        WHEN h.last_error IS NOT NULL THEN 'failed'
+                        ELSE 'ok' END AS state,
+                   COALESCE(to_char(h.last_ok_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '') AS at,
+                   COALESCE(to_char(h.last_checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), '') AS checked_at,
+                   COALESCE(h.last_error, '') AS error
+              FROM sync_sources s LEFT JOIN sync_health h ON h.key = s.key
+             WHERE s.is_active AND ($1 = '' OR $1 = ANY(s.screens) OR '*' = ANY(s.screens))
+             ORDER BY s.sort_order, s.key)SQL", {screen});
+        for (const auto& r : rows)
+            out.push_back({{"key", r["key"].c_str()}, {"label", r["label"].c_str()}, {"state", r["state"].c_str()},
+                           {"at", r["at"].c_str()}, {"checked_at", r["checked_at"].c_str()}});   // error text stays in the log/DB: this route is open
+    } catch (const std::exception& e) {
+        std::cerr << "[sync-health] " << e.what() << std::endl;
+    }
+    return out.dump();
 }

@@ -46,8 +46,10 @@
     return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + t;
   }
   function chipText(key, s) {
-    const source = copy('source_' + key, {}, key.replace(/_/g, ' '));
+    const source = copy('source_' + key, {}, s.label || key.replace(/_/g, ' '));
     const at = when(s.at);
+    if (s.unseen) return copy('unseen', { source }, `${source} waiting for first check`);
+    if (s.stale) return copy('stale', { source, at: when(s.checkedAt) }, `${source} not checked since ${when(s.checkedAt)}`);
     if (s.state === 'syncing') return copy('syncing', { source, at }, `${source} syncing… · last synced ${at}`);
     if (s.state === 'failed' && s.slow) return copy('slow', { source, at }, `${source} still syncing after 30 s · last synced ${at}`);
     if (s.state === 'failed')  return copy('failed',  { source, at }, `${source} sync failed · last synced ${at}`);
@@ -100,10 +102,41 @@
     box.style.display = '';
   }
 
-  function begin() { page++; sources = {}; open = false; paint(); }
+  function begin(screen) {
+    page++; sources = {}; open = false; paint(); health(screen, page);
+    // Names/wording are DB rows: repaint once they're in (first load).
+    const auth = window.app && window.app.auth;
+    if (window.MessageCopy && auth && !(MessageCopy.has && MessageCopy.has('sync_status', 'ok'))) MessageCopy.load(auth).then(paint).catch(() => {});
+  }
+
+  // ── Scheduled jobs (sync_health, mig 4165) ───────────────────────────
+  // What pulls on its own clock (LA members / payments every 5 min, the
+  // Google Calendar timer, CASA Instagram scores …) and feeds this screen:
+  // 🟢 last check worked · 🔴 last check failed, or no check within its
+  // limit (the job stopped) · 🟡 not reported yet since the server started.
+  async function health(screen, myPage) {
+    if (!screen) return;
+    const auth = window.app && window.app.auth;
+    if (!auth || !auth.token) return;
+    let rows = null;
+    try {
+      const res = await auth.fetch('/api/sync/health?screen=' + encodeURIComponent(screen));
+      rows = res.ok ? await res.json() : null;
+    } catch (_) { rows = null; }
+    if (myPage !== page || !Array.isArray(rows)) return;
+    for (const r of rows) {
+      if (sources[r.key] && sources[r.key].state !== 'ok') continue;   // a live pull on this page says more
+      const at = parseAt(r.at);
+      if (r.state === 'ok') report(r.key, { state: 'ok', at, label: r.label });
+      else if (r.state === 'unseen') report(r.key, { state: 'syncing', unseen: true, label: r.label });
+      else report(r.key, { state: 'failed', at, label: r.label, stale: r.state === 'stale', checkedAt: parseAt(r.checked_at) });
+    }
+  }
 
   function report(key, s) {
-    sources[key] = { state: s.state, at: s.at || null, slow: !!s.slow };
+    const prev = sources[key] || {};
+    sources[key] = { state: s.state, at: s.at || null, slow: !!s.slow, label: s.label || prev.label,
+                     stale: !!s.stale, unseen: !!s.unseen, checkedAt: s.checkedAt || null };
     paint();
   }
 

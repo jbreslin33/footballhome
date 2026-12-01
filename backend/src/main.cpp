@@ -830,6 +830,9 @@ private:
         router_.get("/api/la-sync/wait", [](const Request& request) {
             return Response::json(Controller::laSyncWaitJson(request.getQueryParam("t"), 30));
         });
+        router_.get("/api/sync/health", [](const Request& request) {
+            return Response::json(BackgroundSync::healthJson(request.getQueryParam("screen")));
+        });
         router_.get("/api/sync/wait", [](const Request& request) {
             return Response::json(BackgroundSync::waitJson(request.getQueryParam("t"), 30));
         });

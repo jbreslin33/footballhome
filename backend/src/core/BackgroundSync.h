@@ -35,4 +35,14 @@ public:
     static std::string takeHeader();   // "" when nothing kicked
 
     static std::string waitJson(const std::string& token, int timeoutSec);
+
+    // Scheduled jobs (owner 12/01 "report whenever anything is not loading
+    // from source to db to screen"): a heartbeat after every pass into
+    // sync_health (mig 4165, fh_sync_beat).  Never throws.
+    static void beat(const std::string& key, bool ok, const std::string& error = "");
+
+    // GET /api/sync/health?screen=<nav key> → the scheduled sources feeding
+    // that screen: [{key,label,state:'ok'|'failed'|'stale'|'unseen',
+    // at (last good, ISO), checked_at}] (error text stays in sync_health).
+    static std::string healthJson(const std::string& screen);
 };
