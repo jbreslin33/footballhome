@@ -89,7 +89,6 @@
 #include "controllers/LeagueEntryController.h"
 #include "controllers/StudyController.h"
 #include "controllers/ScheduleLinksController.h"
-#include "controllers/DashboardController.h"
 #include "controllers/CupRosterController.h"
 #include "controllers/RosterSheetController.h"
 #include "controllers/SmsOptInBoardController.h"
@@ -215,7 +214,6 @@ private:
     std::shared_ptr<LeagueEntryController> league_entry_controller_;
     std::shared_ptr<StudyController> study_controller_;   // 🎓 mig 1937
     std::shared_ptr<ScheduleLinksController> schedule_links_controller_;
-    std::shared_ptr<DashboardController> dashboard_controller_;
     std::shared_ptr<CupRosterController> cup_roster_controller_;
     std::shared_ptr<RosterSheetController> roster_sheet_controller_;
     std::shared_ptr<SmsOptInBoardController> sms_opt_in_board_controller_;
@@ -348,7 +346,6 @@ public:
         league_entry_controller_ = std::make_shared<LeagueEntryController>();
         study_controller_ = std::make_shared<StudyController>();
         schedule_links_controller_ = std::make_shared<ScheduleLinksController>();
-        dashboard_controller_ = std::make_shared<DashboardController>();
         cup_roster_controller_ = std::make_shared<CupRosterController>();
         roster_sheet_controller_ = std::make_shared<RosterSheetController>();
         sms_opt_in_board_controller_ = std::make_shared<SmsOptInBoardController>();
@@ -731,8 +728,6 @@ private:
         // 🎟 Tickets (mig 1886): gate, ticket page, LA ticket orders.
         router_.useController("/api/tickets", tickets_controller_);
         router_.useController("/api/schedule-links", schedule_links_controller_);
-        // #dashboard (mig 548): the admin front page — one cell per board, each opens its page.
-        router_.useController("/api/dashboard", dashboard_controller_);
         // #cup-rosters (mig 556): the USASA / EPSA player pool sheet from the men's rosters.
         router_.useController("/api/cup-rosters", cup_roster_controller_);
         // League roster sheet per game + coaches with roster status (mig 560/561).

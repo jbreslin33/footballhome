@@ -99,7 +99,6 @@ class App {
       filmAnalysis: new FilmAnalysisScreen(this.navigation, this.auth),   // 🎥 mig 1993
       exercises: new ExercisesScreen(this.navigation, this.auth),   // 🏋️ mig 2191/2197
       tickets: new TicketsScreen(this.navigation, this.auth),   // 🎟 mig 1886
-      dashboard: new DashboardScreen(this.navigation, this.auth),
       cupRosters: new CupRostersScreen(this.navigation, this.auth),
       eventCenter: new EventCenterScreen(this.navigation, this.auth),
       // The EventScreen family (screens/event-screen.js): one opened event.
@@ -266,8 +265,6 @@ class App {
     this.screenManager.register('exercises', this.screens.exercises);
     // #tickets (mig 1886): the gate (scan, sell, count) and the ticket list.
     this.screenManager.register('tickets', this.screens.tickets);
-    // #dashboard (mig 548): the admin front page — one cell per board, each opens its page.
-    this.screenManager.register('dashboard', this.screens.dashboard);
     // #cup-rosters (mig 556): the USASA / EPSA player pool sheet from the men's rosters.
     this.screenManager.register('cup-rosters', this.screens.cupRosters);
     // Attendance (#attendance) — the staff page for one calendar event of

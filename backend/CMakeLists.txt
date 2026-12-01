@@ -218,7 +218,6 @@ set(SOURCES
     src/models/Onboarding.cpp
     src/models/PersonTodos.cpp
     src/controllers/ScheduleLinksController.cpp
-    src/controllers/DashboardController.cpp
     src/controllers/CupRosterController.cpp
     src/controllers/RosterSheetController.cpp
     src/controllers/SmsOptInBoardController.cpp

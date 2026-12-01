@@ -180,8 +180,8 @@ class NavigationStateMachine {
   // Where a signed-in user lands: everyone on the role picker. Admins
   // landed on #dashboard from 2026-10-09; owner 2026-10-22 reversed it
   // ("leave dashboard but don't default to that … default to
-  // #role-selection") — #dashboard stays one tap away as the first
-  // "Run the week" tile.
+  // #role-selection") — #dashboard stayed one tap away as the first
+  // "Run the week" tile until it was retired 2026-12-01.
   // Since 11/16 the menu groups are a bar on top of every page (owner:
   // "the main menu doesn't make sense anymore … i have to hit back all the
   // time"), so everyone lands on the 📅 Calendar; #main-menu is 👤 Account.
@@ -390,6 +390,9 @@ NavigationStateMachine.RETIRED = {
   "calendar": "event-center",
   "rsvps": "event-center",
   "team-dashboard": "main-menu",
+  // #dashboard (mig 548) retired 2026-12-01 (owner: "i don't even use the
+  // dashbaord lol"); each tile's own page is in the menu.
+  "dashboard": "event-center",
   // #payments was renamed #tuition (mig 1293, 2026-11-12).
   "payments": "tuition",
   // #cash-flow ("Money In & Out") retired 2026-11-14 (mig 1379): #finances is
