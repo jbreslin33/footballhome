@@ -58,7 +58,7 @@
                                    font-weight:700; font-size:0.95rem; border:1px solid var(--border-color, #374151); background:rgba(255,255,255,0.03); color:inherit; }
     #status-banner .sb-menu-item.out { opacity:0.8; margin-top:6px; }
     #status-banner .sb-boxes { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; flex:0 1 auto; }
-    #status-banner .sb-box { flex:0 1 auto; min-width:240px; max-width:440px; display:flex; align-items:center; gap:10px; padding:8px 12px;
+    #status-banner .sb-box { flex:0 1 auto; min-width:0; max-width:440px; display:flex; align-items:center; gap:8px; padding:6px 10px;   /* sized to its words (owner 12/01 "buttons do not need to be same size") */
                              border-radius:10px; text-align:left; cursor:pointer; color:#fff; box-sizing:border-box; }
     #status-banner .sb-box-act  { background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.75); }
     /* Info (fines so far, chat): nothing to act on — plain dark grey, the same on red or green (owner 11/18). */
