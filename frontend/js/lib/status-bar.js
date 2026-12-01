@@ -103,12 +103,12 @@ class StatusBar {
       fines_owed:   (d) => [`⚖️ Fines ${d.amount} so far${d.stake ? ` · +${d.stake} if RSVPs not set` : ''}`, 'See ›'],
       chat_unread:  (d) => [`💬 ${d.text || 'Chat'}`, d.n ? `${d.n} new ›` : 'Open ›'],
       suspended:    () => ['⛔ Suspended', ''],
-      onboarding:   (d) => [`⛔ Onboarding — ${d.left} to do: ${d.list}`, 'Finish ›'],
+      onboarding:   (d) => [`⛔ ${d.list}`, ''],   // mig 5211: name + count only, the box opens
       todo:         (d) => [d.cat ? `✅ ${d.cat}` : '✅ To do', ''],   // mig 5210: title only, the box itself opens (owner 12/01)
-      welcome_owed: (d) => [`👋 Welcome — ${d.n} new: ${d.list}`, 'Welcome ›'],
-      prorate_owed: (d) => [`💵 Prorate — ${d.n} new to bill: ${d.list}`, 'Bill ›'],
-      leads_new:    (d) => [`🎯 New leads — ${d.n} waiting: ${d.list}`, 'Contact ›'],
-      new_members:  (d) => [d.ok ? `🆕 Onboarding — all ${d.total} new members onboarded ✓` : `🆕 Onboarding — ${d.left} of ${d.total} not onboarded: ${d.list}`, 'Onboard ›'],
+      welcome_owed: (d) => [`👋 Welcome (${d.n})`, ''],
+      prorate_owed: (d) => [`💵 Prorate (${d.n})`, ''],
+      leads_new:    (d) => [`🎯 New leads (${d.n})`, ''],
+      new_members:  (d) => [d.ok ? '🆕 Onboarding ✓' : `🆕 Onboarding (${d.left})`, ''],
     };
     const caret = (code, text) => (this.openCode === code ? String(text).replace('▾', '▴') : text);
     const pill = (code, text) => `<button type="button" class="sb-box-go" data-sb-chip="${esc(code)}">${esc(caret(code, text))}</button>`;
