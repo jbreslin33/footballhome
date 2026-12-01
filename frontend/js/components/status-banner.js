@@ -413,7 +413,7 @@
           const c = t.category;
           const key = c ? String(c.id) : 'none';
           if (!groups.has(key)) groups.set(key, { key, sort: c ? Number(c.sort) || 0 : 1e9, cat: c ? [c.icon, c.name].filter(Boolean).join(' ') : '', items: [] });
-          groups.get(key).items.push(t.body);
+          groups.get(key).items.push(t.title || t.body);   // mig 5205
         }
         const boxes = [...groups.values()].sort((a, b) => a.sort - b.sort || String(a.cat).localeCompare(String(b.cat)))
           .map(g => ({ key: g.key, cat: g.cat, n: g.items.length, list: g.items.join(' · ') }));

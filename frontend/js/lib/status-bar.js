@@ -104,7 +104,7 @@ class StatusBar {
       chat_unread:  (d) => [`💬 ${d.text || 'Chat'}`, d.n ? `${d.n} new ›` : 'Open ›'],
       suspended:    () => ['⛔ Suspended', ''],
       onboarding:   (d) => [`⛔ Onboarding — ${d.left} to do: ${d.list}`, 'Finish ›'],
-      todo:         (d) => [d.cat ? `✅ ${d.cat} — ${d.list}` : `✅ To do — ${d.list}`, 'Open ›'],
+      todo:         (d) => [d.cat ? `✅ ${d.cat}` : '✅ To do', ''],   // mig 5210: title only, the box itself opens (owner 12/01)
       welcome_owed: (d) => [`👋 Welcome — ${d.n} new: ${d.list}`, 'Welcome ›'],
       prorate_owed: (d) => [`💵 Prorate — ${d.n} new to bill: ${d.list}`, 'Bill ›'],
       leads_new:    (d) => [`🎯 New leads — ${d.n} waiting: ${d.list}`, 'Contact ›'],

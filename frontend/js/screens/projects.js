@@ -45,7 +45,7 @@ class ProjectsScreen extends ProposalsScreen {
         if (!bodyEl) return;
         const show = bodyEl.hidden;
         bodyEl.hidden = !show;
-        o.textContent = this._copy(show ? 'todo_less' : 'todo_more');
+        const caret = o.querySelector('.prj-caret'); if (caret) caret.textContent = show ? '▾' : '▸';
       }
     });
   }
@@ -75,13 +75,12 @@ class ProjectsScreen extends ProposalsScreen {
       const head = m !== month ? `<div class="prj-month">${this._esc(m)}</div>` : '';
       month = m;
       const late = !t.done && t.dueOn && t.dueOn < today;
-      // mig 5205/5207 (owner 12/01 "just a title and open"): the row = title + Open ›; Open unfolds
+      // mig 5205/5207 (owner 12/01 "just a title and open"): the row = the title; a tap on it unfolds
       // the body, who holds it, the due date / overdue and the tick.
       const tick = this.mine.has(t.id)
         ? `<button type="button" data-prj-tick="${t.id}" data-prj-done="${t.done ? '1' : '0'}">${this._esc(this._copy(t.done ? 'untick' : 'tick'))}</button>` : '';
       return `${head}<div class="prj-row${t.done ? ' done' : ''}">
-          <div class="prj-text prj-title">${this._esc(t.title || t.body)}</div>
-          <div class="prj-side" style="margin:0;"><button type="button" data-prj-more="${t.id}">${this._esc(this._copy('todo_more'))}</button></div>
+          <div class="prj-text prj-title" data-prj-more="${t.id}" role="button" tabindex="0" style="grid-column:1 / -1; min-height:0; cursor:pointer;"><span class="prj-caret">▸</span> ${this._esc(t.title || t.body)}</div>
           <div class="prj-body" hidden style="grid-column:1 / -1;">
             ${t.title && t.title !== t.body ? `<div>${ProposalBody.inline(t.body)}</div>` : ''}
             ${holders.size > 1 || !this.mine.has(t.id) ? `<div class="prj-who">${this._esc(t.holder)}</div>` : ''}

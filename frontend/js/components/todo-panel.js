@@ -260,7 +260,7 @@ class TodoPanel {
       return { thumb, guide };
     };
     // mig 5205 (owner 12/01 "just a title, the definition on Open"): the row is one line —
-    // title + Open › only; Open unfolds the body, the notes, the tick, 📖, ➡ Go there and ✕.
+    // the title only; a tap on it unfolds the body, the notes, the tick, 📖, ➡ Go there and ✕.
     const row = (t, note0) => {
       const note = [catTag(t), note0, t.photo_id && t.photo_at ? cp('todo_photo_in', { time: new Date(t.photo_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }, '📷 Photo in') : '', given(t)].filter(Boolean).join(' · ');
       const x = extras(t);
@@ -286,8 +286,7 @@ class TodoPanel {
       return `
       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 8px; border-radius:8px; margin-bottom:4px;
                   border:1px solid ${t.due ? '#ef4444' : 'var(--border-color, #374151)'}; background:${t.due ? 'rgba(239,68,68,0.12)' : 'rgba(255,255,255,0.03)'};">
-        <div style="flex:1 1 0; min-width:0; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}" title="${esc(title)}">${esc(title)}</div>
-        <button type="button" data-td-more="${t.id}" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">${esc(open ? cp('todo_less', {}, 'Close') : cp('todo_more', {}, 'Open ›'))}</button>
+        <div data-td-more="${t.id}" role="button" tabindex="0" style="flex:1 1 0; min-width:0; min-height:0; padding:2px 0; cursor:pointer; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}" title="${esc(title)}">${open ? '▾' : '▸'} ${esc(title)}</div>
         ${detail}
       </div>${this.openGuide === t.id ? this.guideHtml(this.guides[t.guide_id]) : ''}`;
     };
