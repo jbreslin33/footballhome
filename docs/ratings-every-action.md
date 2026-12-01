@@ -121,6 +121,14 @@ winner is the next action flagged `aerial_won` — both counted now (44.3 duels 
 **1.3** (interpolated for slope 1; above 1 because a big centre-back often meets a small forward). The harness logs each duel's
 loser (`ActionRecord::beaten`, record only) for the per-man count.
 
+**Targeting tested and dropped (11/30).** With real aerial shares in, weighing each high ball by the duel odds at its drop
+(league-wide t = 0 / 1 / 2) gave long lofted completion 35.7 / 35.7 / 32.5 % — removed, no ghost code. Why: only ~25 % of
+our midfield high passes have a duel at them; the rest are lost to a man ALONE under it (lone headers 45 a match). Midfield
+high passes: completed 50.9 % (real 46.0), lost in the air 32.2 (26.8), on the ground 11.7 (21.5). The pass read
+(`Reads::loftSafe`) races to the landing and does not see their man heading it on the way down while ours runs in — so no
+passer rating can separate good long passers until the read sees what decides the ball. That is a league-wide engine fix
+(the high-ball read), and the long-ball rating waits on it.
+
 ## Where it stands (11/30)
 
 - **First technique rating that works in the engine:** driven medium pass, within his position (mig 5185) — widens the
