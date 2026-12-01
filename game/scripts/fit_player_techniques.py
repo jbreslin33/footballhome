@@ -12,7 +12,7 @@ import json, re, subprocess, sys, unicodedata
 
 N0, MIN_N = 20, 10
 COPIES = {'Westtown FC': 'West Ham United', 'Lighthouse': 'West Ham United'}
-NO_SUCCESS = {'def-aerial-duel', 'def-block', 'def-header-clear', 'def-clear-foot'}   # counted, but no success in the data
+NO_SUCCESS = {'def-block', 'def-header-clear', 'def-clear-foot'}   # 11/30: aerial duels now carry the wins (aerial_won)   # counted, but no success in the data
 NODE = {'recv-control': 'receiving', 'def-tackle': 'defending-tackles-and-duels', 'def-block': 'defending-interception-and-blocks',
         'dribble-take-on': '1v1-and-dribbling', 'dribble-nutmeg': 'move-nutmeg', 'gk-sweeper': 'gk-sweep', 'gk-throw': 'gk-throw-overarm',
         'restart-throw-in': 'throw-in', 'restart-goal-kick': 'gk-goal-kick'}   # = gen_technique_real.py

@@ -346,6 +346,29 @@ std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg) {
     return out;
 }
 
+std::vector<int> loadTeamAerialWon(const DbConfig& cfg, const std::string& team_name) {
+    std::vector<int> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_demo_player_techniques'").empty()) return out;
+        for (const auto& r : tx.exec_params(
+                 "WITH men AS (SELECT p.team_id, p.shirt, row_number() OVER (ORDER BY p.lineup_slot NULLS LAST, p.shirt)::int - 1 AS o "
+                 "             FROM game_demo_players p JOIN game_demo_teams t ON t.id = p.team_id WHERE t.name = $1) "
+                 "SELECT m.o, round(10 * (r.success_pct * r.n + 50 * 20) / (r.n + 20))::int FROM men m "
+                 "JOIN game_demo_player_techniques r ON r.team_id = m.team_id AND r.shirt = m.shirt "
+                 "JOIN game_techniques g ON g.id = r.technique_id WHERE g.code = 'def-aerial-duel' AND r.success_pct IS NOT NULL", team_name)) {
+            const auto ord = static_cast<std::size_t>(r[0].as<int>());
+            if (out.size() <= ord) out.resize(ord + 1, -1);
+            out[ord] = r[1].as<int>();
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: aerial records for '%s' load failed: %s\n", team_name.c_str(), e.what());
+    }
+    return out;
+}
+
 std::vector<TechniqueEffect> loadTechniqueEffects(const DbConfig& cfg) {
     std::vector<TechniqueEffect> out;
     try {

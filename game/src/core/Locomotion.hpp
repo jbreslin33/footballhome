@@ -74,6 +74,7 @@ public:
     // G5.3: the top of his header (m), and his share in an aerial duel, 0-100.
     math::Fixed64 headReach() const noexcept { return head_reach_; }
     math::Fixed64 aerial() const noexcept { return aerial_; }
+    void setAerial(math::Fixed64 a) noexcept { aerial_ = a; }   // 11/30: his own share from his real aerial duels (mig 5190)
     math::Fixed64 side() const noexcept { return side_; }
     math::Fixed64 back() const noexcept { return back_; }
     math::Fixed64 yaw() const noexcept { return yaw_; }

@@ -106,11 +106,27 @@ try 38 % more — nothing says real good long passers try fewer. `risk_high` sta
 Left: **targeting** — the aerial duel is already per man (bodies' aerial share), but the pass read only asks who arrives
 first, so no passer aims his drop at his strong header v their weak one. A long-ball rating weighs that matchup. Next.
 
+**…but every man's aerial share was 50** — nothing set a body's `aerial()`, so every duel was a coin flip and there was no
+strong header to aim at. Fixed underneath first (migs 5190, 5200): R1 had counted only StatsBomb's 'Aerial Lost' events; the
+winner is the next action flagged `aerial_won` — both counted now (44.3 duels a match v the known 44.1, 50.0 % won), each man's
+`def-aerial-duel` won % shrunk 20 duels toward 50. `GameServer::applyAerials`: share = 50 + `physics.aerial.share_per_pct` ×
+(his won % − 50), clamped 5-95. Fit on the slope of each man's engine win % on his real (16 matches an arm, 40 men 10+ duels):
+
+| share_per_pct | slope | r | real 55 %+ men win | real ≤ 45 % men win | goals a match |
+|---|---|---|---|---|---|
+| 0 (before) | −0.13 | −0.22 | 49.4 % | 51.9 % | 2.28 |
+| 1.1 | 0.77 | 0.72 | 61.1 % | 42.4 % | 2.75 |
+| 1.67 | 1.51 | 0.89 | 74.3 % | 34.4 % | 2.56 |
+
+**1.3** (interpolated for slope 1; above 1 because a big centre-back often meets a small forward). The harness logs each duel's
+loser (`ActionRecord::beaten`, record only) for the per-man count.
+
 ## Where it stands (11/30)
 
 - **First technique rating that works in the engine:** driven medium pass, within his position (mig 5185) — widens the
   real-style gap between good and poor passers in a position, league totals unchanged. Long balls, receiving and the rest
   are rows at strength 0 or not yet rows; the long ball needs a contest-based effect.
+- **Aerial duels per man from real records** (mig 5200): Lovren, Olsson, van Dijk win; the duel is no longer a coin flip.
 
 - Of the 37 attributes only **pace** changes the engine; seven more are plumbed at strength 0 (not fitted to the real
   between-player spread) — the 📊 Ratings tab says so (✅ / 🟡 / ⛔). The harness scratch DB has no `game_rating_effects`.

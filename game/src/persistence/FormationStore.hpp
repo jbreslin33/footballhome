@@ -116,6 +116,8 @@ std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg);
 // off rating 50, clamp). None = nothing changes.
 struct TechniqueEffect { std::string technique, effect; std::int64_t per_point_milli = 0, min_milli = INT64_MIN, max_milli = INT64_MAX; };
 std::vector<TechniqueEffect> loadTechniqueEffects(const DbConfig& cfg);
+// 11/30: each man's real aerial duels won (mig 5190), ‰, shrunk 20 duels toward 50 % (roster order; -1 = no record)
+std::vector<int> loadTeamAerialWon(const DbConfig& cfg, const std::string& team_name);
 // Mig 5125 — the pieces each man does NOT hold (game_team_missing_pieces: mastery-0 pieces and those his beliefs
 // neglect), as (roster order, concept id). Empty = everyone holds everything (the default; goldens unchanged).
 std::vector<std::pair<int, int>> loadMissingPieces(const DbConfig& cfg, const std::string& team_name);

@@ -21,7 +21,13 @@ def goal_dist(e):
     return math.hypot(120 - x, 40 - y) * 0.9144
 
 # technique code → (test on the event, success test). Each event can count for several techniques (a headed cross).
+# 11/30: an aerial duel is TWO events — the loser's 'Duel: Aerial Lost' and the winner's next action (pass / shot / clearance /
+# miscontrol) flagged aerial_won. R1 counted the losses only (so no rating); both now, so each man's aerial duels won / fought.
 def techniques(e):
+    won = any((e.get(k) or {}).get('aerial_won') for k in ('pass', 'shot', 'clearance', 'miscontrol'))
+    return ([('def-aerial-duel', True)] if won else []) + techniques_of(e)
+
+def techniques_of(e):
     t = e['type']['name']; out = []
     if t == 'Pass':
         p = e['pass']; ok = not p.get('outcome'); h, bp = nm(p, 'height'), nm(p, 'body_part'); L = length(e)

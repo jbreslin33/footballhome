@@ -256,6 +256,7 @@ void GameServer::startMatch() {
         applyRosters();
         applyRatings(k);   // mig 5093: each man's own numbers from his ratings (all spreads 0 today: the league's)
         applyTechniqueRatings();   // R3
+        applyAerials();   // 11/30: aerial shares from real duels
     }
     // The officials (G4.88): their own judgement numbers; body and speed the
     // default (6.4 m/s, the old 50-rated official's).
@@ -514,6 +515,7 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
                 world_.setSkillAll(k);
                 applyRatings(k);
                 applyTechniqueRatings();   // R3
+                applyAerials();   // 11/30: aerial shares from real duels
             }
             broadcastTeams();
             broadcastRoster();
@@ -643,6 +645,32 @@ net::Bytes GameServer::buildSnapshotFrame() const {
         s.officials.push_back(os);
     }
     return encodeFrame(FrameType::Snapshot, encodeSnapshot(s));
+}
+
+// 11/30 — every man's share in an aerial duel (World::aerialWinner: 50 + (his − theirs) × duel_slope) was 50: nothing set
+// it, so every duel was a coin flip. Now 50 + share_per_pct × (his real aerial duels won % − 50), his record shrunk 20 duels
+// toward 50 (StatsBomb PL 2015/16, mig 5190), clamped 5-95. physics.aerial.share_per_pct (×1000) = 0 → everyone 50, as before.
+void GameServer::applyAerials() {
+    const std::int64_t k_milli = cfg_.model_params.milli("physics.aerial.share_per_pct", 0);
+    if (k_milli == 0) return;
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int n = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto won = persistence::loadTeamAerialWon(*db, team.name);
+        for (std::uint8_t k = 0; k < per_team && k < won.size(); ++k) {
+            if (won[k] < 0) continue;
+            std::int64_t share_milli = 50000 + k_milli * (won[k] - 500) / 10;   // ‰ → %, × k
+            if (share_milli < 5000) share_milli = 5000;
+            if (share_milli > 95000) share_milli = 95000;
+            world_.setAerial(static_cast<std::uint8_t>(t == 0 ? k : per_team + k), Fixed64::fromFraction(share_milli, 1000));
+            ++n;
+        }
+    }
+    std::printf("fh-game: aerial shares from real duels — %d man/men\n", n);
 }
 
 // R3 — load each man's technique ratings (roster order, like applyRatings) and the technique tree.

@@ -98,6 +98,7 @@ struct ActionRecord {
     bool first_time = false, die = false, weak = false, aimed = false, duel = false, glance = false;
     bool ok = true;                     // a receive kept / an interception kept / a save held (false: it bobbled away)
     bool dive = false;                  // a keeper's save made in a dive
+    std::uint8_t beaten = 0xFF;         // a header won in a duel: the man he beat (11/30, record only — per-man aerial duels)
     bool beyond_line = false;           // a kick sent past the opponents' second-last man (a through ball, if weighted to die)
     bool on_target = false;             // a save: the shot was going in (between the posts, under the bar) when he touched it
     MatchEventType restart = MatchEventType::FullTime;   // the held restart it was taken from; FullTime = open play
@@ -177,6 +178,7 @@ public:
         if (slot < bodies_.size()) bodies_[slot] = b;
     }
     const Body& body(SlotIndex slot) const { return bodies_[slot]; }
+    void setAerial(SlotIndex slot, math::Fixed64 a) { if (slot < bodies_.size()) bodies_[slot].setAerial(a); }
     // G5.3: the ball in the air is contested. Off until the DB sets a radius.
     void configureAerial(const ModelParams& p);
     // G5.4 (§8.102): real time on the ball. Off unless the rows exist.
@@ -380,6 +382,7 @@ private:
     Footsteps steps_;
     // G5.3: who heads it, or -1. Fills `duel` when both teams went up for it.
     int aerialWinner(bool& duel) const;
+    mutable std::uint8_t duel_loser_ = 0xFF;   // the last duel's loser, for the action log (record only)
     void headIt(SlotIndex slot, bool duel);
     bool headRangeOfGoal(std::uint8_t team) const;
     bool headRangeOfOwn(std::uint8_t team) const;

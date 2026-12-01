@@ -768,6 +768,17 @@ int main(int argc, char** argv) {
                 if (r.done == core::Done::Kick && tg.primary && r.slot < 32) last_tq[r.slot] = tg.primary;   // R3 check: his kick's technique, for its outcome
                 if (tg.primary) { ++S.tq_n[tg.primary]; if (r.done == core::Done::TackleWon || ((r.done == core::Done::Receive || r.done == core::Done::Intercept || r.done == core::Done::KeeperSave) && r.ok)) ++S.tq_ok[tg.primary]; }
                 if (tg.second) ++S.tq_n[tg.second];
+                if (r.duel && r.beaten < 32 && r.slot < 32) {   // per man: aerial duels won / fought (11/30)
+                    const int per = static_cast<int>(N) / 2;
+                    for (int side = 0; side < 2; ++side) {
+                        const int sl = side == 0 ? r.slot : r.beaten;
+                        const auto& team = sl < per ? cfg.roster_home : cfg.roster_away;
+                        const int k2 = sl < per ? sl : sl - per;
+                        if (k2 >= static_cast<int>(team.players.size())) continue;
+                        const std::string key = team.name + "|" + team.players[static_cast<std::size_t>(k2)].name + "|def-aerial-duel";
+                        ++S.pq_n[key]; if (side == 0) ++S.pq_ok[key];
+                    }
+                }
             }
             for (const auto& e : s.lastEvents()) {
                 if (e.type == core::MatchEventType::Foul) { ++S.fouls; if (b.pos.x.toDouble() * (e.team == 0 ? 1.0 : -1.0) + hx > 42) ++S.ppda_act[e.team & 1]; }   // PPDA: in their 60 %

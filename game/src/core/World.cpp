@@ -1830,7 +1830,9 @@ int World::aerialWinner(bool& duel) const {
                       (bodies_[who[0]].aerial() - bodies_[who[1]].aerial()) * aerial_duel_slope_;
         if (pct < Fixed64::fromInt(5)) pct = Fixed64::fromInt(5);
         if (pct > Fixed64::fromInt(95)) pct = Fixed64::fromInt(95);
-        return (r + Fixed64::one()) * Fixed64::fromInt(50) < pct ? who[0] : who[1];
+        const int w = (r + Fixed64::one()) * Fixed64::fromInt(50) < pct ? who[0] : who[1];
+        duel_loser_ = static_cast<std::uint8_t>(w == who[0] ? who[1] : who[0]);
+        return w;
     }
     const int lone = who[0] >= 0 ? who[0] : who[1];
     if (lone < 0 || ball_.pos.z <= kOutfieldReachZ) return -1;
@@ -1929,6 +1931,7 @@ void World::headIt(SlotIndex slot, bool duel) {
     {   // R2: the header he just won, for the technique classifier (record only)
         ActionRecord r;
         r.slot = static_cast<std::uint8_t>(slot); r.duel = duel; r.glance = glance;
+        if (duel) r.beaten = duel_loser_;
         r.done = pass_to != 0xFF ? Done::HeadPass : headRangeOfGoal(p.team) ? Done::HeadGoal
                : (headRangeOfOwn(p.team) || half_x_ + ball_.pos.x * sg < aerial_clear_range_) ? Done::HeadClear : Done::HeadNod;
         r.from = Vec2{ball_.pos.x, ball_.pos.y}; r.speed = speed; r.rise = up;
