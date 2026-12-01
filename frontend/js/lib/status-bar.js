@@ -114,7 +114,9 @@ class StatusBar {
     const pill = (code, text) => `<button type="button" class="sb-box-go" data-sb-chip="${esc(code)}">${esc(caret(code, text))}</button>`;
     const box = ([code, d], strong) => {
       const kind = base(code);
-      const tokens = { ...d, hours: this.windowHours(kind), total, stake };
+      // A box's own total wins (🆕 Onboarding's new-member count); the RSVP total fills the rest —
+      // it used to overwrite it: "8 of 0 not onboarded" (owner 12/01 "fix the 8 of 0 onboarding bug").
+      const tokens = { ...d, hours: this.windowHours(kind), total: d.total != null ? d.total : total, stake };
       const [lfb, bfb] = (FB[kind] || (() => [kind, '›']))(tokens);
       const rsvp = code === 'rsvp_soon' || code === 'rsvp_open';
       const label = StatusBar.copy(`seg_${kind}${rsvp && stake ? '_fine' : ''}${code === 'fines_owed' && d.stake ? '_stake' : ''}${code === 'new_members' && d.ok ? '_ok' : ''}${kind === 'todo' && d.cat ? '_cat' : ''}`, tokens, lfb);
