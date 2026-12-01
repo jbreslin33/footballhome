@@ -16,7 +16,9 @@
 // GAME_HOLD_TRACE=1 (full-backs and wide men holding shape at 5 Hz: spot, velocity, intent; §8.128;
 // =all: every role), GAME_SHOT_TRACE=1 (every shot: the opponents where they stand; §8.186),
 // GAME_GS_TRACE=1 (the defending side at 5 Hz with the ball inside 12 m of its goal: each man
-// pos>target@speed/toward target/asked and his order; =all: out to 30 m; §8.186).
+// pos>target@speed/toward target/asked and his order; =all: out to 30 m; §8.186),
+// GAME_GOAL_TRACE=<path> (12/01, record only: every executed action, ownership change, restart and goal, one line
+// each, for scripts/benchmarks_sim_goals_vs_real.py — how each sim goal was made, vs PL 2015/16).
 
 #include "ai/concepts/TechniqueOf.hpp"
 #include "ai/Brain.hpp"
@@ -319,6 +321,7 @@ int main(int argc, char** argv) {
     // lane / moment, the engine's codes) the spells and how many had OUR man of each role make a pressure (this harness's
     // cut) within 3 s — the engine's own rates, which the pieces are calibrated against.
     std::map<std::string, std::vector<long>> pr_chances, pr_presses;
+    FILE* gt = std::getenv("GAME_GOAL_TRACE") ? std::fopen(std::getenv("GAME_GOAL_TRACE"), "w") : nullptr;   // 12/01 record only
     for (int m = 0; m < matches; ++m) {
         server::GameServer::Config cfg = base;
         cfg.match_seed = seed0 + static_cast<std::uint64_t>(m);
@@ -340,6 +343,9 @@ int main(int argc, char** argv) {
         const double hx = W.pitchHalfX().toDouble();
         const double hy = W.pitchHalfY().toDouble();   // §8.272
         const std::uint8_t N = W.playerCount();
+        int gt_team = -1;   // GAME_GOAL_TRACE: the side last on the ball
+        if (gt) std::fprintf(gt, "M %d %llu %s|%s %.2f %.2f\n", m, static_cast<unsigned long long>(cfg.match_seed),
+                             cfg.roster_home.name.c_str(), cfg.roster_away.name.c_str(), hx, hy);
         // §8.143: the brain's role (formation role name, then number) — by number a "ten" in an 8 shirt was a DM here
         auto role = [&](std::uint8_t j) { return static_cast<int>(s.brain().roleOf(j)); };
         int lt_kind[2] = {0, 0}, lt_hc[2] = {0, 0}, lt_hp[2] = {0, 0}, lt_bb[2] = {0, 0}, rc_prev = -1;   // §8.306: each side's last touch kind; the losing side's at the change
@@ -762,6 +768,36 @@ int main(int argc, char** argv) {
                 for (const auto& e : s.lastEvents()) if (e.type == core::MatchEventType::TackleWon) tf_k[0] = static_cast<long>(k);
                 if (tk_pend >= 0 && W.restartTeam() != 0xFF) { ++S.tke[1][W.restartTeam() == tk_pend ? 1 : 3]; ++S.tkb_out[tk_band]; if (tk_q >= 0) ++S.tkq_out[tk_q]; tk_pend = -1; tk_q = -1; }   // §8.367
                 if (tf_pend >= 0 && W.restartTeam() != 0xFF) { ++(tf_px ? S.toe_x : S.toe_n)[tf_pend][W.restartTeam() == tf_pend_team ? 2 : 3]; tf_pend = -1; }   // dead before anyone had it
+            }
+            if (gt) {   // GAME_GOAL_TRACE (12/01, record only): each action with its nearest outfield opponent, pressure, men in the lane
+                for (const auto& r : W.actionLog()) {
+                    const int tm = W.player(r.slot).team;
+                    const double fx = r.from.x.toDouble(), fy = r.from.y.toDouble(), gxx = tm == 0 ? hx : -hx;
+                    double nd = 99; int lane = 0, up = 0;
+                    auto sgn = [](double ax, double ay, double bx, double by, double cx, double cy) { return (ax - cx) * (by - cy) - (bx - cx) * (ay - cy); };
+                    for (std::uint8_t j = 0; j < N; ++j) {
+                        const auto& d = W.player(j);
+                        if (d.team == tm || W.isKeeper(j)) continue;
+                        const double px = d.pos.x.toDouble(), py = d.pos.y.toDouble(), dd = std::hypot(px - fx, py - fy);
+                        nd = std::min(nd, dd);
+                        // pressure as this harness counts it: within 4.5 m closing at 1 m/s+ (or within 2 m)
+                        if (dd < 2.0 || (dd < 4.5 && dd > 0.01 && (d.vel.x.toDouble() * (fx - px) + d.vel.y.toDouble() * (fy - py)) / dd >= 1.0)) up = 1;
+                        const double d1 = sgn(px, py, fx, fy, gxx, -3.66), d2 = sgn(px, py, gxx, -3.66, gxx, 3.66), d3 = sgn(px, py, gxx, 3.66, fx, fy);
+                        if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) ++lane;
+                    }
+                    std::fprintf(gt, "A %ld %d %d %d %d %d %d %.2f %.2f %.2f %.2f %.1f %.1f %d %d %d %d %d %.2f %d %d\n", k, r.slot, tm,
+                                 static_cast<int>(r.done), static_cast<int>(r.act), static_cast<int>(r.restart), static_cast<int>(s.lastOrders()[r.slot].why),
+                                 fx, fy, r.to.x.toDouble(), r.to.y.toDouble(), r.speed.toDouble(), r.rise.toDouble(),
+                                 r.die ? 1 : 0, r.beyond_line ? 1 : 0, r.first_time ? 1 : 0, r.ok ? 1 : 0, W.isKeeper(r.slot) ? 1 : 0, nd, lane, up);
+                }
+                const int ot = b.owner ? W.player(*b.owner).team : -1;
+                if (ot >= 0 && ot != gt_team) std::fprintf(gt, "O %ld %d %d %.2f %.2f\n", k, static_cast<int>(*b.owner), ot, b.pos.x.toDouble(), b.pos.y.toDouble());
+                if (ot >= 0) gt_team = ot;
+                for (const auto& e : s.lastEvents()) {
+                    const int et = static_cast<int>(e.type);
+                    if (et == 1 || et == 2 || et == 3 || et == 4 || et == 5 || et == 10 || et == 12 || et == 13 || et == 14)
+                        std::fprintf(gt, "E %ld %d %d %.2f %.2f %d\n", k, et, e.team, b.pos.x.toDouble(), b.pos.y.toDouble(), last_kick_team);
+                }
             }
             for (const auto& r : W.actionLog()) {   // R2: every executed action, named as its technique
                 const auto tg = ai::concepts::techniqueOf(r, s.lastOrders()[r.slot].why, W.player(r.slot).team, W.pitchHalfX());
@@ -2140,7 +2176,8 @@ int main(int argc, char** argv) {
                 }
                 if (facing[own] > 0) {
                     const auto& d = W.player(static_cast<std::uint8_t>(facing[own] - 1));
-                    if ((c.pos.x.toDouble() - d.pos.x.toDouble()) * sg >= 1) { ++S.fc[0]; ++S.takeon; ++S.takeon_ok; ++S.tko_n[facing_z[own]]; ++S.tko_ok[facing_z[own]]; ++S.fo_past[facing_z[own]]; facing[own] = 0; }
+                    if ((c.pos.x.toDouble() - d.pos.x.toDouble()) * sg >= 1) { ++S.fc[0]; ++S.takeon; ++S.takeon_ok; ++S.tko_n[facing_z[own]]; ++S.tko_ok[facing_z[own]]; ++S.fo_past[facing_z[own]]; facing[own] = 0;
+                        if (gt) std::fprintf(gt, "T %ld %d %d %.2f %.2f\n", k, static_cast<int>(own), static_cast<int>(c.team), c.pos.x.toDouble(), c.pos.y.toDouble()); }   // GAME_GOAL_TRACE: a take-on done
                 }
             }
 
@@ -6075,6 +6112,7 @@ int main(int argc, char** argv) {
         for (int r = 0; r < ai::kRoleCount; ++r) if (S.gap_n[r]) std::printf(" %s %+.1f;", kRoleName[r], S.gap_s[r] / S.gap_n[r]);
         std::printf("\n");
     }
+    if (gt) std::fclose(gt);
     if (const char* tq = std::getenv("GAME_TECHNIQUES")) {   // R2: per technique, a team-match (+ tackles won)
         if (FILE* f = std::fopen(tq, "w")) {
             std::fprintf(f, "{\"team_matches\": %d, \"n\": {", 2 * matches);

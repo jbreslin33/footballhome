@@ -262,3 +262,129 @@ Counters are 100% covered by construction: the rule always adds Immediate regain
 - **Set pieces (35% of all goals) are outside every card.** That is expected. The data suggests set-piece
   defending (scorer unmarked on about a third of corner, FK and throw-in goals) belongs to a separate
   set-piece set, not to the open-play principles.
+
+## Sim vs real (engine 54f903d6)
+
+**Question.** Do our sim's goals come about the way real goals do? For each mechanism, compare its share of sim goals
+with its share of the 1,026 PL 2015/16 goals. Where the shares differ, the mechanism points to the modelling layer to
+fix: a defending principle not held, a player read missing, or a technique or rating that is off.
+
+### Method
+
+- **Trace.** `fh-game-match` has a new env switch, `GAME_GOAL_TRACE=<path>`. It is record only: one line per executed
+  action (`World::actionLog`), per change of the side on the ball, per take-on completed (the harness's own cut), and
+  per restart or goal. Each action line carries the nearest outfield opponent, a pressure flag, and the number of
+  outfield opponents in the triangle from the actor to the posts. A 15-minute match gave byte-identical stdout with and
+  without the switch.
+- **Script.** `game/scripts/benchmarks_sim_goals_vs_real.py` imports the real script. It turns every sim position into
+  StatsBomb's frame and walks each sim goal back through the scoring possession, using the same rule order and the same
+  thresholds (`N_SET` 15 s, counter 15 s / 5 passes, 20 m long shot, 2 m "free", box, corridor and wide channel).
+- **What the sim can't give exactly:**
+  - StatsBomb's `under_pressure`. Here it means an outfield opponent within 2 m, or within 4.5 m and closing at
+    1 m/s or more. That is looser than the analysts' flag, so the free and pressed splits aren't comparable.
+  - `pass.cross`. Here: `Why::Cross`, or the wide-channel rule.
+  - Through ball. Here: `Why::InBehind` (the harness's §8.265 key-pass cut) or TechniqueOf's pass-through.
+  - `cut_back`. Here: a ground pass from x ≥ 108, outside the goal-area width, played back into the box.
+  - No `Error` events and no `From Counter` pattern. Only the regain rules apply.
+  - Free kicks, kick-offs and drop balls are taken as a live ball in the World. The restart is the next touch by the
+    side awarded it.
+- **Run.** 40 matches × 90 min, seeds 7100–7499, 8 PL pairings × 5 (Leicester–Arsenal, Man City–Spurs,
+  Chelsea–Liverpool, Stoke–West Ham, Spurs–Southampton, Everton–Watford, Man Utd–Palace, Sunderland–Norwich).
+  Built from HEAD plus the trace; physics from `fh_game_scratch`, plans from `footballhome`. The box was shared with
+  four other harness runs.
+
+```
+GAME_GOAL_TRACE=gt.txt POSTGRES_DB=fh_game_scratch GAME_PLAN_DB=footballhome GAME_MATCH_SEED=7100 \
+  GAME_TEAM_HOME="Leicester City" GAME_TEAM_AWAY=Arsenal fh-game-match 5 90
+python3 -I game/scripts/benchmarks_sim_goals_vs_real.py gt*.txt --real-cache real.json
+```
+
+**The sim scored 212 goals in 40 matches (5.30 a match; real 2.70).** So every "a match" ratio below starts from
+about 2×. The share column is the one to read for how goals are made. `**` marks a share ratio below 0.67 or above 1.5.
+
+### Origin (all goals)
+
+| origin | real n | real % | sim n | sim % | sim/real share | sim/real a match |
+|---|---:|---:|---:|---:|---:|---:|
+| build-up | 558 | 54.4 | 154 | 72.6 | 1.34 | 2.62 |
+| counter | 121 | 11.8 | 20 | 9.4 | 0.80 | 1.57 |
+| **corner** | 129 | 12.6 | 6 | 2.8 | **0.23** | 0.44 |
+| indirect FK | 69 | 6.7 | 14 | 6.6 | 0.98 | 1.93 |
+| throw-in into the box | 12 | 1.2 | 3 | 1.4 | 1.21 | 2.38 |
+| direct FK | 25 | 2.4 | 4 | 1.9 | 0.77 | 1.52 |
+| **penalty** | 74 | 7.2 | 4 | 1.9 | **0.26** | 0.51 |
+| own goal | 38 | 3.7 | 7 | 3.3 | 0.89 | 1.75 |
+
+### Mechanism (open play and counters: real 679, sim 174)
+
+| mechanism | real n | real % | sim n | sim % | sim/real share | sim/real a match |
+|---|---:|---:|---:|---:|---:|---:|
+| cross | 142 | 20.9 | 41 | 23.6 | 1.13 | 2.74 |
+| **pass into the box** | 98 | 14.4 | 15 | 8.6 | **0.60** | 1.45 |
+| **rebound / second ball** | 97 | 14.3 | 11 | 6.3 | **0.44** | 1.08 |
+| through ball | 83 | 12.2 | 20 | 11.5 | 0.94 | 2.29 |
+| error / loss in own third | 65 | 9.6 | 24 | 13.8 | 1.44 | 3.51 |
+| other | 65 | 9.6 | 13 | 7.5 | 0.78 | 1.90 |
+| between the lines | 36 | 5.3 | 12 | 6.9 | 1.30 | 3.17 |
+| **dribble** | 34 | 5.0 | 2 | 1.1 | **0.23** | 0.56 |
+| cut-back | 16 | 2.4 | 4 | 2.3 | 0.98 | 2.38 |
+| over the top (lofted, 25 m+, into the box) | 0 | 0 | 8 | 4.6 | – | – |
+| **long shot (free + pressed)** | 43 | 6.3 | 24 | 13.8 | **2.18** | 5.30 |
+| (ball in behind: through + over the top) | 83 | 12.2 | 28 | 16.1 | 1.32 | 3.20 |
+
+Shot facts (open play, real / sim):
+
+- shooter's nearest outfield defender more than 2 m away: 49 / 56 %
+- no outfield defender in the shooter-to-posts lane: 71 / **86 %**
+- shot from the central corridor of the box: 70 / 67 %
+- headed: 13 / 9 %
+- crosses that were headed: **41 / 24 %**
+- shot from more than 20 m: **9 / 21 %**
+
+Set pieces (corner, indirect FK, throw-in): headed 92 of 210 real (44 %), **5 of 23 sim (22 %)**.
+
+**175 sim goals were real shots. 20 went in off a pass or cross with no shot at all, and 10 went in off a man's control
+touch.**
+
+### The mismatches and the likely layer
+
+1. **Long shots 2.18× — mostly not shots.** 16 of the 24 "long shot" goals are a lofted pass (usually
+   `Why::IntoSpace` or `InBehind`, 22 m/s, aimed to drop about 7 m out) struck from 43–57 m. The ball then went into
+   the net with no touch from anyone, not even the keeper. Real shots from more than 20 m: 8 of 174 = 4.6 % (real 6.3 %).
+   That is about right. *Layer: the keeper and the World, not the shooter.* *Guess:* the keeper's shot reach and dive
+   only fire for `their_shot` (World.cpp, a fast kick by the other side). Nobody reads a dropping pass whose bounce
+   carries into the goal, the same blind spot as the high-ball read in `Reads::loftSafe`
+   (docs/ratings-every-action.md: it does not see the ball on the way down). The 10 goals off a control touch are the
+   same family: the ball goes in off a body, not a strike. Next check: trace the keeper's position and order on those
+   20 kicks.
+2. **Corners 0.23× share (0.44× a match).**
+   - Volume: the harness counts about 2.2 corners a team-match, against 5.4 in StatsBomb (3.2 by the DFL dead-ball cut).
+   - Conversion: set-piece goals are headed half as often as real (22 v 44 %), and crosses only 24 v 41 %. Box headers
+     from corners run 1.7 against 2.0 a team-match.
+   - *Layers:* the corner count is defending and clearance behaviour (fewer blocks and clearances sent out; the
+     "corners by what put it out" line, §8.349). Conversion is the header read and the attackers' movement at the drop
+     (§8.108 wall; concept 146 corner movement still open, §8.369).
+   - The open-play cross share is fine (1.13). What's missing is the header on it.
+3. **Rebounds 0.44×.** The sim *takes* more rebound shots than real (§8.312: 0.30 v 0.136 a team-match) but scores
+   fewer of them as a share. *Guess:* a rebound needs a real save or block in the box first, and our goals are
+   dominated by shots with nobody in the lane (86 v 71 %; §8.370: 0-1 goal-side shots 38.6 v 13.9 %). The first shot
+   goes in, so the second ball rarely matters. *Layer: defending (Deny the shot / goal-side recovery, §8.370), not the
+   follow-up.* The same reason likely explains **pass into the box 0.60×**: the "Mark if the scorer was free"
+   situations are crowded out by in-behind and loss goals.
+4. **Dribble 0.23× (2 v about 9 expected).** Completed take-ons are near real (16.8 tried / 8.8 done v 18.05 / 10.59
+   a team-match), but they almost never come within 10 s before the same man shoots. *Layer: the player's read after
+   beating a man* (shoot or carry on into the box). *Guess:* take-ons happen far from goal. Check with the take-on
+   spot in the trace.
+5. **Penalties 0.26× share** are mostly dilution and small n (4 goals). The harness has 0.10 taken a team-match
+   against 0.12 real, so volume is close.
+
+Also near the line: error / loss in own third 1.44×, in line with §8.312 (regains shot at once with the defence gone).
+Counters 0.80×. Over the top has no real counterpart, because StatsBomb flags those balls as crosses or through balls.
+Read it together with through ball (merged 1.32×).
+
+### Limits
+
+- 40 matches, 174 open-play goals. A bucket of 2–15 goals moves by ±50 % between runs. Treat the ratios as direction,
+  not size.
+- The sim scores twice the real goals, so share ratios hide absolute excess. Nearly every bucket is over real *per match*.
+- The pressure flag isn't StatsBomb's, so the free and pressed long-shot split isn't comparable. Use the merged row.
