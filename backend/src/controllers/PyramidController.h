@@ -61,6 +61,7 @@ private:
     Response handleTerritory(const Request& request);
     Response handleProposal(const Request& request);   // mig 1241
     Response handleStateBorders(const Request& request);   // mig 1257
+    Response handleWorld(const Request& request);   // mig 5216: every country's pyramid (world_*)
     Response handleCountyLines(const Request& request);    // mig 1276
     Response handleModelDiff(const Request& request);      // mig 1304
     Response handleClub(const Request& request);
