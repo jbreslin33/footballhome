@@ -1488,9 +1488,36 @@ class FootballTaxonomyScreen extends Screen {
         <div class="tx-card" data-reach="${(m.moments || []).length ? 'played' : 'named'}" data-tx-open="model" data-k="${m.id}">
           <div class="tx-title">${esc(m.name)} ${m.era ? `<span class="tx-dim">${esc(m.era)}</span>` : ''}</div>
           <div class="tx-meta">${[m.style_id ? sty.get(m.style_id)?.title : '', m.family_id ? fam.get(m.family_id)?.title : ''].filter(Boolean).map(esc).join(' · ') || esc(this._t('gm_no_style'))}</div>
-          <div class="tx-cue tx-dim">${esc(m.note)}</div></div>`).join('') + `</div>`;
+          <div class="tx-cue tx-dim">${esc(m.note)}</div>${this._modelChoicesHtml(m, esc)}</div>`).join('') + `</div>`;
     }
     return html;
+  }
+  // 12/01 owner: models don't write the universal principles down ("superfluous" "yet important") — every model INHERITS
+  // every fundamental principle; only its choices show: puts first (emphasis ≥ 1, own words = how) / gives up (emphasis 0).
+  _modelChoices(m) {
+    const pp = new Map((this.data.play_principles || []).map(x => [x.id, x])), best = new Map();
+    for (const x of m.principles || []) { const p = pp.get(x.principle_id); if (!p) continue;
+      const b = best.get(p.id); if (!b || x.emphasis > b.emphasis || (!b.words && x.words)) best.set(p.id, { p, emphasis: x.emphasis, words: x.words || (b && b.words) || '' }); }
+    const all = [...best.values()], fund = (this.data.play_principles || []).filter(p => p.level === 'fundamental');
+    return { fund, first: all.filter(c => c.emphasis > 0 && c.p.level === 'fundamental'), also: all.filter(c => c.emphasis > 0 && c.p.level !== 'fundamental'),
+             gives: all.filter(c => c.emphasis === 0), byId: best };
+  }
+  _modelChoicesHtml(m, esc) {
+    const c = this._modelChoices(m), names = (l) => l.map(x => esc(x.p.title)).join(', ');
+    const line = (tier, l, col) => l.length ? `<div class="tx-line"${col ? ` style="color:${col};"` : ''}><b>${esc(this._t(tier))}:</b> ${names(l)}</div>` : '';
+    return `<div class="tx-line tx-dim">${esc(this._t('gm_inherits', { n: c.fund.length }))}</div>`
+      + (c.first.length || c.also.length || c.gives.length
+          ? line('gm_first', c.first) + line('gm_also', c.also) + line('gm_gives_up', c.gives, '#f43f5e')
+          : `<div class="tx-line tx-dim">${esc(this._t('gm_unmapped'))}</div>`);
+  }
+  _modelUniversalHtml(m, esc) {
+    const c = this._modelChoices(m);
+    const chip = (p) => { const x = c.byId.get(p.id), st = !x ? 'inh' : x.emphasis === 0 ? 'gives' : 'first';
+      const style = st === 'first' ? 'border-color:#22c55e; background:rgba(34,197,94,0.15);' : st === 'gives' ? 'border-color:#f43f5e; background:rgba(244,63,94,0.15);' : 'opacity:0.45;';
+      return `<button type="button" class="tx-chip" style="${style}" data-tx-open="principle" data-k="${esc(p.code)}" title="${esc(x && x.words ? '“' + x.words + '”' : p.title)}">${esc(p.title)}</button>`; };
+    const side = (sd) => { const l = c.fund.filter(p => p.side === sd); return l.length ? `<div class="tx-line"><b>${esc(this._t('gm_side_' + sd))}:</b> <span style="display:inline-flex; flex-wrap:wrap; gap:4px;">${l.map(chip).join('')}</span></div>` : ''; };
+    return `<div class="tx-h">${esc(this._t('gm_univ_h'))}</div>${side('attack')}${side('defend')}<div class="tx-dim" style="font-size:0.76rem; margin-top:4px;">${esc(this._t('gm_univ_note'))}</div>`
+      + `<div class="tx-h">${esc(this._t('gm_own_h'))}</div>`;
   }
   _modelSheet(id, esc) {
     const d = this.data, m = (d.game_models || []).find(x => x.id === id);
@@ -1504,11 +1531,12 @@ class FootballTaxonomyScreen extends Screen {
                   [this._t('tab_formations'), fam ? `<button type="button" class="tx-link" data-tx-open="family" data-k="${fam.id}">${esc(fam.title)}</button>` : '', true],
                   [this._t('st_profile'), this._profileHtml(m.settings, esc), true],
                   [this._t('gm_concepts'), m.concepts ? String(m.concepts) : '']], esc);
+    html += this._modelUniversalHtml(m, esc);
     for (const mo of d.moments || []) {
       const plan = (m.moments || []).find(x => x.moment === mo.code), prs = (m.principles || []).filter(x => x.moment === mo.code);
       if (!plan && !prs.length) continue;
       html += `<div class="tx-h">${esc(mo.title)}</div>${plan ? `<div class="tx-cue">${esc(plan.plan)}</div>` : ''}`
-        + (prs.length ? `<ul class="tx-list">${prs.map(x => { const p = pp.get(x.principle_id); return `<li>${p ? `<button type="button" class="tx-link" data-tx-open="principle" data-k="${esc(p.code)}">${esc(p.title)}</button>` : ''}${x.words ? ` <span class="tx-dim">— “${esc(x.words)}”</span>` : ''}</li>`; }).join('')}</ul>` : '');
+        + (prs.length ? `<ul class="tx-list">${prs.map(x => { const p = pp.get(x.principle_id); return `<li${x.emphasis === 0 ? ' style="color:#f43f5e;"' : ''}>${x.emphasis === 0 ? esc(this._t('gm_gives_up')) + ': ' : ''}${p ? `<button type="button" class="tx-link" data-tx-open="principle" data-k="${esc(p.code)}">${esc(p.title)}</button>` : ''}${x.words ? ` <span class="tx-dim">— “${esc(x.words)}”</span>` : ''}</li>`; }).join('')}</ul>` : '');
     }
     return html;
   }
