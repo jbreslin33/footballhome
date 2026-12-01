@@ -768,6 +768,15 @@ int main(int argc, char** argv) {
                 if (r.done == core::Done::Kick && tg.primary && r.slot < 32) last_tq[r.slot] = tg.primary;   // R3 check: his kick's technique, for its outcome
                 if (tg.primary) { ++S.tq_n[tg.primary]; if (r.done == core::Done::TackleWon || ((r.done == core::Done::Receive || r.done == core::Done::Intercept || r.done == core::Done::KeeperSave) && r.ok)) ++S.tq_ok[tg.primary]; }
                 if (tg.second) ++S.tq_n[tg.second];
+                if ((r.done == core::Done::TackleWon || r.done == core::Done::TackleLost) && r.slot < 32) {   // per man: tackles won / tried (11/30)
+                    const int per = static_cast<int>(N) / 2;
+                    const auto& team = r.slot < per ? cfg.roster_home : cfg.roster_away;
+                    const int k2 = r.slot < per ? r.slot : r.slot - per;
+                    if (k2 < static_cast<int>(team.players.size())) {
+                        const std::string key = team.name + "|" + team.players[static_cast<std::size_t>(k2)].name + "|defending-tackles-and-duels";
+                        ++S.pq_n[key]; if (r.done == core::Done::TackleWon) ++S.pq_ok[key];
+                    }
+                }
                 if (r.duel && r.beaten < 32 && r.slot < 32) {   // per man: aerial duels won / fought (11/30)
                     const int per = static_cast<int>(N) / 2;
                     for (int side = 0; side < 2; ++side) {

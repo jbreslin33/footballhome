@@ -257,6 +257,7 @@ void GameServer::startMatch() {
         applyRatings(k);   // mig 5093: each man's own numbers from his ratings (all spreads 0 today: the league's)
         applyTechniqueRatings();   // R3
         applyAerials();   // 11/30: aerial shares from real duels
+        applyTackles();   // 11/30: tackles from real records
     }
     // The officials (G4.88): their own judgement numbers; body and speed the
     // default (6.4 m/s, the old 50-rated official's).
@@ -516,6 +517,7 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
                 applyRatings(k);
                 applyTechniqueRatings();   // R3
                 applyAerials();   // 11/30: aerial shares from real duels
+                applyTackles();   // 11/30: tackles from real records
             }
             broadcastTeams();
             broadcastRoster();
@@ -671,6 +673,36 @@ void GameServer::applyAerials() {
         }
     }
     std::printf("fh-game: aerial shares from real duels — %d man/men\n", n);
+}
+
+// 11/30 — every man's tackle from his real record. A tackle in reach is won at exactly his tackle_success_pct (World's roll,
+// no situation on top), so his real success maps straight onto it: league + from_record × (his − league), his StatsBomb
+// PL 2015/16 tackle success shrunk 20 tackles toward the league's (game_technique_real), clamped 20-95. 0 = league for all.
+void GameServer::applyTackles() {
+    const std::int64_t k_milli = cfg_.model_params.milli("physics.tackle.from_record", 0);
+    if (k_milli == 0) return;
+    const auto& db = cfg_.plan_db ? cfg_.plan_db : cfg_.db;
+    if (!db) return;
+    const std::int64_t league = cfg_.model_params.integer("physics.tackle.league_pct", 60);
+    const std::uint8_t per_team = cfg_.slot_count / 2;
+    int n = 0;
+    for (int t = 0; t < 2; ++t) {
+        const persistence::DemoTeam& team = t == 0 ? cfg_.roster_home : cfg_.roster_away;
+        if (team.name.empty()) continue;
+        const auto won = persistence::loadTeamTechniqueSuccess(*db, team.name, "defending-tackles-and-duels", static_cast<int>(league), 20);
+        for (std::uint8_t k = 0; k < per_team && k < won.size(); ++k) {
+            if (won[k] < 0) continue;
+            const auto slot = static_cast<std::uint8_t>(t == 0 ? k : per_team + k);
+            core::PlayerSkill sk = world_.skillOf(slot);
+            std::int64_t pct_milli = league * 1000 + k_milli * (won[k] - league * 10) / 10;
+            if (pct_milli < 20000) pct_milli = 20000;
+            if (pct_milli > 95000) pct_milli = 95000;
+            sk.tackle_success_pct = static_cast<std::int32_t>((pct_milli + 500) / 1000);
+            world_.setSkill(slot, sk);
+            ++n;
+        }
+    }
+    std::printf("fh-game: tackles from real records — %d man/men\n", n);
 }
 
 // R3 — load each man's technique ratings (roster order, like applyRatings) and the technique tree.

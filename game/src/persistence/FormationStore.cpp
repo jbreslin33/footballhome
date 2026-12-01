@@ -346,7 +346,7 @@ std::map<std::string, std::string> loadTechniqueParents(const DbConfig& cfg) {
     return out;
 }
 
-std::vector<int> loadTeamAerialWon(const DbConfig& cfg, const std::string& team_name) {
+std::vector<int> loadTeamTechniqueSuccess(const DbConfig& cfg, const std::string& team_name, const std::string& code, int toward_pct, int shrink) {
     std::vector<int> out;
     try {
         pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
@@ -356,15 +356,16 @@ std::vector<int> loadTeamAerialWon(const DbConfig& cfg, const std::string& team_
         for (const auto& r : tx.exec_params(
                  "WITH men AS (SELECT p.team_id, p.shirt, row_number() OVER (ORDER BY p.lineup_slot NULLS LAST, p.shirt)::int - 1 AS o "
                  "             FROM game_demo_players p JOIN game_demo_teams t ON t.id = p.team_id WHERE t.name = $1) "
-                 "SELECT m.o, round(10 * (r.success_pct * r.n + 50 * 20) / (r.n + 20))::int FROM men m "
+                 "SELECT m.o, round(10 * (r.success_pct * r.n + $3::numeric * $4::int) / (r.n + $4::int))::int FROM men m "
                  "JOIN game_demo_player_techniques r ON r.team_id = m.team_id AND r.shirt = m.shirt "
-                 "JOIN game_techniques g ON g.id = r.technique_id WHERE g.code = 'def-aerial-duel' AND r.success_pct IS NOT NULL", team_name)) {
+                 "JOIN game_techniques g ON g.id = r.technique_id WHERE g.code = $2 AND r.success_pct IS NOT NULL",
+                 team_name, code, toward_pct, shrink)) {
             const auto ord = static_cast<std::size_t>(r[0].as<int>());
             if (out.size() <= ord) out.resize(ord + 1, -1);
             out[ord] = r[1].as<int>();
         }
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "fh-game: aerial records for '%s' load failed: %s\n", team_name.c_str(), e.what());
+        std::fprintf(stderr, "fh-game: %s records for '%s' load failed: %s\n", code.c_str(), team_name.c_str(), e.what());
     }
     return out;
 }

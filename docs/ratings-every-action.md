@@ -129,12 +129,21 @@ high passes: completed 50.9 % (real 46.0), lost in the air 32.2 (26.8), on the g
 passer rating can separate good long passers until the read sees what decides the ball. That is a league-wide engine fix
 (the high-ball read), and the long-ball rating waits on it.
 
+**The header read (G5.11's `physics.receive.read_header`, never shipped) is not that fix by itself.** On (8 matches): midfield
+high balls lost in the air 32.4 → 23.2 % (real 26.8) but own-third 30.9 → 41.5 (26.5), aerial duels 51 → 61 a match (44.1),
+lone headers 47 → 63, long lofted completion 35.7 → 32.5 %, goals 2.81 → 1.81. It makes everybody head more, not the passer
+smarter — the wall §8.108 hit with crosses (where the defenders stand when it comes down). Long balls, crosses and headers
+are one high-ball realism slice, measured on DFL tracking at the drop; the long-ball rating waits for it.
+
 ## Where it stands (11/30)
 
 - **First technique rating that works in the engine:** driven medium pass, within his position (mig 5185) — widens the
   real-style gap between good and poor passers in a position, league totals unchanged. Long balls, receiving and the rest
   are rows at strength 0 or not yet rows; the long ball needs a contest-based effect.
 - **Aerial duels per man from real records** (mig 5200): Lovren, Olsson, van Dijk win; the duel is no longer a coin flip.
+- **Tackles per man from real records** (mig 5204): a tackle in reach is won at exactly his `tackle_success_pct` — it was 60 for
+  everyone; now his real success (shrunk 20 toward 60). Pooled by record over 16 matches: real-good (65 %+) v real-poor (55 %-)
+  tacklers' engine gap −4.2 → +3.5 pts (±5; outcomes outside the roll dilute it). Per-man counts are too thin for a slope.
 
 - Of the 37 attributes only **pace** changes the engine; seven more are plumbed at strength 0 (not fitted to the real
   between-player spread) — the 📊 Ratings tab says so (✅ / 🟡 / ⛔). The harness scratch DB has no `game_rating_effects`.
