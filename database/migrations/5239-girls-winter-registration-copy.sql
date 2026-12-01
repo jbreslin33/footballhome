@@ -1,4 +1,4 @@
--- 5237 — ❄️ Girls winter registration message: the owner's own words (12/01, pasted). U12/U13/U14 girls,
+-- 5239 — ❄️ Girls winter registration message: the owner's own words (12/01, pasted). U12/U13/U14 girls,
 -- $75 for the winter, "we will send players links to team app". The link stays {form:la_girls_winter_registration}
 -- (club_forms, mig 5235), filled at send time.
 BEGIN;
@@ -13,5 +13,5 @@ Once that's done we will send players links to team app. Thanks!
 — Lighthouse Soccer$b$,
        updated_at = now()
  WHERE kind = 'registration' AND label = '❄️ U14 Girls winter registration';
-INSERT INTO schema_migrations (filename) VALUES ('5237-girls-winter-registration-copy.sql') ON CONFLICT DO NOTHING;
+INSERT INTO schema_migrations (filename) VALUES ('5239-girls-winter-registration-copy.sql') ON CONFLICT DO NOTHING;
 COMMIT;
