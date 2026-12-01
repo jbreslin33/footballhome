@@ -54,7 +54,7 @@ std::vector<MensTeamColumns::Column> MensTeamColumns::loadAll(bool includeInacti
         "  LEFT JOIN divisions d ON d.id = t.division_id "
         "  LEFT JOIN seasons   s ON s.id = d.season_id "
         "  LEFT JOIN leagues   l ON l.id = s.league_id "
-        " WHERE t.gender_category = $1 "
+        " WHERE (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "   AND t.board_sort_order IS NOT NULL " +
         std::string(includeInactive ? "" : "   AND t.is_active = true ") +
         " ORDER BY t.board_sort_order";
@@ -74,7 +74,7 @@ std::optional<MensTeamColumns::Column> MensTeamColumns::findByTeamId(int teamId)
         "  LEFT JOIN divisions d ON d.id = t.division_id "
         "  LEFT JOIN seasons   s ON s.id = d.season_id "
         "  LEFT JOIN leagues   l ON l.id = s.league_id "
-        " WHERE t.gender_category = $1 "
+        " WHERE (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "   AND t.id = $2 "
         "   AND t.board_sort_order IS NOT NULL "
         "   AND t.is_active = true",

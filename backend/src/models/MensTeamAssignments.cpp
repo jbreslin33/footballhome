@@ -62,7 +62,7 @@ MensTeamAssignments::ByUser MensTeamAssignments::loadAll() {
         "       NOT fh_team_game_eligible(tp.team_id, tp.person_id) AS not_on_roster "   // ⛔ flag, mig 1528
         "  FROM team_persons tp "
         "  JOIN teams t ON t.id = tp.team_id "
-        "   AND t.gender_category = $1 "
+        "   AND (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "  JOIN persons p ON p.id = tp.person_id "
         "  LEFT JOIN lineup_roles lr ON lr.id = tp.lineup_role_id "
         "  LEFT JOIN roster_statuses rs ON rs.id = tp.roster_status_id "
@@ -101,7 +101,7 @@ std::vector<MensTeamAssignments::Cell> MensTeamAssignments::cellsForPerson(long 
         "       (SELECT ss.code FROM squad_statuses ss WHERE ss.id = tp.squad_status_id) AS squad_status "
         "  FROM team_persons tp "
         "  JOIN teams t ON t.id = tp.team_id "
-        "   AND t.gender_category = $1 "
+        "   AND (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         "  LEFT JOIN lineup_roles lr ON lr.id = tp.lineup_role_id "
         "  LEFT JOIN roster_statuses rs ON rs.id = tp.roster_status_id "
         " WHERE tp.person_id = $2 "
@@ -136,7 +136,7 @@ std::vector<int> MensTeamAssignments::teamIdsForUser(long long userId) {
     const auto rows = db_->query(
         "SELECT tp.team_id FROM team_persons tp "
         "  JOIN teams t ON t.id = tp.team_id "
-        "   AND t.gender_category = $1 "
+        "   AND (t.gender_category = $1 OR ($1 = 'boys' AND t.gender_category = 'girls')) "
         " WHERE tp.person_id = " + personFromLa("$2") +
         "   AND tp.removed_at IS NULL "
         " ORDER BY tp.id",
@@ -359,7 +359,7 @@ long long MensTeamAssignments::bulkSoftDeleteForDelinquent(
             "       removed_details = $2::jsonb "
             "  FROM teams t "
             " WHERE t.id = tp.team_id "
-            "   AND t.gender_category = $3 "
+            "   AND (t.gender_category = $3 OR ($3 = 'boys' AND t.gender_category = 'girls')) "
             "   AND tp.person_id = " + personFromLa("$1") +
             "   AND tp.removed_at IS NULL "
             " RETURNING tp.id",
@@ -385,7 +385,7 @@ long long MensTeamAssignments::bulkRestoreForDelinquent(const std::vector<long l
         pqxx::result candidates = tx->exec_params(
             "SELECT tp.id, tp.team_id FROM team_persons tp "
             "  JOIN teams t ON t.id = tp.team_id "
-            "   AND t.gender_category = $2 "
+            "   AND (t.gender_category = $2 OR ($2 = 'boys' AND t.gender_category = 'girls')) "
             " WHERE tp.person_id = " + personFromLa("$1") +
             "   AND tp.removed_at IS NOT NULL "
             "   AND tp.removed_reason = 'delinquent' "
