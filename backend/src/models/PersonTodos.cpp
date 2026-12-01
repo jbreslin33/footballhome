@@ -43,7 +43,7 @@ json PersonTodos::list(long long personId) {
         "       t.photo_proof, to_char(t.call_at, 'HH24:MI') AS call_at, t.guide_id, ph.id AS photo_id, "
         "       to_char(ph.uploaded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS photo_at, "
         "       tc.id AS cat_id, tc.name AS cat_name, tc.icon AS cat_icon, tc.sort_order AS cat_sort, "   // mig 2215
-        "       t.link "                                                                                   // mig 5127
+        "       t.link, t.title "                                                                          // mig 5127, 5205
         "  FROM t LEFT JOIN persons ap ON ap.id = t.assigned_by_person_id AND ap.id <> t.person_id "
         "  LEFT JOIN todo_categories tc ON tc.id = t.category_id "
         "  LEFT JOIN LATERAL (SELECT x.id, x.uploaded_at FROM person_todo_photos x WHERE x.person_todo_id = t.id "
@@ -71,6 +71,7 @@ json PersonTodos::list(long long personId) {
             {"photo_id",  r["photo_id"].is_null() ? json(nullptr) : json(r["photo_id"].as<long long>())},
             {"photo_at",  textOrNull(r["photo_at"])},
             {"link",      textOrNull(r["link"])},   // mig 5127: the #hash screen the item is about
+            {"title",     textOrNull(r["title"])},  // mig 5205: the list row shows this; Open shows the body
             // one 🚦 band box per category (mig 2215); null = the plain To do box
             {"category",  r["cat_id"].is_null() ? json(nullptr)
                           : json{{"id", r["cat_id"].as<long long>()}, {"name", r["cat_name"].c_str()},

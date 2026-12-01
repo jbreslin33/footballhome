@@ -15,7 +15,8 @@
 // 📷 mig 1944: a photo_proof item is ticked by uploading the day's photo
 // (shrunk on the phone first); call_at shows "📞 a call at 1 PM if no photo";
 // guide_id adds a 📖 Routine toggle that opens the routine under the item.
-// ➡ mig 5127: link = the #hash screen the item is about; ➡ Open closes the popup and goes there.
+// ➡ mig 5127: link = the #hash screen the item is about; ➡ Go there closes the popup and goes there.
+// mig 5205: rows are one line (title, else the body cut short); Open › unfolds the rest.
 //
 //   const p = new TodoPanel(el, { fetchJson, escapeHtml, onChange(list) });
 //   p.load();   p.render();
@@ -29,6 +30,7 @@ class TodoPanel {
     this.when = 'now';
     this.guides = {};        // guide_id → {guide} once fetched
     this.openGuide = null;   // the item id whose routine is showing
+    this.openItem = null;    // mig 5205: the item id whose details (body, notes, buttons) are unfolded
     this.thumbs = {};        // photo_id → object URL
     this.uploading = null;   // the item id being uploaded
     this.category = null;    // mig 2215: a category id ('none' = no category) when opened from its band box
@@ -108,6 +110,8 @@ class TodoPanel {
   onClick(e) {
     if (e.target.closest('[data-td-add]')) { this.add(); return; }
     if (e.target.closest('[data-td-allcats]')) { this.category = null; this.render(); return; }
+    const mo = e.target.closest('[data-td-more]');
+    if (mo) { const id = Number(mo.getAttribute('data-td-more')); this.openItem = this.openItem === id ? null : id; this.render(); return; }
     const lk = e.target.closest('[data-td-link]');
     if (lk) { TodoPanel.go(lk.getAttribute('data-td-link'), this.ctx); return; }
     const gb = e.target.closest('[data-td-guide]');
@@ -255,23 +259,39 @@ class TodoPanel {
         ? `<button type="button" data-td-guide="${t.id}" data-td-guide-id="${t.guide_id}" style="${btn} background:transparent; color:inherit; border:1px solid #2563eb;">${esc(cp(this.openGuide === t.id ? 'todo_guide_close' : 'todo_guide_open', {}, this.openGuide === t.id ? '📖 Hide routine' : '📖 Routine'))}</button>` : '';
       return { thumb, guide };
     };
-    const row = (t, note0) => { const note = [catTag(t), note0, t.photo_id && t.photo_at ? cp('todo_photo_in', { time: new Date(t.photo_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }, '📷 Photo in') : '', given(t)].filter(Boolean).join(' · '); const x = extras(t); return `
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; margin-bottom:6px;
+    // mig 5205 (owner 12/01 "just a title, the definition on Open"): the row is one line —
+    // title + Open › + the tick; Open unfolds the body, the notes, 📖, ➡ Go there and ✕.
+    const row = (t, note0) => {
+      const note = [catTag(t), note0, t.photo_id && t.photo_at ? cp('todo_photo_in', { time: new Date(t.photo_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }, '📷 Photo in') : '', given(t)].filter(Boolean).join(' · ');
+      const x = extras(t);
+      const title = t.title || t.body;
+      const more = (t.title && t.title !== t.body) || note || x.guide || (t.link && !t.done_at) || (t.mine !== false && !t.done_at && !t.photo_proof);
+      const open = this.openItem === t.id;
+      const tick = t.photo_proof
+        ? (t.done_at && t.photo_id ? photoBtn(t, 'todo_photo_again', '📷 Replace', '#374151', '#4b5563') : photoBtn(t, 'todo_photo', '📷 Upload photo', '#16a34a', '#15803d'))
+        : t.done_at
+        ? `<button type="button" data-td-act="undo" data-td-id="${t.id}" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">${esc(cp('todo_undo', {}, '↩ Undo'))}</button>`
+        : `<button type="button" data-td-act="done" data-td-id="${t.id}" style="${btn} background:#16a34a; color:#fff; border:1px solid #15803d;">${esc(cp('todo_check', {}, '✓ Done'))}</button>`;
+      const detail = open ? `
+        <div style="flex:1 0 100%; padding-top:6px; border-top:1px solid var(--border-color, #374151);">
+          ${t.title && t.title !== t.body ? `<div style="font-size:0.88rem; overflow-wrap:anywhere; margin-bottom:4px;">${esc(t.body)}</div>` : ''}
+          ${note ? `<div style="font-size:0.75rem; opacity:0.7; margin-bottom:6px;">${esc(note)}</div>` : ''}
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${x.guide}
+            ${t.link && !t.done_at ? `<button type="button" data-td-link="${esc(t.link)}" style="${btn} background:#2563eb; color:#fff; border:1px solid #1d4ed8;">${esc(cp('todo_open', {}, '➡ Go there'))}</button>` : ''}
+            ${t.mine === false || t.done_at || t.photo_proof ? '' : `<button type="button" data-td-act="remove" data-td-id="${t.id}" aria-label="Remove" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">✕</button>`}
+          </div>
+        </div>` : '';
+      return `
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 8px; border-radius:8px; margin-bottom:4px;
                   border:1px solid ${t.due ? '#ef4444' : 'var(--border-color, #374151)'}; background:${t.due ? 'rgba(239,68,68,0.12)' : 'rgba(255,255,255,0.03)'};">
         ${x.thumb}
-        <div style="flex:1 1 160px; min-width:0; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}">
-          <div style="font-weight:700; overflow-wrap:anywhere;">${esc(t.body)}</div>
-          ${note ? `<div style="font-size:0.75rem; opacity:0.7;">${esc(note)}</div>` : ''}
-        </div>
-        ${x.guide}
-        ${t.link && !t.done_at ? `<button type="button" data-td-link="${esc(t.link)}" style="${btn} background:#2563eb; color:#fff; border:1px solid #1d4ed8;">${esc(cp('todo_open', {}, '➡ Open'))}</button>` : ''}
-        ${t.photo_proof
-          ? (t.done_at && t.photo_id ? photoBtn(t, 'todo_photo_again', '📷 Replace', '#374151', '#4b5563') : photoBtn(t, 'todo_photo', '📷 Upload photo', '#16a34a', '#15803d'))
-          : t.done_at
-          ? `<button type="button" data-td-act="undo" data-td-id="${t.id}" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">${esc(cp('todo_undo', {}, '↩ Undo'))}</button>`
-          : `<button type="button" data-td-act="done" data-td-id="${t.id}" style="${btn} background:#16a34a; color:#fff; border:1px solid #15803d;">${esc(cp('todo_check', {}, '✓ Done'))}</button>
-             ${t.mine === false ? '' : `<button type="button" data-td-act="remove" data-td-id="${t.id}" aria-label="Remove" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">✕</button>`}`}
-      </div>${this.openGuide === t.id ? this.guideHtml(this.guides[t.guide_id]) : ''}`; };
+        <div style="flex:1 1 0; min-width:0; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}" title="${esc(title)}">${esc(title)}</div>
+        ${more ? `<button type="button" data-td-more="${t.id}" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">${esc(open ? cp('todo_less', {}, 'Close') : cp('todo_more', {}, 'Open ›'))}</button>` : ''}
+        ${tick}
+        ${detail}
+      </div>${this.openGuide === t.id ? this.guideHtml(this.guides[t.guide_id]) : ''}`;
+    };
     const head = (tier, fb) => `<div style="font-size:0.72rem; font-weight:800; letter-spacing:0.05em; text-transform:uppercase; opacity:0.7; margin:12px 0 6px;">${esc(cp(tier, {}, fb))}</div>`;
     const opt = (v, tier, fb) => `<option value="${v}" ${this.when === v ? 'selected' : ''}>${esc(cp(tier, {}, fb))}</option>`;
     // Every item says what it is about when the whole list shows.
