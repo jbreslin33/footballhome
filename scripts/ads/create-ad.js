@@ -354,7 +354,9 @@ const ADS = {
   // Words: message_templates tier 'supporters' (mig 4152).  Photo: drop it at the imageUrl path first.
   'supporters': {
     name:    'Lighthouse Keepers — Founding Members (free)',
-    imageUrl: 'https://footballhome.org/images/posts/supporters-ad.png',
+    imageUrl: 'https://footballhome.org/images/posts/supporters-ad.png',   // also the video's cover frame
+    // The light turning (scripts/generate-keepers-badge.js) — a video ad.
+    videoUrl: 'https://footballhome.org/images/posts/supporters-ad.mp4',
     ctaProgram: { category: 'supporters', utm: 'utm_source=meta&utm_medium=cpc&utm_campaign=supporters_2027&utm_content=founding-keepers' },
     ctaType: 'SIGN_UP',
     defaultBudget: 3,
@@ -1069,11 +1071,43 @@ async function run() {
   const imageHash = Object.values(imgUpload.images)[0].hash;
   console.log(`   Image hash: ${imageHash}`);
 
+  // Step 3b′: a video ad (spec.videoUrl) — Meta fetches the file from our
+  // site, then processes it; the creative can only use it once it's ready.
+  // The image above becomes its cover frame.
+  // --no-video builds the still: 11/30 Meta answered every advideos upload
+  // from this app with "(#1) An unknown error has occurred" (start phase too).
+  let videoId = null;
+  if (ad.videoUrl && !args.includes('--no-video')) {
+    console.log('   Uploading video...');
+    const up = await apiPost(`${AD_ACCOUNT_ID}/advideos`, { file_url: ad.videoUrl, name: `${ad.name} — Video` });
+    if (up.error || !up.id) { console.error('Video upload error:', JSON.stringify(up.error || up, null, 2)); process.exit(1); }
+    videoId = up.id;
+    for (let i = 0; ; i++) {
+      const st = await (await fetch(`${API}/${videoId}?fields=status&access_token=${ACCESS_TOKEN}`)).json();
+      const vs = st.status && st.status.video_status;
+      if (vs === 'ready') break;
+      if (vs === 'error' || i >= 60) { console.error('Video processing failed:', JSON.stringify(st, null, 2)); process.exit(1); }
+      await new Promise(r => setTimeout(r, 5000));
+    }
+    console.log(`   Video ID: ${videoId} (ready)`);
+  }
+
   // Step 3c: Create Ad Creative (direct-to-landing or native lead form)
   console.log('   Creating ad creative...');
+  const cta = ad.mode === 'direct'
+    ? { type: ad.ctaType || 'SIGN_UP', value: { link: ad.ctaUrl } }
+    : { type: 'SIGN_UP', value: { lead_gen_form_id: leadForm.id } };
   const creative = await apiPost(`${AD_ACCOUNT_ID}/adcreatives`, {
     name: `${ad.name} — Creative`,
-    object_story_spec: JSON.stringify({
+    object_story_spec: JSON.stringify(videoId ? {
+      page_id: PAGE_ID,
+      video_data: {
+        video_id: videoId,
+        image_hash: imageHash,
+        message: copy.caption,
+        call_to_action: ad.mode === 'direct' ? cta : { ...cta, value: { ...cta.value, link: ad.ctaUrl } },
+      },
+    } : {
       page_id: PAGE_ID,
       link_data: {
         image_hash: imageHash,
