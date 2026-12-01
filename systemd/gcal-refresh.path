@@ -6,11 +6,11 @@
 # gcal-refresh.service.  The system gcal-sync.timer (every 5 min) stays as
 # the safety net.
 #
-# A USER unit — install as jbreslin, no sudo (the user has Linger=yes):
-#   mkdir -p ~/.config/systemd/user
-#   cp /srv/footballhome/systemd/gcal-refresh.* ~/.config/systemd/user/
-#   systemctl --user daemon-reload
-#   systemctl --user enable --now gcal-refresh.path
+# A SYSTEM unit beside gcal-sync.timer; the service runs as jbreslin.
+# Installed by scripts/setup/setup-gcal.sh (2026-12-01: it had been a
+# by-hand user-unit step that was never run, so on-open pulls never
+# fired — owner: "we should not be doing one off solutions that won't
+# make it to a new server").
 [Unit]
 Description=Football Home — Google Calendar pull on request
 
@@ -19,4 +19,4 @@ PathChanged=/srv/footballhome/database/data/run/gcal-sync.request
 Unit=gcal-refresh.service
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target

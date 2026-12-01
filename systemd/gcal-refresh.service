@@ -8,6 +8,8 @@ Description=Football Home — Google Calendar pull on request (mirror + classifi
 
 [Service]
 Type=oneshot
+User=jbreslin
+Group=jbreslin
 WorkingDirectory=/srv/footballhome
 ExecCondition=/bin/sh -c '! systemctl is-active --quiet gcal-sync.service'
 ExecStart=/usr/bin/flock -w 60 /tmp/footballhome-gcal-refresh.lock /usr/bin/node /srv/footballhome/scripts/gcal-sync.js
