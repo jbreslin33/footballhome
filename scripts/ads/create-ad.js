@@ -365,10 +365,19 @@ const ADS = {
       context_card:   { style: 'LIST_STYLE' },
       thank_you_page: { button_type: 'VIEW_WEBSITE' },
     },
+    // The neighbourhoods, by ZIP (James 11/30 "our audience is hipsters that live in center city, northern
+    // liberties, fishtown, east and west kensington, etc" + brewerytown, olde kensington): Center City
+    // 19102/03/06/07 · Brewerytown 19121 · W Kensington/Olde Kensington 19122/19133 · NoLibs 19123 ·
+    // Fishtown/E Kensington 19125 · Fairmount 19130 · Port Richmond/E Kensington 19134 · Grad Hospital 19146 ·
+    // Queen Village/South St 19147.  21–40.
     targeting: {
-      geo_locations: YEAR_ROUND_GEO,   // homes within 5 mi of the complex — the neighbourhood
+      geo_locations: {
+        zips: ['19102', '19103', '19106', '19107', '19121', '19122', '19123', '19125', '19130', '19133', '19134', '19146', '19147']
+          .map(z => ({ key: `US:${z}` })),
+        location_types: ['home'],
+      },
       age_min: 21,
-      age_max: 45,
+      age_max: 40,
       publisher_platforms: ['facebook', 'instagram'],
       facebook_positions: ['feed'],
       instagram_positions: ['stream', 'explore'],

@@ -132,7 +132,14 @@ function badge(th) {
   <g fill="${GOLD}"><path d="M60,500 l9,-6 l9,6 l-9,6 Z"/><path d="M922,500 l9,-6 l9,6 l-9,6 Z"/></g>`;
 }
 
-const BX = 540 - 330, BY = 60, BS = 0.66;              // badge on the card
+// The neighbourhood roll call (James 11/30: "our audience is hipsters that live in center city, northern liberties,
+// fishtown, east and west kensington, etc" · "a neigbhoorhood dump is warranted" · "add brewerytown and olde kensington").
+const HOODS = [
+  'FISHTOWN · NORTHERN LIBERTIES · OLDE KENSINGTON · EAST KENSINGTON',
+  'WEST KENSINGTON · PORT RICHMOND · BREWERYTOWN · FAIRMOUNT',
+  'CENTER CITY · OLD CITY · QUEEN VILLAGE · SOUTH STREET · GRAD HOSPITAL',
+];
+const BX = 540 - 330, BY = 40, BS = 0.66;              // badge on the card
 const LX = BX + 500 * BS, LY = BY + 370 * BS;          // lantern on the card
 
 function card(th) {
@@ -142,11 +149,11 @@ function card(th) {
   ${beams(LX, LY, th, 760, 0.42, 'cb')}
   <g transform="translate(${BX},${BY}) scale(${BS})">${badge(th)}</g>
   <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
-    <text x="540" y="790" font-size="25" font-weight="700" letter-spacing="9" fill="${GOLD}">LIGHTHOUSE 1893 · OUR SUPPORTERS' SECTION</text>
-    <text x="540" y="878" font-size="64" font-weight="700" letter-spacing="1">BECOME A FOUNDING KEEPER</text>
-    <rect x="390" y="912" width="300" height="64" rx="32" fill="${GOLD}"/>
-    <text x="540" y="955" font-size="32" font-weight="700" letter-spacing="3" fill="#0a1628">JOIN FREE</text>
-    <text x="540" y="1032" font-size="21" font-weight="700" letter-spacing="6" fill="${GOLD}" opacity="0.9">THE DUGOUT END · EVERY HOME GAME · SPRING 2027</text>
+    <text x="540" y="768" font-size="23" font-weight="700" letter-spacing="7" fill="${GOLD}">AMERICA'S OLDEST ACTIVE SOCCER CLUB · SINCE 1893</text>
+    <text x="540" y="846" font-size="76" font-weight="700" letter-spacing="1">YOUR LOCAL CLUB.</text>
+    ${HOODS.map((line, i) => `<text x="540" y="${892 + i * 32}" font-size="20" font-weight="700" letter-spacing="2" fill="${GOLD}" opacity="0.92">${line}</text>`).join('')}
+    <rect x="300" y="984" width="480" height="60" rx="30" fill="${GOLD}"/>
+    <text x="540" y="1024" font-size="28" font-weight="700" letter-spacing="2" fill="#0a1628">JOIN THE KEEPERS — FREE</text>
   </g>
   <rect width="1080" height="12" fill="${GOLD}"/><rect y="1068" width="1080" height="12" fill="${GOLD}"/>
 </svg>`;

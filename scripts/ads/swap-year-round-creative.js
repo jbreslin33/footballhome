@@ -27,6 +27,9 @@ const ADS = {
   youth:  { match: /Lighthouse Youth — Soccer All Year Round/, card: 'youth-year-round-ad.png',  tier: 'youth-year-round' },
   mens:   { match: /Lighthouse Mens Club — Soccer All Year Round/, card: 'mens-year-round-ad.png', tier: 'mens-year-round' },
   womens: { match: /Lighthouse Women's Club 1895 — Soccer All Year Round/, card: 'womens-year-round-ad.png', tier: 'womens-year-round' },
+  // 🥁 The supporters' ad (scripts/generate-keepers-badge.js) — may still be paused (Proposed), so paused
+  // statuses count for it alone; no other ad is touched while paused.
+  supporters: { match: /^Lighthouse Keepers — Founding Members/, card: 'supporters-ad.png', tier: 'supporters', paused: true },
 };
 
 const args = process.argv.slice(2);
@@ -56,10 +59,16 @@ function caption(tier) {
     fields: 'id,name,creative{id,object_story_spec,instagram_user_id,degrees_of_freedom_spec}',
     limit: 50,
   });
+  const paused = keys.some(k => ADS[k] && ADS[k].paused) ? await graph('GET', `${ACCT}/ads`, {
+    effective_status: '["PAUSED","CAMPAIGN_PAUSED","ADSET_PAUSED"]',
+    fields: 'id,name,creative{id,object_story_spec,instagram_user_id,degrees_of_freedom_spec}',
+    limit: 100,
+  }) : { data: [] };
   for (const key of keys) {
     const cfg = ADS[key];
     if (!cfg) { console.log(`? unknown ad key ${key}`); continue; }
-    const ad = live.data.find(a => cfg.match.test(a.name));
+    const pool = cfg.paused ? [...live.data, ...paused.data] : live.data;
+    const ad = pool.find(a => cfg.match.test(a.name));
     if (!ad) { console.log(`- ${key}: no live ad matches`); continue; }
     const message = caption(cfg.tier);
     if (!message) throw new Error(`no caption row for ${cfg.tier}`);
