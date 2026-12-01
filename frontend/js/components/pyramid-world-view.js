@@ -33,7 +33,8 @@ class PyramidCountryPicker {
                         background:transparent; color:inherit; font-size:0.88rem; cursor:pointer; }
       .wp-list button:hover, .wp-list button.on { background:rgba(148,163,184,0.18); }
       .wp-list button.on { font-weight:800; }
-      .wp-list button small { opacity:0.6; margin-left:6px; }`;
+      .wp-list button small { opacity:0.6; margin-left:6px; }
+      .wp-list button[hidden], .wp-list h5[hidden] { display:none; }`;
   }
 
   load() {

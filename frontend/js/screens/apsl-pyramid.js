@@ -499,9 +499,9 @@ class ApslPyramidScreen extends Screen {
   _goWorld(name, quiet) {
     const n = name === 'usa' ? 'united-states' : name;
     if (n === 'united-states') {
-      this.world = null; this.league = 'all';
-      if (!quiet) this._setHash('#pyramid/all');
       this._viewCall('unmount');
+      this.world = null; this.league = 'all'; this.view = 'shape';
+      if (!quiet) this._setHash('#pyramid/all');
       this._renderBody();
       return;
     }

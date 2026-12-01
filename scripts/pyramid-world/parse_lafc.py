@@ -85,11 +85,12 @@ def parse(src):
             for part in re.split(r'<br\s*/?>|;\s', notes):
                 m = re.match(r'\s*(\d+)(?:st|nd|rd|th)[- ]tier\s*:?\s*(.*)', part)
                 if m and links(m.group(2)): per[int(m.group(1))] = links(m.group(2))
+            grp = None if re.match(r'(several|various|regional|county|district|local|other)\b', name, re.I) else name   # a description, not a league
             if per and len(ts) > 1:
                 for t, ls in sorted(per.items()):
                     for n, w in ls:
                         full = plain(w) if n in w and len(w) > len(n) else n   # the article's title names the league the division is in
-                        out.append(dict(confed=confed, country=country, gender=g, tier=t, name=full, wiki=w, group=name))
+                        out.append(dict(confed=confed, country=country, gender=g, tier=t, name=full, wiki=w, group=grp))
             else:
                 for t in ts: out.append(dict(confed=confed, country=country, gender=g, tier=t, name=name, wiki=wiki, group=None))
     return out
