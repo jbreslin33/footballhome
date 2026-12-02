@@ -2,6 +2,7 @@
 #include "../core/Crypto.h"
 #include "../core/Response.h"
 #include "../database/Database.h"
+#include "../third_party/json.hpp"
 #include <cstdlib>
 #include <curl/curl.h>
 #include <sstream>
@@ -97,39 +98,24 @@ std::string urlDecode(const std::string& value) {
     return decoded.str();
 }
 
-// Simple JSON parser for responses
+// Google's token and userinfo replies, flattened to top-level key → string
+// (numbers/booleans as their JSON text).  Was a hand-rolled quote scanner
+// until 2026-12-02: an unquoted value (userinfo's "verified_email": true)
+// made it take the next quoted token as that value, shifting every pair
+// after it by one — "name" was eaten, given_name was lost, and every
+// brand-new Google sign-in became a person with no first name (71 such
+// rows; owner 12/02 "what is the google parser issue?").
 std::map<std::string, std::string> parseJsonResponse(const std::string& json) {
     std::map<std::string, std::string> result;
-    
-    // Very simple parser - extract "key":"value" pairs
-    size_t pos = 0;
-    while (pos < json.length()) {
-        size_t keyStart = json.find("\"", pos);
-        if (keyStart == std::string::npos) break;
-        
-        size_t keyEnd = json.find("\"", keyStart + 1);
-        if (keyEnd == std::string::npos) break;
-        
-        std::string key = json.substr(keyStart + 1, keyEnd - keyStart - 1);
-        
-        size_t colonPos = json.find(":", keyEnd);
-        if (colonPos == std::string::npos) break;
-        
-        size_t valueStart = json.find("\"", colonPos);
-        if (valueStart == std::string::npos) {
-            pos = colonPos + 1;
-            continue;
-        }
-        
-        size_t valueEnd = json.find("\"", valueStart + 1);
-        if (valueEnd == std::string::npos) break;
-        
-        std::string value = json.substr(valueStart + 1, valueEnd - valueStart - 1);
-        result[key] = value;
-        
-        pos = valueEnd + 1;
+    nlohmann::json j = nlohmann::json::parse(json, nullptr, /*allow_exceptions=*/false);
+    if (!j.is_object()) {
+        std::cerr << "[oauth] reply is not a JSON object: " << json.substr(0, 200) << std::endl;
+        return result;
     }
-    
+    for (auto it = j.begin(); it != j.end(); ++it) {
+        if (it.value().is_string())      result[it.key()] = it.value().get<std::string>();
+        else if (!it.value().is_null())  result[it.key()] = it.value().dump();
+    }
     return result;
 }
 
@@ -322,6 +308,13 @@ std::string OAuthController::findOrCreateUser(const std::map<std::string, std::s
     std::string email = it->second;
     std::string firstName = userInfo.count("given_name") ? userInfo.at("given_name") : "";
     std::string lastName = userInfo.count("family_name") ? userInfo.at("family_name") : "";
+    // An account with only a display name: first word → first, rest → last.
+    if (firstName.empty() && lastName.empty() && userInfo.count("name")) {
+        const std::string& full = userInfo.at("name");
+        auto sp = full.find(' ');
+        firstName = full.substr(0, sp);
+        if (sp != std::string::npos) lastName = full.substr(sp + 1);
+    }
     
     try {
         auto db = Database::getInstance();
