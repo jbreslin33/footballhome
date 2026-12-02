@@ -33,11 +33,15 @@ def html(page):
         return None
 
 def existing(titles):
-    """{asked title: the page it lands on} for those of titles that exist (redirects followed), 50 per call."""
+    """{asked title: the page it lands on} for those of titles that exist (redirects followed), ≤ 50 per call."""
     out = {}
     titles = list(dict.fromkeys(titles))
-    for i in range(0, len(titles), 50):
-        ch = titles[i:i + 50]
+    chunks, cur = [], []
+    for t in titles:   # ≤ 50 titles and a URL Wikipedia accepts (414 past ~8 KB)
+        if cur and (len(cur) >= 50 or sum(len(urllib.parse.quote(x)) + 3 for x in cur + [t]) > 3500): chunks.append(cur); cur = []
+        cur.append(t)
+    if cur: chunks.append(cur)
+    for ch in chunks:
         b = api(action='query', titles='|'.join(ch), redirects=1)['query']
         norm = {x['from']: x['to'] for x in b.get('normalized', [])}
         red = {x['from']: x['to'] for x in b.get('redirects', [])}

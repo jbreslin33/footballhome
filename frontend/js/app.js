@@ -476,6 +476,14 @@ class App {
       // Back within minutes of leaving (a REMIND text, an email) — the
       // phone reloaded the app; put the user back on that screen.
       const back = this.navigation.takeReturn();
+      // …unless the address names another screen (owner 12/02 "the navigaion is all messed up"): a reload of
+      // #football-taxonomy reopened the pyramid you'd left. The address wins; the return keeps its params when it
+      // is the same screen.
+      const named = (window.location.hash || '').match(/^#([a-z0-9-]+)$/);
+      if (named && this.screenManager.screens[named[1]] && !(back && back.screen === named[1])) {
+        this.navigation.goTo(named[1]);
+        return;
+      }
       if (back) {
         if (back.role) this.navigation.context.role = back.role;
         if (back.team) this.navigation.context.team = back.team;

@@ -22,7 +22,7 @@ class PyramidCountryPicker {
   static css() {
     return `
       .wp-pick { position:relative; }
-      .wp-pick > .ap-pill { font-weight:700; }
+      .wp-pick > .ap-pill { font-weight:800; background:#2563eb; color:#fff; border:1px solid #1d4ed8; }
       .wp-list { position:absolute; left:0; top:calc(100% + 4px); z-index:1450; width:min(340px, 92vw); max-height:min(70vh, 620px);
                  overflow:auto; box-sizing:border-box; padding:8px; background:var(--card-bg, #111827);
                  border:1px solid var(--border-color, #374151); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,0.55); }
