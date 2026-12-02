@@ -72,13 +72,15 @@ function generationsText(v) {
   // famers. x world cup players, 5 national u19 championships etc"): counts as the history exhibit gives them
   // (frontend/exhibit/lighthouse-history.html) + the 1952 Inquirer clipping.
   const STATS = [['7', 'HALL OF', 'FAMERS'], ['5', 'NATIONAL', 'U-19 TITLES'], ['2', 'WORLD CUP', 'PLAYERS'],
-                 ['4', 'U.S.', 'OLYMPIANS'], ['1952', 'MAN UNITED', 'PLAYED HERE']];
+                 ['4', 'U.S.', 'OLYMPIANS'], ['1952', 'MAN UNITED', 'PLAYED HERE'],
+                 // James 12/01 "add uhrik truckers pro team used lh as home field" (ASL champions, 1955 clipping)
+                 ['PRO', 'UHRIK TRUCKERS\u2019', 'HOME FIELD']];
   const W = 1080 / STATS.length;
   const cells = STATS.map(([n, a, b], i) => {
     const x = W * i + W / 2;
-    return `<text x="${x}" y="866" font-size="${n.length > 2 ? 54 : 70}" font-weight="700" fill="${GOLD}">${n}</text>
-      <text x="${x}" y="892" font-size="16" font-weight="700" letter-spacing="1.5">${a}</text>
-      <text x="${x}" y="911" font-size="16" font-weight="700" letter-spacing="1.5">${b}</text>`
+    return `<text x="${x}" y="866" font-size="${n.length > 2 ? 46 : 66}" font-weight="700" fill="${GOLD}">${n}</text>
+      <text x="${x}" y="892" font-size="15" font-weight="700" letter-spacing="0.5">${a}</text>
+      <text x="${x}" y="911" font-size="15" font-weight="700" letter-spacing="0.5">${b}</text>`
       + (i ? `<rect x="${W * i - 1}" y="816" width="2" height="104" fill="${GOLD}" opacity="0.5"/>` : '');
   }).join('');
   return `<g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
