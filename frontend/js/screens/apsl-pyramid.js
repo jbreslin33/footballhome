@@ -193,6 +193,9 @@ class ApslPyramidScreen extends Screen {
       if (this.picker.open && !e.target.closest('.wp-list')) this.picker.toggle(false);
       const wg = e.target.closest('[data-wv-g]');
       if (wg) { this.worldView.gender = wg.dataset.wvG; this._renderBody(); return; }
+      // Leagues / Clubs (mig 5270)
+      const wm = e.target.closest('[data-wv-m]');
+      if (wm) { this.worldView.mode = wm.dataset.wvM; this.worldView.q = ''; this._renderBody(); this._renderBar(); return; }
       // The club search (right of the conference pills): a tap in the box
       // opens its list, a club in the list is picked, a tap elsewhere shuts it.
       const cp = e.target.closest('[data-club-pick]');
@@ -236,6 +239,7 @@ class ApslPyramidScreen extends Screen {
     // Typing narrows the list; Enter takes the first club left, Esc shuts it.
     div.querySelector('.ap-stage').addEventListener('input', (e) => {
       if (e.target.closest('[data-wp="search"]')) { this.picker.filter(e.target.value); return; }
+      if (e.target.closest('[data-wv-q]')) { this.worldView.filter(e.target.value); return; }
       if (!e.target.closest('.ap-club')) return;
       const q = e.target.value.trim().toLowerCase();
       this._clubList(true);
@@ -498,10 +502,12 @@ class ApslPyramidScreen extends Screen {
   // USA soccer pyramid (the views). quiet = from the address itself (no new history entry).
   _goWorld(name, quiet) {
     const n = name === 'usa' ? 'united-states' : name;
-    if (n === 'united-states') {
+    // the USA soccer pyramid, whole or one league (the 🌍 picker lists MLS … LfC under the United States, mig 5270)
+    if (n === 'united-states' || ApslPyramidScreen.US_CODES.includes(n)) {
+      const league = n === 'united-states' ? 'all' : n;
       this._viewCall('unmount');
-      this.world = null; this.league = 'all'; this.view = 'shape';
-      if (!quiet) this._setHash('#pyramid/all');
+      this.world = null; this.league = league; this.view = 'shape';
+      if (!quiet) this._setHash(`#pyramid/${league}`);
       this._renderBody();
       return;
     }
@@ -510,6 +516,13 @@ class ApslPyramidScreen extends Screen {
     if (!quiet) this._setHash(`#pyramid/${n}`);
     this._renderBody();
     this.worldView.load(n === 'ncaa' ? 'usa-ncaa' : n).then(() => { if (this.world === n) this._renderBody(); });
+  }
+  // the 🌍 button's words on the USA soccer pyramid: "United States", or "United States · MLS" on one league
+  _usPickLabel() {
+    const us = this.picker.find('united-states');
+    if (!us) return null;
+    const p = this.league && this.league !== 'all' ? us.country.pyramids.find((x) => x.slug === `usa-${this.league}`) : null;
+    return p ? `${us.country.name} · ${p.name}` : us.country.name;
   }
   _setHash(hash) {
     if (location.hash === hash) return;
@@ -581,7 +594,7 @@ class ApslPyramidScreen extends Screen {
     // views, conferences, club search, the view's switches, then the page's
     // own actions and what the view shows + its colour key.
     bar.innerHTML = `
-      <div class="row">${this.picker.html(this.picker.find('united-states') ? this.picker.find('united-states').country.name : null, 'united-states')}${root && root.logo_url ? `<img src="${esc(root.logo_url)}" alt="">` : ''}<span class="t">${esc(this._copy('title'))}</span>
+      <div class="row">${this.picker.html(this._usPickLabel(), this.league && this.league !== 'all' ? this.league : 'united-states')}${root && root.logo_url ? `<img src="${esc(root.logo_url)}" alt="">` : ''}<span class="t">${esc(this._copy('title'))}</span>
         <span class="tot">${esc(this._copy('totals', this.model.totals))}${this.loading ? ' · ⟳' : ''}</span>
         <div class="acts"><button class="ap-pill burger" data-act="menu">${esc(this._copy('menu_open'))}</button></div></div>
       <div class="ap-burger"${this.menuOpen ? '' : ' hidden'}>

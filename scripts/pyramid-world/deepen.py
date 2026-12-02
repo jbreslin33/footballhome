@@ -152,6 +152,8 @@ def league_of(cell):
     link = re.sub(r'\s*\([^)]*\)$', '', links[0]) if links else ''
     if link and (not name or name.startswith('(') or len(name) > 70 or ' ' not in name):
         name = link
+    elif link and name.lower().endswith(' ' + link.lower()):
+        name = link   # a sponsor's word in front ("Brack Super League" → Super League; SQL then takes "Swiss Super League")
     teams = TEAMS.search(cell['t'])
     return name, (links[0] if links else None), (int(teams.group(1)) if teams and int(teams.group(1)) < 1000 else None)
 
@@ -172,7 +174,8 @@ def parse(html, women_article=False):
         rows = [(m, r) for m, r in rows if m]
         lv = [int(m.group(1)) for m, _ in rows]
         if len(rows) < 2 or lv[0] > 12 or lv != sorted(lv): continue
-        gender = 'women' if women_article or WOMEN.search(head) else 'men'
+        # a women's table: its section says so, or its top level is a women's league (India's sits under "Pyramid")
+        gender = 'women' if women_article or WOMEN.search(head) or any(WOMEN.search(c['t']) for c in rows[0][1][1:]) else 'men'
         tiers = out[gender]
         for m, r in rows:
             seen = set()
@@ -219,6 +222,12 @@ SELECT p.id AS pyramid_id, wd.pyramid, wd.gender FROM wd JOIN world_pyramids p O
  GROUP BY p.id, wd.pyramid, wd.gender
 HAVING count(DISTINCT wd.tier) > (SELECT count(DISTINCT l.tier) FROM world_pyramid_leagues l
                                     WHERE l.pyramid_id = p.id AND l.gender = wd.gender AND l.source_url IS NULL);
+-- the list's own fuller name for the same league ("Super League" → "Swiss Super League"), same level
+UPDATE wd SET name = l.name, wiki = coalesce(wd.wiki, l.wiki_title)
+  FROM wd_deeper d JOIN world_pyramid_leagues l ON l.pyramid_id = d.pyramid_id AND l.source_url IS NULL
+ WHERE wd.pyramid = d.pyramid AND wd.gender = d.gender AND l.gender = wd.gender AND l.tier = wd.tier
+   AND lower(l.name) LIKE '% ' || lower(wd.name)
+   AND NOT EXISTS (SELECT 1 FROM wd w2 WHERE w2.pyramid = wd.pyramid AND w2.gender = wd.gender AND w2.tier = wd.tier AND w2.name = l.name);
 DELETE FROM world_pyramid_leagues l USING wd_deeper d
  WHERE l.pyramid_id = d.pyramid_id AND l.gender = d.gender
    AND (l.source_url IS NOT NULL OR l.tier IN (SELECT tier FROM wd WHERE wd.pyramid = d.pyramid AND wd.gender = d.gender));

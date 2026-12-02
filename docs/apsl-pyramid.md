@@ -412,3 +412,10 @@ from New Jersey than Times Square).
    than the list's rows, the levels it covers are replaced and `world_pyramid_leagues.source_url` = the article; the
    page credits it under the stack. 12/02 first run: 63 country pyramids deeper (England 20 levels, Ireland 15,
    New Zealand 15, India 11 …). Countries with no article keep the list's levels — many really have only 2–3.
+4. `clubs.py` (mig 5270) — every club a country's one club list names → `world_pyramid_clubs`, tied to its league
+   row by name (`fh_norm_league`, then most distinctive words shared, same level). England: "List of football
+   clubs in England" = levels 1–10, 1,109 clubs (1,107 tied). The page's Clubs pill lists them by level → league with
+   a search; levels the list mostly misses are summed ("about N more clubs in M leagues").
+
+The 🌍 picker also lists the USA's own leagues (world_pyramids usa-mls … usa-lfc, no world leagues): picking one opens
+that league's 3D pyramid (#pyramid/mls …).

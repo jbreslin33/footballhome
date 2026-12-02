@@ -113,6 +113,8 @@ class PyramidWorldView {
   constructor(screen) {
     this.screen = screen;
     this.slug = null; this.data = null; this.err = ''; this.gender = 'men';
+    this.mode = 'leagues';   // leagues | clubs (mig 5270: every club the country's club list names)
+    this.q = '';
   }
 
   static css() {
@@ -129,7 +131,18 @@ class PyramidWorldView {
       .wv-lv.top .wv-lg { font-size:0.95rem; border-color:#fbbf24; }
       .wv-src { font-size:0.75rem; opacity:0.6; margin-top:10px; text-align:center; }
       .wv-src a { color:inherit; }
-      .wv-tag { font-size:0.75rem; font-weight:700; color:#fbbf24; }`;
+      .wv-tag { font-size:0.75rem; font-weight:700; color:#fbbf24; }
+      .wv-q { width:min(420px, 92%); box-sizing:border-box; padding:7px 14px; border-radius:999px; font-size:0.9rem; min-height:0; margin:2px 0 6px; }
+      .wv-cl { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; width:100%; }
+      .wv-lb { flex:0 1 380px; max-width:100%; padding:7px 10px; border-radius:10px; background:var(--card-bg, #111827);
+               border:1px solid rgba(148,163,184,0.35); box-sizing:border-box; }
+      .wv-lb h6 { margin:0 0 4px; font-size:0.8rem; font-weight:800; }
+      .wv-lb h6 small { font-weight:500; opacity:0.6; margin-left:4px; }
+      .wv-lb ul { margin:0; padding:0; list-style:none; columns:2; column-gap:10px; font-size:0.78rem; line-height:1.35; }
+      .wv-lb li { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .wv-lb li small { opacity:0.55; margin-left:3px; }
+      .wv-lb li[hidden], .wv-lb[hidden], .wv-lv[hidden] { display:none; }
+      .wv-more { font-size:0.8rem; opacity:0.75; text-align:center; margin-top:8px; }`;
   }
 
   async load(slug) {
@@ -141,10 +154,12 @@ class PyramidWorldView {
       if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
       this.data = b.pyramid;
       if (!this._leagues('men').length && this._leagues('women').length) this.gender = 'women';
+      if (!this._clubs(this.gender).length) this.mode = 'leagues';
     } catch (e) { this.err = e.message || 'Failed to load.'; }
   }
 
   _leagues(g) { return this.data ? this.data.leagues.filter((l) => l.gender === g) : []; }
+  _clubs(g) { return this.data && this.data.clubs ? this.data.clubs.filter((c) => c.gender === g) : []; }
 
   // the page title for this pyramid (the bar's .t)
   title() {
@@ -154,15 +169,18 @@ class PyramidWorldView {
   }
 
   totals() {
-    const ls = this._leagues(this.gender);
-    return this.screen._copy('world_totals', { leagues: ls.length, tiers: new Set(ls.map((l) => l.level)).size });
+    const ls = this._leagues(this.gender), cs = this._clubs(this.gender);
+    const v = { leagues: ls.length, tiers: new Set(ls.map((l) => l.level)).size, clubs: cs.length.toLocaleString() };
+    return this.screen._copy(cs.length ? 'world_totals_clubs' : 'world_totals', v);
   }
 
   // Men / Women pills (only when the source has both)
   pills() {
     const s = this.screen, esc = (t) => s.escapeHtml(t);
-    if (!this._leagues('men').length || !this._leagues('women').length) return '';
-    return ['men', 'women'].map((g) => `<button class="ap-pill ${this.gender === g ? 'on' : ''}" data-wv-g="${g}">${esc(s._copy(`world_${g}`))}</button>`).join('');
+    const modes = this._clubs(this.gender).length ? ['leagues', 'clubs'].map((m) =>
+      `<button class="ap-pill ${this.mode === m ? 'on' : ''}" data-wv-m="${m}">${esc(s._copy(`world_${m}_pill`))}</button>`).join('') : '';
+    if (!this._leagues('men').length || !this._leagues('women').length) return modes;
+    return modes + ['men', 'women'].map((g) => `<button class="ap-pill ${this.gender === g ? 'on' : ''}" data-wv-g="${g}">${esc(s._copy(`world_${g}`))}</button>`).join('');
   }
 
   html() {
@@ -171,14 +189,30 @@ class PyramidWorldView {
     if (!this.data) return `<div class="loading">${esc(s._copy('world_loading', { country: this.slug }))}</div>`;
     const ls = this._leagues(this.gender);
     if (!ls.length) return `<div class="fc-none">${esc(s._copy('world_empty', { country: this.data.country }))}</div>`;
-    const levels = [...new Set(ls.map((l) => l.level))].sort((a, b) => a - b);
+    const clubs = this._clubs(this.gender);
+    const byLeague = new Map();
+    for (const c of clubs) if (c.league != null) { if (!byLeague.has(c.league)) byLeague.set(c.league, []); byLeague.get(c.league).push(c); }
+    this._byLeague = byLeague;
+    const clubLevels = new Set(clubs.map((c) => c.level));
+    let levels = [...new Set(ls.map((l) => l.level))].sort((a, b) => a - b);
+    // Clubs: only the levels the club list covers; the rest summed under it
+    // … from the first level the list mostly misses (under half its clubs listed; England's 11–13 hold only a few
+    // clubs that dropped out of the national system)
+    const listedAt = (lv) => clubs.filter((c) => c.level === lv).length;
+    const sizeAt = (lv) => ls.filter((l) => l.level === lv).reduce((a, l) => a + (l.teams || 0), 0);
+    const firstGap = levels.find((lv) => listedAt(lv) * 2 < sizeAt(lv) || !clubLevels.has(lv));
+    const deeper = this.mode === 'clubs' && firstGap != null ? levels.filter((lv) => lv >= firstGap) : [];
+    if (this.mode === 'clubs') levels = levels.filter((lv) => clubLevels.has(lv));
     const top = levels[0], n = levels.length;
     const rows = levels.map((lv, i) => {
       const here = ls.filter((l) => l.level === lv);
       // narrow at the top, wide at the bottom: a real pyramid's outline
       const w = n === 1 ? 60 : Math.round(34 + (66 * i) / (n - 1));
+      if (this.mode === 'clubs') return this._clubLevel(lv, here, lv === top);
       const chips = here.map((l) => {
-        const sub = [l.group && !l.name.includes(l.group) ? l.group : '', l.teams ? s._copy('world_teams', { n: l.teams }) : ''].filter(Boolean).join(' · ');
+        const listed = byLeague.get(l.id);
+        const count = listed ? s._copy('world_clubs_n', { n: listed.length }) : (l.teams ? s._copy('world_teams', { n: l.teams }) : '');
+        const sub = [l.group && !l.name.includes(l.group) ? l.group : '', count].filter(Boolean).join(' · ');
         const href = l.wiki ? ` title="${esc(l.wiki)}"` : '';
         return `<div class="wv-lg"${href}>${esc(l.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
       }).join('');
@@ -192,8 +226,45 @@ class PyramidWorldView {
     const arts = [...new Set(ls.map((l) => l.src).filter(Boolean))];
     const also = arts.length ? `<div>${esc(s._copy('world_source_also', { articles: '\u0000' })).split('\u0000').join(arts.map((u) =>
       `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/wiki/')[1] || u).replace(/_/g, ' '))}</a>`).join(', '))}</div>` : '';
-    return `<div class="wv">${d.affiliated ? '' : `<div class="wv-tag">${esc(s._copy('world_unaffiliated'))}</div>`}${rows}
-      <div class="wv-src">${src}${also}</div></div>`;
+    let more = '', csrc = '';
+    if (this.mode === 'clubs') {
+      const dl = ls.filter((l) => deeper.includes(l.level));
+      const n = dl.reduce((a, l) => a + (l.teams || 0), 0) - clubs.filter((c) => c.level >= deeper[0]).length;
+      if (dl.length) more = `<div class="wv-more">${esc(s._copy('world_clubs_more', { from: deeper[0], to: deeper[deeper.length - 1], n: n.toLocaleString(), leagues: dl.length }))}</div>`;
+      const cu = [...new Set(clubs.map((c) => c.src).filter(Boolean))];
+      if (cu.length) csrc = `<div>${esc(s._copy('world_clubs_source', { article: '\u0000' })).split('\u0000').join(cu.map((u) =>
+        `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/wiki/')[1] || u).replace(/_/g, ' '))}</a>`).join(', '))}</div>`;
+    }
+    const search = this.mode === 'clubs' ? `<input type="search" class="wv-q" data-wv-q autocomplete="off" placeholder="${esc(s._copy('world_club_search'))}" value="${esc(this.q)}">` : '';
+    return `<div class="wv">${d.affiliated ? '' : `<div class="wv-tag">${esc(s._copy('world_unaffiliated'))}</div>`}${search}${rows}${more}
+      <div class="wv-src">${csrc}${src}${also}</div></div>`;
+  }
+
+  // Clubs: one level — a box per league with its clubs (A–Z); clubs the list ties to no league row go under the
+  // list's own wording, or "Other"
+  _clubLevel(lv, here, top) {
+    const s = this.screen, esc = (t) => s.escapeHtml(t == null ? '' : String(t));
+    const box = (title, cs) => `<div class="wv-lb"><h6>${esc(title)}<small>${esc(s._copy('world_clubs_n', { n: cs.length }))}</small></h6><ul>${cs
+      .map((c) => `<li data-n="${esc(`${c.name} ${c.nick || ''}`.toLowerCase())}"${c.wiki ? ` title="${esc(c.wiki)}"` : ''}>${esc(c.name)}${c.nick ? `<small>${esc(c.nick)}</small>` : ''}</li>`).join('')}</ul></div>`;
+    const boxes = here.filter((l) => this._byLeague.has(l.id)).map((l) => box(l.name, this._byLeague.get(l.id)));
+    const loose = new Map();
+    for (const c of this._clubs(this.gender)) if (c.level === lv && c.league == null) {
+      const k = c.league_text || s._copy('world_clubs_other');
+      if (!loose.has(k)) loose.set(k, []); loose.get(k).push(c);
+    }
+    for (const [k, cs] of loose) boxes.push(box(k, cs));
+    return `<div class="wv-lv${top ? ' top' : ''}"><div class="wv-n">${esc(s._copy('world_level', { n: lv }))}</div>
+      <div class="wv-row"><div class="wv-cl">${boxes.join('')}</div></div></div>`;
+  }
+
+  // the club search: hide clubs that don't match, then empty boxes and levels
+  filter(q) {
+    this.q = q;
+    const t = q.trim().toLowerCase(), root = this.screen.find('.wv');
+    if (!root) return;
+    root.querySelectorAll('.wv-lb li').forEach((li) => { li.hidden = !!t && !li.dataset.n.includes(t); });
+    root.querySelectorAll('.wv-lb').forEach((b) => { b.hidden = !!t && !b.querySelector('li:not([hidden])'); });
+    root.querySelectorAll('.wv-lv').forEach((v) => { v.hidden = !!t && !v.querySelector('.wv-lb:not([hidden])'); });
   }
 }
 

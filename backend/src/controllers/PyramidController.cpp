@@ -409,7 +409,8 @@ Response PyramidController::handleCountyLines(const Request&) {
 // with its pyramids (the country picker). ?p=<pyramid slug> also returns that pyramid's leagues, men and women, each
 // with its tier and its level in the country's whole pyramid (tier + top_level − 1: NCAA Division I = level 4).
 // Filled by scripts/pyramid-world/{load,ncaa,deepen}.py; this only reads. A league's src = the "<X> football league
-// system" article its level came from (mig 5260; null = the pyramid's own source_url).
+// system" article its level came from (mig 5260; null = the pyramid's own source_url). clubs = every club the
+// country's club list names (mig 5270, England first), league = its league row's id where one matched.
 Response PyramidController::handleWorld(const Request& request) {
     try {
         auto* db = Database::getInstance();
@@ -424,10 +425,13 @@ Response PyramidController::handleWorld(const Request& request) {
             auto rows = db->query(
                 "SELECT json_build_object('slug', p.slug, 'name', p.name, 'country', c.name, 'country_slug', c.slug, "
                 "  'top_level', p.top_level, 'affiliated', p.affiliated, 'source_url', p.source_url, 'fetched_at', p.fetched_at, "
-                "  'leagues', (SELECT COALESCE(json_agg(json_build_object('gender', l.gender, 'tier', l.tier, "
+                "  'leagues', (SELECT COALESCE(json_agg(json_build_object('id', l.id, 'gender', l.gender, 'tier', l.tier, "
                 "     'level', l.tier + p.top_level - 1, 'name', l.name, 'group', l.group_name, 'wiki', l.wiki_title, "
                 "     'teams', l.team_count, 'src', l.source_url) ORDER BY l.gender, l.tier, l.group_name NULLS FIRST, l.sort_order), '[]') "
-                "     FROM world_pyramid_leagues l WHERE l.pyramid_id = p.id))::text AS j "
+                "     FROM world_pyramid_leagues l WHERE l.pyramid_id = p.id), "
+                "  'clubs', (SELECT COALESCE(json_agg(json_build_object('gender', k.gender, 'name', k.name, 'nick', k.nickname, "
+                "     'wiki', k.wiki_title, 'level', k.level + p.top_level - 1, 'league', k.league_id, 'league_text', k.league_text, "
+                "     'src', k.source_url) ORDER BY k.level, k.name), '[]') FROM world_pyramid_clubs k WHERE k.pyramid_id = p.id))::text AS j "
                 "FROM world_pyramids p JOIN world_countries c ON c.id = p.country_id WHERE p.slug = $1", {want});
             if (rows.empty()) return jsonError(HttpStatus::NOT_FOUND, "no such pyramid");
             out["pyramid"] = json::parse(str(rows[0], "j"), nullptr, false);
