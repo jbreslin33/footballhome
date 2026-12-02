@@ -63,20 +63,32 @@ const CROWD = crowd();
 
 // Then and now (James 12/01 "every generation since 1893 kept this club going. --i like that" · "i like the theme of it
 // happend here" · "the grapich and text on grapic nneds to catch"): the same field drawn twice, the left fading to an old
-// photograph's sepia (1952), the right tonight in colour; dropped 110 px so the line can sit big in the sky.
+// photograph's sepia (1952), the right tonight in colour; dropped 34 px so the line can sit big in the sky.
 function thenAndNow(scene) {
-  return `<g transform="translate(0,110)"><g mask="url(#then)"><g filter="url(#sepia)" opacity="0.9">${scene}</g></g><g mask="url(#now)">${scene}</g></g>`;
+  return `<g transform="translate(0,34)"><g mask="url(#then)"><g filter="url(#sepia)" opacity="0.9">${scene}</g></g><g mask="url(#now)">${scene}</g></g>`;
 }
 function generationsText(v) {
-  const years = ['1893', '1938', '1952', '1967'];
+  // The history in five numbers (James 12/01 "we need to quickly tell the history of the club … 7 US Soccer hall of
+  // famers. x world cup players, 5 national u19 championships etc"): counts as the history exhibit gives them
+  // (frontend/exhibit/lighthouse-history.html) + the 1952 Inquirer clipping.
+  const STATS = [['7', 'HALL OF', 'FAMERS'], ['5', 'NATIONAL', 'U-19 TITLES'], ['2', 'WORLD CUP', 'PLAYERS'],
+                 ['4', 'U.S.', 'OLYMPIANS'], ['1952', 'MAN UNITED', 'PLAYED HERE']];
+  const W = 1080 / STATS.length;
+  const cells = STATS.map(([n, a, b], i) => {
+    const x = W * i + W / 2;
+    return `<text x="${x}" y="866" font-size="${n.length > 2 ? 54 : 70}" font-weight="700" fill="${GOLD}">${n}</text>
+      <text x="${x}" y="892" font-size="16" font-weight="700" letter-spacing="1.5">${a}</text>
+      <text x="${x}" y="911" font-size="16" font-weight="700" letter-spacing="1.5">${b}</text>`
+      + (i ? `<rect x="${W * i - 1}" y="816" width="2" height="104" fill="${GOLD}" opacity="0.5"/>` : '');
+  }).join('');
   return `<g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
     <text x="540" y="104" font-size="70" font-weight="700" letter-spacing="3">EVERY GENERATION</text>
     <text x="540" y="232" font-size="134" font-weight="700" letter-spacing="4" fill="${GOLD}">SINCE 1893</text>
     <text x="540" y="306" font-size="60" font-weight="700" letter-spacing="2">KEPT THIS CLUB GOING.</text>
-    <rect x="0" y="866" width="1080" height="58" fill="${NAVY}"/>
-    <rect x="0" y="866" width="1080" height="5" fill="${GOLD}"/><rect x="0" y="919" width="1080" height="5" fill="${GOLD}"/>
-    <text x="540" y="906" font-size="30" font-weight="700" letter-spacing="6" fill="${GOLD}">${years.join('  ·  ')}  ·  <tspan fill="#fff">2027: YOU</tspan></text>
-    <text x="540" y="964" font-size="28" font-weight="700" letter-spacing="3">IT HAPPENED HERE. NOW IT’S YOUR TURN.</text>
+    <rect x="0" y="804" width="1080" height="126" fill="${NAVY}" opacity="0.94"/>
+    <rect x="0" y="804" width="1080" height="4" fill="${GOLD}"/><rect x="0" y="926" width="1080" height="4" fill="${GOLD}"/>
+    ${cells}
+    <text x="540" y="966" font-size="26" font-weight="700" letter-spacing="3">IT HAPPENED HERE. NOW IT\u2019S YOUR TURN.</text>
     <rect x="210" y="984" width="660" height="60" rx="30" fill="${GOLD}"/>
     <text x="540" y="1024" font-size="27" font-weight="700" letter-spacing="2" fill="#0a1628">FIRST MEETING · SAT JAN 9 · THE BARN</text>
   </g>`;
