@@ -254,6 +254,39 @@ class GameCenterEligibility {
   //              view-as and the #my door too)
   // The post never carries it — only the live card (live = true) asks.
   // Words: eligibility tiers lineup_note_practice / lineup_note_dues (mig 1299).
+  _weekGameBits(playerId) {
+    const games = (this.weekGames || {})[String(playerId)];
+    if (!Array.isArray(games) || games.length < 2) return [];
+    GameCenterEligibility._blinkCss();
+    const starts = games.filter(g => g.role === 'start').length;
+    const red = starts >= 2;
+    // Only the OTHER games on this card (owner 12/02 "obvoisly we don't neeed
+    // apsl flags on apsl and liga 1 flags on liga grphic"); red still weighs
+    // this game's role too.
+    const out = games.filter(g => !g.this).map(g => {
+      const text = this._eligCopy(g.role === 'start' ? 'lineup_note_week_start' : 'lineup_note_week_bench', { team: g.label })
+        || `${g.label} ${g.role}`;
+      return red
+        ? `<span class="fh-blink-red" style="color:#fff;background:#dc2626;border-radius:4px;padding:0 4px;">${this.escapeHtml(text)}</span>`
+        : `<span style="color:#4ade80;">${this.escapeHtml(text)}</span>`;
+    });
+    for (const g of games.filter(x => x.overlap)) {
+      const hhmm = g.time ? new Date(`2000-01-01T${g.time}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+      const text = this._eligCopy('lineup_note_week_clash', { team: g.label, time: hhmm }) || `CLASH ${g.label} ${hhmm}`;
+      out.push(`<span class="fh-blink-red" style="flex-basis:100%;color:#fff;background:#b91c1c;border:2px solid #fecaca;border-radius:5px;padding:1px 6px;font-size:13px;font-weight:900;letter-spacing:0.5px;">🔴 ${this.escapeHtml(text)}</span>`);
+    }
+    return out;
+  }
+
+  // One shared keyframe for the blinking warnings (added to <head> once).
+  static _blinkCss() {
+    if (document.getElementById('fh-blink-red-css')) return;
+    const st = document.createElement('style');
+    st.id = 'fh-blink-red-css';
+    st.textContent = '@keyframes fhBlinkRed{0%,100%{opacity:1}50%{opacity:0.25}}.fh-blink-red{animation:fhBlinkRed 1s ease-in-out infinite;}';
+    document.head.appendChild(st);
+  }
+
   _lineupNote(playerId) {
     const bits = [];
     // Under every name for every viewer (owner 11/18 "if we can show
@@ -263,6 +296,14 @@ class GameCenterEligibility {
     // Dues: below.
     // Men's games add the practice week first (MensGameScreen._practiceNoteBits).
     bits.push(...this._practiceNoteBits(playerId));
+    // ⚠ His games this week (mig 5302; owner 12/02 "they should show apsl
+    // bench, apsl start, liga 1 bench, liga 1 start. on their card" · "if apsl
+    // start and they are liga 1 start both are red. if apsl start and liga 1
+    // bench it can be green" · "they should flash blink red").  Starting two →
+    // every tag blinks red; one start + bench → green; games overlapping in
+    // time → a bigger blinking CLASH.  Live card only (notes are never drawn
+    // on the Instagram post).
+    bits.push(...this._weekGameBits(playerId));
     // ⬇ call-down (mig 1527, owner 11/19 "flag them as call downs"): On
     // Roster only for APSL — counts toward the league's 2 per game.
     // ⛔ Not On Roster (mig 1528, owner 11/19 "if your not on roster then it

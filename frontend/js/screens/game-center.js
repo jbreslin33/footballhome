@@ -1491,6 +1491,8 @@ class GameCenterScreen extends EventScreen {
       const carpoolPromise = this._loadCarpool();
       // 🎯 Match plan is for everyone on the game too (mig 966).
       const matchPlanPromise = this.matchPlanPanel.load();
+      // ⚠ Every game each player is in this week, for the card notes (mig 5302).
+      const weekGamesPromise = this._loadWeekGames();
 
       const [rosterResults, detailsData] = await Promise.all([
         Promise.all(rosterTeamIds.map(id =>
@@ -1500,6 +1502,7 @@ class GameCenterScreen extends EventScreen {
         officialRosterPromise,
         carpoolPromise,
         matchPlanPromise,
+        weekGamesPromise,
       ]);
 
       // A player on two of the game's teams keeps the first team's row.
@@ -3005,6 +3008,19 @@ class GameCenterScreen extends EventScreen {
   // then there should be on game center a quick send registration link
   // for apsl or casa").  The server picks the league's form and fills its
   // link; a league with no form answers an empty list.
+  // ⚠ GET /api/eligibility/week-games/:matchId → this.weekGames
+  // { "<playerId>": [{label, role, this, overlap, time}] } — players in 2+
+  // games this Mon–Sun week (mig 5302); _lineupNote draws them on the card.
+  async _loadWeekGames() {
+    this.weekGames = {};
+    if (!this.matchId) return;
+    try {
+      const res = await this.auth.fetch(`/api/eligibility/week-games/${this.matchId}`);
+      const body = res.ok ? await res.json() : null;
+      this.weekGames = (body && body.players) || {};
+    } catch (_) { this.weekGames = {}; }
+  }
+
   async _loadRegGaps() {
     const id = this._fhEventId();
     if (!id) { this.regGaps = null; return; }

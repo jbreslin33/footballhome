@@ -1,4 +1,5 @@
 #include "EligibilityController.h"
+#include "../third_party/json.hpp"
 #include "JobsController.h"
 #include "../core/Crypto.h"
 #include "../models/StarterCriteria.h"
@@ -34,6 +35,16 @@ void EligibilityController::registerRoutes(Router& router, const std::string& pr
         return this->handleGetMatchLineup(request);
     });
     
+    // GET /api/eligibility/week-games/:matchId — every player in this game's
+    // lineup who is ALSO in another game's lineup the same Mon–Sun week, with
+    // his role in each (owner 12/02 "a flag label if like a plaeyr is starting
+    // liga 1 and apsl … even if they don't overlap we try not to do that" ·
+    // "if they over lap then its even bigger diff warnign" · "they should show
+    // apsl bench, apsl start, liga 1 bench, liga 1 start. on their card").
+    router.get(prefix + "/week-games/:matchId", [this](const Request& request) {
+        return this->handleGetWeekGames(request);
+    });
+
     // PUT /api/eligibility/lineup/:matchId - Save match lineup
     router.put(prefix + "/lineup/:matchId", [this](const Request& request) {
         return this->handleSaveMatchLineup(request);
@@ -1270,4 +1281,65 @@ std::string EligibilityController::createJsonResponse(bool success, const std::s
     if (!data.empty()) json << ",\"data\":" << data;
     json << "}";
     return json.str();
+}
+
+// ============================================================================
+// GET /api/eligibility/week-games/:matchId  (mig 5302)
+// { players: { "<playerId>": [ {match_id, label, role: start|bench, date,
+//   time, this, overlap} … ] }, overlap_hours }.  Only players in 2+ games
+// that week; games oldest first.  overlap = same day as this game and the
+// kick-offs within lineup_week_policy.overlap_hours of each other.
+// ============================================================================
+Response EligibilityController::handleGetWeekGames(const Request& request) {
+    std::string matchId = extractIdFromPath(request.getPath(), "/api/eligibility/week-games/(\\d+)");
+    if (matchId.empty())
+        return Response(HttpStatus::BAD_REQUEST, createJsonResponse(false, "Match ID is required"));
+    if (extractUserIdFromToken(request).empty())
+        return Response(HttpStatus::UNAUTHORIZED, createJsonResponse(false, "Authentication required"));
+    try {
+        const auto rows = db_->query(R"SQL(
+            WITH pol AS (SELECT COALESCE((SELECT overlap_hours FROM lineup_week_policy WHERE id = 1), 3)::float8 AS h),
+            me AS (SELECT id, match_date, match_time FROM matches WHERE id = $1::int),
+            sel AS (   -- every start/bench row that week, any team
+                SELECT ml.player_id, m.id AS match_id, m.match_date, m.match_time,
+                       CASE WHEN ml.is_starter THEN 'start' ELSE 'bench' END AS role,
+                       COALESCE(NULLIF(regexp_replace(COALESCE(t.label, ''), '^[^A-Za-z]+', ''), ''), t.short_label, t.name) AS label
+                  FROM match_lineups ml
+                  JOIN matches m ON m.id = ml.match_id
+                  JOIN teams t   ON t.id = ml.team_id
+                  JOIN me ON date_trunc('week', m.match_date) = date_trunc('week', me.match_date)
+                 WHERE ml.is_starter OR ml.zone = 'bench'),
+            mine AS (SELECT DISTINCT player_id FROM sel WHERE match_id = $1::int),
+            multi AS (SELECT s.player_id FROM sel s JOIN mine USING (player_id)
+                       GROUP BY s.player_id HAVING COUNT(DISTINCT s.match_id) > 1)
+            SELECT s.player_id, s.match_id, s.label, s.role,
+                   TO_CHAR(s.match_date, 'YYYY-MM-DD') AS d,
+                   COALESCE(TO_CHAR(s.match_time, 'HH24:MI'), '') AS t,
+                   (s.match_id = me.id) AS this_game,
+                   (s.match_id <> me.id AND s.match_date = me.match_date
+                     AND s.match_time IS NOT NULL AND me.match_time IS NOT NULL
+                     AND ABS(EXTRACT(EPOCH FROM (s.match_time - me.match_time))) / 3600.0 < pol.h) AS overlap,
+                   pol.h
+              FROM sel s JOIN multi USING (player_id) CROSS JOIN me CROSS JOIN pol
+             ORDER BY s.player_id, s.match_date, s.match_time NULLS LAST, s.match_id
+        )SQL", {matchId});
+        nlohmann::json players = nlohmann::json::object();
+        double h = 3;
+        for (const auto& r : rows) {
+            h = r["h"].as<double>();
+            players[r["player_id"].c_str()].push_back({
+                {"match_id", r["match_id"].as<long long>()},
+                {"label",    r["label"].c_str()},
+                {"role",     r["role"].c_str()},
+                {"date",     r["d"].c_str()},
+                {"time",     r["t"].c_str()},
+                {"this",     r["this_game"].as<bool>()},
+                {"overlap",  r["overlap"].as<bool>()},
+            });
+        }
+        return Response(HttpStatus::OK, nlohmann::json{{"players", players}, {"overlap_hours", h}}.dump());
+    } catch (const std::exception& e) {
+        std::cerr << "❌ week-games: " << e.what() << std::endl;
+        return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJsonResponse(false, "Failed to load week games"));
+    }
 }

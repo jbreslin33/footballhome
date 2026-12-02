@@ -18,6 +18,7 @@ private:
     Response handleGetMatchLineup(const Request& request);
     Response handleSaveMatchLineup(const Request& request);
     Response handleGetLineupMetadata(const Request& request);
+    Response handleGetWeekGames(const Request& request);   // mig 5302
     Response handleSaveLineupMetadata(const Request& request);
     Response handleGetPositions(const Request& request);
 
