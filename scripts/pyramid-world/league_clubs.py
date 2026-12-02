@@ -56,13 +56,14 @@ def step(label):
 
 CLUBCOL = re.compile(r'^(club|clubs|team|teams|club name|team name|name|member clubs?|institution|school|university|college)$', re.I)
 BADHEAD = re.compile(r'season|winner|champion|runner|year|period|sponsor|titles|seasons|record|'
-                     r'office|tenure|born|nationality|role|appointed|chair|manager|coach|player|president', re.I)   # people, not clubs
+                     r'office|tenure|born|nationality|role|appointed|chair|manager|coach|player|president|'
+                     r'gold|silver|bronze|participation|^seas|^ssn|^s$|league wins', re.I)   # people; all-time / medal tables   # people, not clubs
 BADSECT = re.compile(r'champion|winner|title|histor|former|sponsor|record|honour|statistic|season|attendance|'
                      r'stadi|venue|ground|cup final|top scorer|award|kit|broadcast|founding|defunct|past|previous|'
                      r'see also|reference|youth|reserve|veteran|vets|under[- ]?\d|u\d\d|financ|accounts|wage|no longer|disband|futsal|'
                      r'walking|small[- ]sided|sunday|associate|affiliate|future|facilit|sports$|grade|expansion|proposed|'
                      r'corporate|office|chair|executive|president|personnel|staff|management|governance|board|owner|'
-                     r'manager|coach|player|referee|official', re.I)   # owner 12/02 "lol why is Anthony fry in premier league"
+                     r'manager|coach|player|referee|official|medal|all[- ]time|cities|appearance|participat|ranking|performance', re.I)   # owner 12/02 "lol why is Anthony fry in premier league"
 GENERIC = re.compile(r'^(current )?(member )?(clubs?|teams?|members?|participants?|current season|constitution|'
                      r'league structure|structure|divisions?)$', re.I)
 
@@ -99,6 +100,11 @@ def tables(html, gender='men'):
         if len(clubs) >= 3: out.append((label, clubs))
     return out
 
+GUESS_GENERIC = re.compile(r'^((serie|série|division|divisão|liga|league|group|grupo|premier|first|second|third|fourth|primera|'
+                           r'segunda|tercera|regional|national|super|championship|conference)\b\W*){1,2}(\w{1,3}|one|two|three|four|'
+                           r'north|south|east|west|league|division|liga)?$', re.I)
+WOMENWORD = re.compile(r'women|femin|ladies|girls|frauen|femen|damallsvenskan|dam', re.I)
+
 def candidates(name):
     """The article a league row probably sits in: its name, then shorter and shorter leading parts (≥ 2 words)."""
     ws = name.split()
@@ -110,6 +116,10 @@ def main():
     rows = db("SELECT l.id, p.slug, p.id, l.gender, l.tier, l.name, coalesce(l.wiki_title, ''), coalesce(l.source_url, '') "
               "FROM world_pyramid_leagues l JOIN world_pyramids p ON p.id = l.pyramid_id "
               "WHERE p.slug <> 'usa-ncaa' OR l.tier = 3 ORDER BY p.slug, l.gender, l.tier, l.sort_order")   # NCAA D1/D2 schools: ncaa.py
+    # every article some league links on purpose, by pyramid: a name guess in another pyramid is not its page
+    linked = collections.defaultdict(set)
+    for r in rows:
+        if r[6]: linked[re.sub(r'#.*$', '', r[6])].add(r[1])
     rows = [dict(id=int(r[0]), pyr=r[1], pid=int(r[2]), g=r[3], tier=int(r[4]), name=r[5], wiki=r[6] or None, src=r[7] or None)
             for r in rows if not only or r[1] in only]
     # rows added by an earlier run of this script are rebuilt, not read as anchors
@@ -119,11 +129,26 @@ def main():
     need = [r for r in base_rows if not r['wiki']]
     ex = wiki.existing([c for r in need for c in candidates(r['name'])] + [re.sub(r'#.*$', '', r['wiki']) for r in base_rows if r['wiki']])
     for r in base_rows:   # every article by the page it lands on, so a redirect's spelling is the same league
-        r['wiki'] = ex.get(re.sub(r'#.*$', '', r['wiki'])) if r['wiki'] else next((ex[c] for c in candidates(r['name']) if c in ex), None)
+        if r['wiki']:
+            r['wiki'] = ex.get(re.sub(r'#.*$', '', r['wiki']))
+        else:   # a guess from the name: not a generic name ("Serie C", "Division One"), not another country's league's page
+            guess = next((c for c in candidates(r['name']) if c in ex), None)
+            land = ex.get(guess) if guess else None
+            if land and (GUESS_GENERIC.match(guess) or (linked.get(land) or linked.get(guess) or set()) - {r['pyr']}): land = None
+            r['wiki'] = land
     groups = collections.OrderedDict()
     for r in base_rows:
         if r['wiki']: groups.setdefault((r['pid'], r['pyr'], r['g'], re.sub(r'#.*$', '', r['wiki'])), []).append(r)
+    # a women's row linked to the men's league's page (Italy's women's Serie C → "Serie C") would list the men's clubs
+    men_arts = {(k[0], k[3]) for k in groups if k[2] == 'men'}
+    for k in [k for k in groups if k[2] == 'women' and (k[0], k[3]) in men_arts and not WOMENWORD.search(k[3])]:
+        del groups[k]
     out = ['BEGIN;']
+    # everything an earlier run added for these pyramids goes first (a group no longer read leaves nothing behind);
+    # the league-system / club-list rows (deepen.py, clubs.py, ncaa.py) stay
+    for pid in sorted({r['pid'] for r in rows}):
+        for t in ('world_pyramid_clubs', 'world_pyramid_leagues'):
+            out.append(f"DELETE FROM {t} WHERE pyramid_id = {pid} AND source_url ~ '/wiki/' AND source_url !~ '(league_system|List_of)';")
     stats = collections.Counter()
     for gi, ((pid, pyr, g, art), rs) in enumerate(groups.items()):
         print(f'[{gi + 1}/{len(groups)}] {pyr} {art}', file=sys.stderr)
