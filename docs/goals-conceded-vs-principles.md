@@ -552,3 +552,32 @@ his line (real 2.2 m, DFL). 40 matches an arm, all with the cross landing spread
   needs the header read, and with it corner goals stay at ~0 in every arm.
 - Nothing goes on yet. **Next:** (1) who is in the 6–12 m band when a cross comes down, sim v DFL — why neither side's
   outfielders meet it there; (2) why the header read kills corner goals.
+
+**Who is in the box when the cross comes down — the real cause** (12/02; `game/scripts/benchmarks_tracking_cross_drop.py`,
+DFL 7 matches, 133 crosses, v the sim's new `GAME_CROSS_TRACE`, 16 matches an arm):
+
+| at the moment the cross comes down through 2.4 m in the box | real (DFL) | sim, switches off | sim, best switches |
+|---|---:|---:|---:|
+| defenders in the box | **6.8** | 2.1 | 2.4 |
+| attackers in the box | **4.3** | 0.8 | 1.2 |
+| nearest defender to the ball (med) | **1.1 m** | 5.4 m | 3.1 m |
+| nobody within 3 m | **11 %** | 69 % | 46 % |
+| deepest / 2nd / 4th / 6th defender off the line (med) | **5.5 / 6.5 / 8.6 / 11.5 m** | 13.5 / 16.2 / 19.1 / 23.1 m | – |
+| deepest / 2nd / 4th / 6th attacker off the line (med) | **6.2 / 7.5 / 11.7 / 18.2 m** | 17.9 / 20.6 / 28.7 / 36.8 m | – |
+
+And why: **where the cross is hit from** (m off their line; real = StatsBomb PL 15/16 open-play high crosses into the box):
+
+| | 0-6 | 6-12 | 12-18 | 18-24 | 24-30 | 30-36 | 36+ | med |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **real** (5,427) | 19 % | 24 % | 20 % | 19 % | 14 % | 4 % | 0 % | **13.6 m** |
+| sim (149) | 1 % | 7 % | 19 % | 15 % | 19 % | 21 % | 16 % | 26.3 m |
+
+Our crosses are hit from twice as far out. With the ball 25–40 m off their line the defending line is still at the edge of
+the box (the spot table goes by the ball's depth — right for where the ball is), the attackers can't be beyond it (offside),
+so the cross flies over everyone into the space behind and runs on to the keeper. The harness's own lines say the same:
+**free carries in the final third 12.8 a team-match v 56.2 real** (own third 42 v 54, middle 80 v 123), and spells reaching
+18-35 m go on into 0-18 m 40 % of the time v 61 % real (FUNNEL). The man on the ball in the last 35 m releases it too soon —
+he does not carry toward the byline. The keeper switches were treating the symptom.
+
+**Next:** the carry-or-release choice in the final third (real carries 4.4× ours), measured by where crosses are hit from,
+the FUNNEL 18-35 → 0-18 step and the cross-drop table above; then re-measure the keeper's share with the switches off.

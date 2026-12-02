@@ -20,7 +20,8 @@
 // GAME_GOAL_TRACE=<path> (12/01, record only: every executed action, ownership change, restart and goal, one line
 // each, for scripts/benchmarks_sim_goals_vs_real.py — how each sim goal was made, vs PL 2015/16).
 // GAME_KEEPER_TRACE=1 (12/01, record only, stderr "KT": their loose ball in the last 45 m, every 3 ticks — ball, the
-// defending keeper, his orders' why and target).
+// defending keeper, his orders' why and target). GAME_CROSS_TRACE=1 (12/02, record only, stderr "CX": an open-play cross
+// coming down through 2.4 m in the box — the ball and every outfielder: side, where, why).
 
 #include "ai/concepts/TechniqueOf.hpp"
 #include "ai/Brain.hpp"
@@ -902,6 +903,33 @@ int main(int argc, char** argv) {
                                          std::hypot(W.player(j).pos.x.toDouble() - bx, W.player(j).pos.y.toDouble() - b.pos.y.toDouble()),
                                          static_cast<int>(o.why), o.target.x.toDouble(), o.target.y.toDouble());
                         }
+            }
+            // 12/02 GAME_CROSS_TRACE (record only): an open-play cross (a lofted kick the brain ordered as a cross), its first
+            // tick coming down through 2.4 m inside the defending box, after rising past 3 m: the ball and every outfielder
+            // (side, where, his orders' why) — who is there when it comes down, v DFL (benchmarks_tracking_cross_drop.py).
+            if (std::getenv("GAME_CROSS_TRACE")) {
+                static int cx_team = -1; static double cx_top = 0, cx_pz = 0;
+                for (const auto& r : W.actionLog())
+                    if (r.done == core::Done::Kick && r.act == core::Action::LoftedKick && r.restart == core::MatchEventType::FullTime &&
+                        s.lastOrders()[r.slot].why == ai::Why::Cross) { cx_team = W.player(r.slot).team; cx_top = 0; cx_pz = 0; }
+                if (cx_team >= 0 && (b.owner || W.restartTeam() != 0xFF || W.outStage() != 0)) cx_team = -1;
+                if (cx_team >= 0) {
+                    const double bx = b.pos.x.toDouble(), by = b.pos.y.toDouble(), bz = b.pos.z.toDouble(), hx = W.pitchHalfX().toDouble();
+                    cx_top = std::max(cx_top, bz);
+                    const double sgc = cx_team == 0 ? 1 : -1;   // team 0 attacks +x
+                    if (cx_top > 3 && cx_pz > 2.4 && bz <= 2.4) {
+                        if (bx * sgc >= hx - 16.5 && std::fabs(by) <= 20.16) {
+                            std::fprintf(stderr, "CX m%d t%ld ball %.2f %.2f att %d hx %.2f", m, k, bx, by, cx_team, hx);
+                            for (std::uint8_t j = 0; j < N; ++j)
+                                if (!W.isKeeper(j))
+                                    std::fprintf(stderr, " %d,%.2f,%.2f,%d", W.player(j).team, W.player(j).pos.x.toDouble(), W.player(j).pos.y.toDouble(),
+                                                 static_cast<int>(s.lastOrders()[j].why));
+                            std::fprintf(stderr, "\n");
+                        }
+                        cx_team = -1;
+                    }
+                    cx_pz = bz;
+                }
             }
             if (std::getenv("GAME_PLAY_TRACE") && k % 300 == 0)
                 std::fprintf(stderr, "play m%d %lds ball %.1f,%.1f,%.1f v %.1f,%.1f owner %d last %d restart %d out %d lastTouch %d pass_to %d\n", m, k / 30, b.pos.x.toDouble(), b.pos.y.toDouble(), b.pos.z.toDouble(),
