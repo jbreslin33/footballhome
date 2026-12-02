@@ -60,17 +60,30 @@ function crowd() {
 
 const CROWD = crowd();
 
+
+// Then and now (James 12/01 "every generation since 1893 kept this club going. --i like that" · "i like the theme of it
+// happend here" · "the grapich and text on grapic nneds to catch"): the same field drawn twice, the left fading to an old
+// photograph's sepia (1952), the right tonight in colour; dropped 110 px so the line can sit big in the sky.
+function thenAndNow(scene) {
+  return `<g transform="translate(0,110)"><g mask="url(#then)"><g filter="url(#sepia)" opacity="0.9">${scene}</g></g><g mask="url(#now)">${scene}</g></g>`;
+}
+function generationsText(v) {
+  const years = ['1893', '1938', '1952', '1967'];
+  return `<g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
+    <text x="540" y="104" font-size="70" font-weight="700" letter-spacing="3">EVERY GENERATION</text>
+    <text x="540" y="232" font-size="134" font-weight="700" letter-spacing="4" fill="${GOLD}">SINCE 1893</text>
+    <text x="540" y="306" font-size="60" font-weight="700" letter-spacing="2">KEPT THIS CLUB GOING.</text>
+    <rect x="0" y="866" width="1080" height="58" fill="${NAVY}"/>
+    <rect x="0" y="866" width="1080" height="5" fill="${GOLD}"/><rect x="0" y="919" width="1080" height="5" fill="${GOLD}"/>
+    <text x="540" y="906" font-size="30" font-weight="700" letter-spacing="6" fill="${GOLD}">${years.join('  ·  ')}  ·  <tspan fill="#fff">2027: YOU</tspan></text>
+    <text x="540" y="964" font-size="28" font-weight="700" letter-spacing="3">IT HAPPENED HERE. NOW IT’S YOUR TURN.</text>
+    <rect x="210" y="984" width="660" height="60" rx="30" fill="${GOLD}"/>
+    <text x="540" y="1024" font-size="27" font-weight="700" letter-spacing="2" fill="#0a1628">FIRST MEETING · SAT JAN 9 · THE BARN</text>
+  </g>`;
+}
+
 function card(v) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
-  <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030816"/><stop offset="0.55" stop-color="#0d2457"/><stop offset="1" stop-color="#1b3c86"/></linearGradient>
-    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f5a33"/><stop offset="1" stop-color="#0d2d1a"/></linearGradient>
-    <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></linearGradient>
-    <radialGradient id="halo"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.9"/><stop offset="0.25" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></radialGradient>
-    <radialGradient id="flare"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.2" stop-color="${GOLD}" stop-opacity="0.9"/><stop offset="1" stop-color="#ff8a1e" stop-opacity="0"/></radialGradient>
-    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050b1e" stop-opacity="0"/><stop offset="1" stop-color="#050b1e" stop-opacity="0.92"/></linearGradient>
-  </defs>
-  <rect width="1080" height="1080" fill="url(#sky)"/>
+  const scene = `
   <!-- the pitch, running away from the end -->
   <polygon points="250,470 830,470 1180,700 -100,700" fill="url(#grass)"/>
   <g stroke="#e9f2e9" stroke-width="3" fill="none" opacity="0.75">
@@ -88,7 +101,25 @@ function card(v) {
   <!-- two gold flares in the end -->
   <circle cx="190" cy="660" r="70" fill="url(#flare)"/><circle cx="905" cy="650" r="60" fill="url(#flare)"/>
   <g>${CROWD}</g>
+`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030816"/><stop offset="0.55" stop-color="#0d2457"/><stop offset="1" stop-color="#1b3c86"/></linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f5a33"/><stop offset="1" stop-color="#0d2d1a"/></linearGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></linearGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.9"/><stop offset="0.25" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="flare"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.2" stop-color="${GOLD}" stop-opacity="0.9"/><stop offset="1" stop-color="#ff8a1e" stop-opacity="0"/></radialGradient>
+    <filter id="sepia"><feColorMatrix type="matrix" values="0.39 0.77 0.19 0 0.04  0.35 0.69 0.17 0 0.02  0.27 0.53 0.13 0 0  0 0 0 1 0"/></filter>
+    <linearGradient id="thenG" x1="0" y1="0" x2="1" y2="0"><stop offset="0.38" stop-color="#fff"/><stop offset="0.62" stop-color="#000"/></linearGradient>
+    <linearGradient id="nowG" x1="0" y1="0" x2="1" y2="0"><stop offset="0.38" stop-color="#000"/><stop offset="0.62" stop-color="#fff"/></linearGradient>
+    <mask id="then" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080"><rect width="1080" height="1080" fill="url(#thenG)"/></mask>
+    <mask id="now" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1080"><rect width="1080" height="1080" fill="url(#nowG)"/></mask>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050b1e" stop-opacity="0"/><stop offset="1" stop-color="#050b1e" stop-opacity="0.92"/></linearGradient>
+  </defs>
+  <rect width="1080" height="1080" fill="url(#sky)"/>
+  ${v.layout === 'generations' ? thenAndNow(scene) : scene}
   <rect x="0" y="660" width="1080" height="420" fill="url(#fade)"/>
+  ${v.layout === 'generations' ? generationsText(v) : `
   <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
     <text x="540" y="96" font-size="24" font-weight="700" letter-spacing="7" fill="${GOLD}">LIGHTHOUSE FIELD · FRONT &amp; ERIE · SINCE 1893</text>
     <text x="540" y="862" font-size="${v.size}" font-weight="700" letter-spacing="2">${v.headline}</text>
@@ -97,6 +128,7 @@ function card(v) {
     <rect x="210" y="984" width="660" height="60" rx="30" fill="${GOLD}"/>
     <text x="540" y="1024" font-size="27" font-weight="700" letter-spacing="2" fill="#0a1628">FIRST MEETING · SAT JAN 9 · THE BARN</text>
   </g>
+`}
   <rect width="1080" height="12" fill="${GOLD}"/><rect y="1068" width="1080" height="12" fill="${GOLD}"/>
 </svg>`;
 }
@@ -104,6 +136,7 @@ function card(v) {
 // The match-night scene's ads (James 12/01 "need both ads and maybe more as proposasl so we can pick best one" ·
 // "so maybe take a bunch of shots lol").  Each = an ad_drafts row / create-ad.js key; caption in message_templates.
 const VARIANTS = [
+  { file: 'supporters-generations-ad.png', layout: 'generations' },
   { file: 'supporters-imagine-ad.png', size: 118, headline: 'IMAGINE IT.',
     sub: 'LIGHTHOUSE vs. A PRO CLUB · U.S. OPEN CUP', proof: 'MANCHESTER UNITED PLAYED HERE IN 1952' },
   { file: 'supporters-here-before-ad.png', size: 92, headline: 'IT HAPPENED HERE.',

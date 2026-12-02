@@ -148,6 +148,10 @@ const VARIANTS = [
   { file: 'supporters-ad.png', headline: 'YOUR LOCAL CLUB.', lines: HOODS },
   { file: 'supporters-saturday-ad.png', headline: 'SATURDAY NIGHT.', size: 80, lineSize: 24,
     lines: ['YOUR LOCAL CLUB · YOUR NEIGHBOURS · A GAME ON', 'SECOND SATURDAY OF EVERY MONTH · 7 PM · FREE'] },
+  // James 12/01 "should we be NEW SOCCER CLUB Supporters goupr forming?" · "in PHILADELPHIA?": the news is the group
+  // forming — the club is the old one.
+  { file: 'supporters-forming-ad.png', headline: 'NOW FORMING.', size: 86, lineSize: 26,
+    lines: ['A PHILADELPHIA SUPPORTERS\u2019 GROUP', 'NOT A NEW CLUB: THE OLDEST ONE'] },
   { file: 'supporters-your-turn-ad.png', headline: '1893. YOUR TURN.', size: 80, lineSize: 24,
     lines: ['EVERY GENERATION KEPT THIS CLUB GOING', 'NOW IT\u2019S YOURS · A SUPPORTERS\u2019 GROUP STARTS HERE'] },
 ];
