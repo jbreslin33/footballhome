@@ -75,6 +75,7 @@ class TuitionScreen extends Screen {
             { id: 'members',      label: '👥 Members' },
             { id: 'transactions', label: '🧾 Transactions' },
             { id: 'queue',        label: '🚩 Charge Queue' },
+            { id: 'bounced',      label: this._monthCopy('bounced_pill', '↩️ Bounced bank') },
           ], this.view, 'pay-view')}
         </div>
 
@@ -108,6 +109,7 @@ class TuitionScreen extends Screen {
 
         <!-- Charge-flag queue view (Phase 2) -->
         <div id="pay-queue" style="display:none;"></div>
+        <div id="pay-bounced" style="display:none;"></div>
 
         <!-- Transactions view (raw ledger) -->
         <div id="pay-table-wrap" style="display:none; overflow:auto; border:1px solid var(--border-color, #374151); border-radius:6px;">
@@ -639,12 +641,15 @@ class TuitionScreen extends Screen {
   switchView(view) {
     if (!view || this.view === view) return;
     this.view = view;
+    const bv = this.find('#pay-bounced');
+    if (bv && view !== 'bounced') bv.style.display = 'none';
     this.paintViewButtons();
     this.loadCurrent();
   }
 
   // ── Loader dispatch ─────────────────────────────────────────────────
   loadCurrent() {
+    if (this.view === 'bounced') return this.loadBounced();   // club-wide, not per section
     // "All" is a client-side aggregation: kick off the four
     // per-category loads (each idempotent — reuses cached data) and
     // render whenever the last one lands.  Rendering is safe even
@@ -666,6 +671,7 @@ class TuitionScreen extends Screen {
   }
 
   rerender() {
+    if (this.view === 'bounced')      return this.renderBounced();
     if (this.view === 'members')      return this.renderMembers();
     if (this.view === 'transactions') return this.renderTransactions();
     if (this.view === 'queue')        return this.renderQueue();
@@ -2272,6 +2278,61 @@ class TuitionScreen extends Screen {
       if (this.membersByTab[k] == null) continue;   // never loaded — leave for on-demand
       this.loadMembers(k).then(() => { if (window.PlayerSheet) PlayerSheet.refresh(); }).catch(() => {});
     }
+  }
+
+  // ── ↩️ Bounced bank (owner 12/02 "can we get list of failed bank payments
+  // in money? as a pill? n chrono order") ─────────────────────────────
+  // Bank (ACH) payments LA later took back — the bank returned them.  Rows
+  // from GET /api/payments/bounced (person_payments_la_dropped), oldest
+  // first, club-wide (section pills don't apply).  Words: payments_overview
+  // bounced_* rows (mig 5301).
+  async loadBounced() {
+    if (!this.bounced) this.showStatus(this._monthCopy('bounced_loading', 'Loading bounced bank payments…'));
+    try {
+      const res = await this.auth.fetch('/api/payments/bounced');
+      if (!res.ok) throw new Error((await res.text()).slice(0, 200) || `HTTP ${res.status}`);
+      this.bounced = (await res.json()).bounced || [];
+      if (this.view === 'bounced') this.renderBounced();
+    } catch (err) {
+      if (this.view === 'bounced') this.showError(err.message);
+    }
+  }
+
+  renderBounced() {
+    const rows = this.bounced;
+    if (!rows) return this.showStatus(this._monthCopy('bounced_loading', 'Loading bounced bank payments…'));
+    for (const id of ['#pay-status', '#pay-error', '#pay-members', '#pay-table-wrap', '#pay-queue', '#pay-status-chips']) {
+      const el = this.find(id); if (el) el.style.display = 'none';
+    }
+    const esc = (v) => this.escape(v == null ? '' : String(v));
+    const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+    const q = this.search;
+    const shown = rows.filter((r) => !q || [r.member, r.payer, r.program_name].join(' ').toLowerCase().includes(q));
+    const total = shown.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+    const people = new Set(shown.map((r) => r.person_id || r.payer)).size;
+    const sum = this.find('#pay-summary');
+    sum.style.display = 'flex';
+    sum.innerHTML = esc(this._monthCopy('bounced_summary', `${shown.length} bounced · ${this.fmtMoney(total)} · ${people} members`,
+      { n: shown.length, total: this.fmtMoney(total), people }));
+    const bv = this.find('#pay-bounced');
+    bv.style.display = '';
+    if (!shown.length) {
+      bv.innerHTML = `<p style="opacity:0.7;">${esc(this._monthCopy('bounced_empty', 'No bounced bank payments. ✓'))}</p>`;
+      return;
+    }
+    const th = (t, right) => `<th style="padding:6px 10px; text-align:${right ? 'right' : 'left'}; font-size:0.78rem; opacity:0.75;">${esc(t)}</th>`;
+    bv.innerHTML = `<p style="font-size:0.82rem; opacity:0.8; margin:0 0 8px;">${esc(this._monthCopy('bounced_note',
+        'Bank payments LeagueApps recorded and then took back: the bank returned them. Oldest first. Due = what LA says the member owes now.'))}</p>
+      <div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.86rem;">
+        <thead><tr>${th(this._monthCopy('bounced_col_tried', 'Tried'))}${th(this._monthCopy('bounced_col_member', 'Member'))}${th(this._monthCopy('bounced_col_payer', 'Paid by'))}${th(this._monthCopy('bounced_col_amount', 'Amount'), true)}${th(this._monthCopy('bounced_col_gone', 'Taken back'))}${th(this._monthCopy('bounced_col_due', 'Due now'), true)}</tr></thead>
+        <tbody>${shown.map((r) => `<tr style="border-bottom:1px solid var(--border-color, #374151);">
+          <td style="padding:6px 10px; white-space:nowrap;">${esc(day(r.paid_at))}</td>
+          <td style="padding:6px 10px;">${r.person_id ? `<a href="#person/${Number(r.person_id)}" style="color:inherit;">${esc(r.member || '—')}</a>` : `<span style="opacity:0.8;">${esc(r.program_name || '—')}</span>`}</td>
+          <td style="padding:6px 10px; opacity:0.85;">${esc(r.payer)}</td>
+          <td style="padding:6px 10px; text-align:right; font-weight:700; color:#fca5a5;">${esc(this.fmtMoney(r.amount))}</td>
+          <td style="padding:6px 10px; white-space:nowrap; opacity:0.75;">${esc(day(r.dropped_at))}</td>
+          <td style="padding:6px 10px; text-align:right; font-weight:700;">${r.due_usd == null ? '—' : esc(this.fmtMoney(r.due_usd))}${Number(r.months_overdue) > 0 ? ` <span style="opacity:0.7; font-weight:600;">· ${esc(this._monthCopy('bounced_months', `${r.months_overdue} mo behind`, { n: r.months_overdue }))}</span>` : ''}</td>
+        </tr>`).join('')}</tbody></table></div>`;
   }
 
   // ── Transactions view (raw ledger — pre-existing behaviour) ─────────

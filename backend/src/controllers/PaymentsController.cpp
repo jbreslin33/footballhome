@@ -172,6 +172,58 @@ void PaymentsController::registerRoutes(Router& router, const std::string& prefi
         return this->handleStanding(req);
     });
 
+    // GET /api/payments/bounced — ↩️ bank payments LA took back (owner 12/02
+    // "can we get list of failed bank payments in money? as a pill? n chrono
+    // order", after Jesueth Arce Jimenez's parent's 12 bank tries all bounced).
+    // A bank (ACH) payment LA later stops returning = the bank sent it back;
+    // the 6-hourly reconcile moves those rows to person_payments_la_dropped
+    // (mig 1370).  Oldest try first.  DB only, no LA call.
+    router.get(prefix + "/bounced", [this](const Request& req) {
+        if (!requireAdminLevel(req, {"club", "super"})) return errorResponse(denialStatus(req), "Unauthorized");
+        nlohmann::json out = nlohmann::json::array();
+        auto* db = Database::getInstance();
+        const auto rows = db->query(R"SQL(
+            SELECT d.id,
+                   d.row_data->>'paid_at'                       AS paid_at,
+                   TO_CHAR(d.dropped_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS dropped_at,
+                   COALESCE(d.row_data->>'amount', '0')          AS amount,
+                   COALESCE(d.row_data->>'txn_type', '')         AS txn_type,
+                   TRIM(COALESCE(d.row_data->>'first_name', '') || ' ' || COALESCE(d.row_data->>'last_name', '')) AS payer,
+                   COALESCE(d.row_data->>'program_name', '')     AS program_name,
+                   m.person_id,
+                   TRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')) AS member,
+                   p.la_user_id                                  AS member_la_user_id,
+                   (m.la_amount_owed_cents - m.la_amount_paid_cents) AS due_cents,
+                   m.months_overdue
+              FROM person_payments_la_dropped d
+              LEFT JOIN LATERAL (
+                   SELECT x.person_id, x.la_amount_owed_cents, x.la_amount_paid_cents, x.months_overdue
+                     FROM person_la_memberships x
+                    WHERE x.la_registration_id::text = d.row_data->>'la_registration_id'
+                    ORDER BY x.ended_at IS NULL DESC, x.id DESC LIMIT 1) m ON true
+              LEFT JOIN persons p ON p.id = m.person_id
+             ORDER BY d.row_data->>'paid_at', d.id
+        )SQL");
+        for (const auto& r : rows) {
+            auto str = [&](const char* c) { return r[c].is_null() ? std::string{} : std::string(r[c].c_str()); };
+            out.push_back({
+                {"id",           r["id"].as<long long>()},
+                {"paid_at",      str("paid_at")},
+                {"dropped_at",   str("dropped_at")},
+                {"amount",       std::atof(str("amount").c_str())},
+                {"txn_type",     str("txn_type")},
+                {"payer",        str("payer")},
+                {"program_name", str("program_name")},
+                {"person_id",    r["person_id"].is_null() ? nlohmann::json(nullptr) : nlohmann::json(r["person_id"].as<long long>())},
+                {"member",       str("member")},
+                {"member_la_user_id", str("member_la_user_id")},
+                {"due_usd",      r["due_cents"].is_null() ? nlohmann::json(nullptr) : nlohmann::json(r["due_cents"].as<long long>() / 100.0)},
+                {"months_overdue", r["months_overdue"].is_null() ? 0 : r["months_overdue"].as<int>()},
+            });
+        }
+        return jsonResponse(nlohmann::json{{"bounced", out}}.dump());
+    });
+
     // POST /api/payments/members/:regId/next-due
     // Write-only endpoint (operator override).  No LA-derived RENDER on
     // the response body (just {ok:true, laRegistrationId, nextDueAt,
