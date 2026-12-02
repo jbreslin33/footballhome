@@ -273,7 +273,9 @@ class ApslPyramidScreen extends Screen {
     // upsl, lfc; the 🗻 Pyramids menu, mig 1913): opens the spinning pyramid
     // flown to that league (PyramidShapeView._jump).
     // 🌍 Any other name is a country's pyramid (#pyramid/england) or the USA's NCAA (#pyramid/ncaa) — mig 5216.
-    const league = params && params.entity ? String(params.entity).toLowerCase() : null;
+    // A bare #pyramid opens on the APSL (mig 5292, owner 12/02 "pyramid page should defalt to apsl only"); the 🌍
+    // drop-down on the left goes to every other pyramid.
+    const league = params && params.entity ? String(params.entity).toLowerCase() : 'apsl';
     if (league && /^[a-z0-9-]+$/.test(league) && !ApslPyramidScreen.US_CODES.includes(league)) {
       this._goWorld(league, true);
     } else if (league && /^[a-z0-9-]+$/.test(league)) {
