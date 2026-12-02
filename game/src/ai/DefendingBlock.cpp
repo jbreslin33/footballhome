@@ -479,7 +479,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         }
         // [behaviour: keeper_claim_zone]
         // 12/02 (physics.keeper.air_claim_m): a ball in the air (> 1 m) is the keeper's only where he would take it within
-        // air_claim_m of his own line; further out, our first outfielder goes. Real keepers touched 5.5 % of the crosses they
+        // air_claim_m of his own line; further out, our first outfielder goes (none in time: our nearest). Real keepers touched 5.5 % of the crosses they
         // took 9 yd+ out (StatsBomb PL 15/16, 34 of 618); ours met them high and early on the way down, 40-54 % that far out,
         // after 5-8 m runs out to the penalty spot (GAME_KEEPER_TRACE). -1 = off.
         if (params_.keeper_air_claim_m.raw >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
@@ -490,7 +490,9 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
                 for (std::uint8_t j = 0; j < world.playerCount(); ++j)
                     if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
                         (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
-                if (bo >= 0) ch = bo;
+                // 12/02: nobody of ours gets there in the read's horizon — still not his: our nearest outfielder goes (as for a
+                // ball nobody reaches). Before, the keeper kept it and ran 7-10 m out for it (GAME_KEEPER_TRACE, zone at 6 m).
+                ch = bo >= 0 ? bo : nearest(-1);
             }
         }
         // [behaviour: def_contest_high_ball]
