@@ -66,7 +66,7 @@ class PyramidShapeView {
       .sh-rail .lv { width:32px; height:30px; border-radius:8px; font-size:0.85rem; }
       .sh-rail .lv.cup { width:auto; padding:0 7px; font-size:0.7rem; }
       .sh-rail .lv.on { background:#fbbf24; border-color:transparent; color:#0b1220; }
-      .sh-rail .all { width:100%; padding:5px 8px; border-radius:9px; font-size:0.72rem; font-weight:700; margin-top:4px; }
+      .sh-rail .all { width:100%; padding:5px 8px; border-radius:9px; font-size:0.72rem; font-weight:700; margin:0 0 6px; }
       .sh-rail .zm { margin-top:auto; display:flex; gap:5px; }
       .sh-rail .zm button { flex:1; height:32px; border-radius:9px; font-size:1rem; }
       .sh-rail .hint { font-size:0.62rem; opacity:0.6; line-height:1.3; }
@@ -422,9 +422,9 @@ class PyramidShapeView {
       return `<div class="lvs"><span class="h">${esc(this._copy('shape_rail_levels'))}</span>${list.map((x) =>
         `<button class="lv ${x.num == null ? 'cup' : ''} ${this.row === x.row ? 'on' : ''}" data-sh-row="${x.row}">${esc(x.num == null ? this._copy('shape_level_cup') : x.num)}</button>`).join('')}</div>`;
     };
-    return this._railSides(model).map((g) => `<button class="lg ${g.side === on ? 'on' : ''} ${g.shown ? '' : 'off'}" data-sh-side="${g.side}">${esc(g.label)}</button>${g.side === on && g.shown ? lvs(g.side) : ''}`).join('')
-      + `<button class="all" data-sh="fit">${esc(this._copy('shape_rail_all'))}</button>
-      <div class="zm"><button data-sh="out" title="${esc(this._copy('zoom_out'))}">−</button><button data-sh="in" title="${esc(this._copy('zoom_in'))}">+</button></div>
+    // Whole pyramid first (owner 12/02 "put whole pyramind pill at top")
+    return `<button class="all" data-sh="fit">${esc(this._copy('shape_rail_all'))}</button>` + this._railSides(model).map((g) => `<button class="lg ${g.side === on ? 'on' : ''} ${g.shown ? '' : 'off'}" data-sh-side="${g.side}">${esc(g.label)}</button>${g.side === on && g.shown ? lvs(g.side) : ''}`).join('')
+      + `      <div class="zm"><button data-sh="out" title="${esc(this._copy('zoom_out'))}">−</button><button data-sh="in" title="${esc(this._copy('zoom_in'))}">+</button></div>
       <div class="hint">${esc(this._copy('shape_hint_solid'))}</div>`;
   }
   // ── A LEAGUE'S OWN LINK (owner 2026-11-25: "pyramids … choice of all, apsl, usl mls, etc. and each

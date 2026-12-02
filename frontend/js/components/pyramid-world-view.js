@@ -332,10 +332,10 @@ class PyramidWorldView {
     if (!r) return;
     const lvs = (slot) => this._rowsNow.filter((row) => row.cells.some((c) => c.slot === slot))
       .map((row) => `<button class="lv ${this.row === row.level ? 'on' : ''}" data-w3="row" data-row="${row.level}">${esc(row.num)}</button>`).join('');
-    r.innerHTML = this._sidesOn.map((x) => `<button class="lg ${x.slot === this.side ? 'on' : ''}" data-w3="side" data-slot="${x.slot}">${esc(s._copy(`world_${x.g}`))}</button>`
+    // Whole pyramid first (owner 12/02 "put whole pyramind pill at top")
+    r.innerHTML = `<button class="all" data-w3="fit">${esc(s._copy('shape_rail_all'))}</button>` + this._sidesOn.map((x) => `<button class="lg ${x.slot === this.side ? 'on' : ''}" data-w3="side" data-slot="${x.slot}">${esc(s._copy(`world_${x.g}`))}</button>`
       + (x.slot === this.side ? `<div class="lvs"><span class="h">${esc(s._copy('shape_rail_levels'))}</span>${lvs(x.slot)}</div>` : '')).join('')
-      + `<button class="all" data-w3="fit">${esc(s._copy('shape_rail_all'))}</button>
-      <div class="zm"><button data-w3="out" title="${esc(s._copy('zoom_out'))}">−</button><button data-w3="in" title="${esc(s._copy('zoom_in'))}">+</button></div>
+      + `      <div class="zm"><button data-w3="out" title="${esc(s._copy('zoom_out'))}">−</button><button data-w3="in" title="${esc(s._copy('zoom_in'))}">+</button></div>
       <div class="hint">${esc(s._copy('world_hint_3d'))}</div>`;
   }
 
