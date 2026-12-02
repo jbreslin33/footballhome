@@ -143,6 +143,7 @@ class PyramidWorldView {
       .wv-lb li small { opacity:0.55; margin-left:3px; }
       .wv-lb li[hidden], .wv-lb[hidden], .wv-lv[hidden] { display:none; }
       .wv-more { font-size:0.8rem; opacity:0.75; text-align:center; margin-top:8px; }
+      .wv-sec { text-align:center; margin:14px 0 2px; font-size:1rem; font-weight:800; }
       .wv3 { position:relative; height:var(--ap-h, 75vh); min-height:420px; border-radius:12px; overflow:hidden; }`;
   }
 
@@ -160,6 +161,9 @@ class PyramidWorldView {
   }
 
   _leagues(g) { return this.data ? this.data.leagues.filter((l) => l.gender === g) : []; }
+  // the sections this pyramid has (men, women; youth later) and those the All / Men / Women pills show
+  sections() { return ['men', 'women'].filter((g) => this._leagues(g).length); }
+  _shown() { const all = this.sections(), w = this.screen.who || 'all'; return w === 'all' || !all.includes(w) ? all : [w]; }
   _clubs(g) { return this.data && this.data.clubs ? this.data.clubs.filter((c) => c.gender === g) : []; }
 
   // the page title for this pyramid (the bar's .t)
@@ -170,7 +174,7 @@ class PyramidWorldView {
   }
 
   totals() {
-    const ls = this._leagues(this.gender), cs = this._clubs(this.gender);
+    const gs = this._shown(), ls = gs.flatMap((g) => this._leagues(g)), cs = gs.flatMap((g) => this._clubs(g));
     const v = { leagues: ls.length, tiers: new Set(ls.map((l) => l.level)).size, clubs: cs.length.toLocaleString() };
     return this.screen._copy(cs.length ? 'world_totals_clubs' : 'world_totals', v);
   }
@@ -178,20 +182,27 @@ class PyramidWorldView {
   // Men / Women pills (only when the source has both)
   pills() {
     const s = this.screen, esc = (t) => s.escapeHtml(t);
-    const list = ['3d', 'levels'].concat(this._clubs(this.gender).length || this._clubs('men').length ? ['clubs'] : []);
+    const list = ['3d', 'levels'].concat(this.sections().some((g) => this._clubs(g).length) ? ['clubs'] : []);
     const modes = list.map((m) => `<button class="ap-pill ${this.mode === (m === 'levels' ? 'leagues' : m) ? 'on' : ''}" data-wv-m="${m === 'levels' ? 'leagues' : m}">${esc(s._copy(`world_${m}_pill`))}</button>`).join('');
-    // the 3D pyramid carries both: men on the face, women on the back
-    if (this.mode === '3d' || !this._leagues('men').length || !this._leagues('women').length) return modes;
-    return modes + ['men', 'women'].map((g) => `<button class="ap-pill ${this.gender === g ? 'on' : ''}" data-wv-g="${g}">${esc(s._copy(`world_${g}`))}</button>`).join('');
+    return modes + s._whoPills(this.sections());
   }
+
 
   html() {
     const s = this.screen, esc = (t) => s.escapeHtml(t == null ? '' : String(t));
     if (this.err) return `<div class="error">${esc(this.err)}</div>`;
     if (!this.data) return `<div class="loading">${esc(s._copy('world_loading', { country: this.slug }))}</div>`;
+    if (this.mode === '3d' && this.data.leagues.length) return `<div class="wv3"><div class="sh-stage"></div><div class="sh-rail"></div></div>`;
+    // Levels / Clubs: each section shown (All = men, then women), its own heading when there are two
+    const gs = this._shown();
+    if (gs.length < 2) { this.gender = gs[0] || this.gender; return this._html2d(); }
+    return gs.map((g) => { this.gender = g; return `<h3 class="wv-sec">${esc(s._copy(`world_${g}`))}</h3>${this._html2d()}`; }).join('');
+  }
+
+  _html2d() {
+    const s = this.screen, esc = (t) => s.escapeHtml(t == null ? '' : String(t));
     const ls = this._leagues(this.gender);
     if (!ls.length && !this.data.leagues.length) return `<div class="fc-none">${esc(s._copy('world_empty', { country: this.data.country }))}</div>`;
-    if (this.mode === '3d') return `<div class="wv3"><div class="sh-stage"></div><div class="sh-rail"></div></div>`;
     if (!ls.length) return `<div class="fc-none">${esc(s._copy('world_empty', { country: this.data.country }))}</div>`;
     const clubs = this._clubs(this.gender);
     const byLeague = new Map();
@@ -251,7 +262,7 @@ class PyramidWorldView {
   // wording). A banner over each side's top level, the crown over the apex.
   _rows() {
     const s = this.screen, d = this.data, rows = [], banners = new Map();
-    const genders = ['men', 'women'].filter((g) => this._leagues(g).length);
+    const genders = this._shown();
     const levels = [...new Set(d.leagues.map((l) => l.level))].sort((a, b) => a - b);
     const slot = { men: 0, women: 2 };
     levels.forEach((lv, i) => {
@@ -275,7 +286,7 @@ class PyramidWorldView {
     rows.forEach((r, i) => { r.level = i; r.cells.forEach((c) => { c.level = i; }); });
     for (const [g, b] of banners) b.first.banner = s._copy('world_side_header', { side: s._copy(`world_${g}`), leagues: b.leagues, clubs: b.clubs.toLocaleString(), levels: b.levels });
     const all = [...banners.values()];
-    this._crown = [s._copy('world_crown', { country: d.country, levels: levels.length, leagues: all.reduce((a, b) => a + b.leagues, 0), clubs: all.reduce((a, b) => a + b.clubs, 0).toLocaleString() })];
+    this._crown = [s._copy('world_crown', { country: d.country, levels: rows.length, leagues: all.reduce((a, b) => a + b.leagues, 0), clubs: all.reduce((a, b) => a + b.clubs, 0).toLocaleString() })];
     this._sidesOn = genders.map((g) => ({ g, slot: slot[g] }));
     return rows;
   }
@@ -344,8 +355,10 @@ class PyramidWorldView {
   // the club search: hide clubs that don't match, then empty boxes and levels
   filter(q) {
     this.q = q;
-    const t = q.trim().toLowerCase(), root = this.screen.find('.wv');
-    if (!root) return;
+    const t = q.trim().toLowerCase();
+    this.screen.findAll('.wv').forEach((root) => this._filterIn(root, t));
+  }
+  _filterIn(root, t) {
     root.querySelectorAll('.wv-lb li').forEach((li) => { li.hidden = !!t && !li.dataset.n.includes(t); });
     root.querySelectorAll('.wv-lb').forEach((b) => { b.hidden = !!t && !b.querySelector('li:not([hidden])'); });
     root.querySelectorAll('.wv-lv').forEach((v) => { v.hidden = !!t && !v.querySelector('.wv-lb:not([hidden])'); });

@@ -35,8 +35,8 @@ NUM = {'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5', 'six': '6
        'nine': '9', 'ten': '10', 'eleven': '11', 'twelve': '12', 'first': '1', 'second': '2', 'third': '3',
        'fourth': '4', 'fifth': '5', 'sixth': '6', 'seventh': '7', 'eighth': '8', 'ninth': '9', 'tenth': '10',
        '1st': '1', '2nd': '2', '3rd': '3', '4th': '4', '5th': '5', '6th': '6', '7th': '7', '8th': '8', 'i': '1',
-       'ii': '2', 'iii': '3', 'iv': '4', 'v': '5'}
-DROP = {'division', 'league', 'football', 'association', 'the', 'and', 'of', 'fc', 'afc', 'soccer', 'district', 'section'}
+       'ii': '2', 'iii': '3', 'iv': '4', 'v': '5', 'premiership': 'premier', 'prem': 'premier'}
+DROP = {'division', 'div', 'divn', 'league', 'football', 'association', 'the', 'and', 'of', 'fc', 'afc', 'soccer', 'district', 'section'}
 REGION = {'north', 'south', 'east', 'west', 'central', 'northern', 'southern', 'eastern', 'western', 'northeast',
           'northwest', 'southeast', 'southwest', 'a', 'b', 'c', 'd', 'e', 'f', 'group', 'mid'}
 
@@ -58,11 +58,12 @@ CLUBCOL = re.compile(r'^(club|clubs|team|teams|club name|team name|name|member c
 BADHEAD = re.compile(r'season|winner|champion|runner|year|period|sponsor|titles|seasons|record', re.I)
 BADSECT = re.compile(r'champion|winner|title|histor|former|sponsor|record|honour|statistic|season|attendance|'
                      r'stadi|venue|ground|cup final|top scorer|award|kit|broadcast|founding|defunct|past|previous|'
-                     r'see also|reference|youth|women|reserve league|u\d\d|under-\d', re.I)
+                     r'see also|reference|youth|reserve|veteran|vets|under[- ]?\d|u\d\d|financ|accounts|wage|no longer|disband|futsal|'
+                     r'walking|small[- ]sided|sunday|associate|affiliate|future|facilit|sports$|grade|expansion|proposed', re.I)
 GENERIC = re.compile(r'^(current )?(member )?(clubs?|teams?|members?|participants?|current season|constitution|'
                      r'league structure|structure|divisions?)$', re.I)
 
-def tables(html):
+def tables(html, gender='men'):
     """[(division label, [(club, wiki)])] in article order."""
     soup = BeautifulSoup(html, 'html.parser')
     out = []
@@ -75,10 +76,12 @@ def tables(html):
         if ci is None or any(BADHEAD.search(h) for h in head): continue
         hs = [h.get_text(' ') for h in tb.find_all_previous(['h2', 'h3', 'h4'], limit=3)]
         near = re.sub(r'\s*\[\s*edit\s*\]', '', hs[0]).strip() if hs else ''
-        if any(BADSECT.search(re.sub(r'\([^)]*\)', '', h)) for h in hs[:2]): continue
+        if any(BADSECT.search(re.sub(r'\([^)]*\)', '', h)) or re.search(r'no longer|defunct|disbanded', h, re.I) for h in hs[:2]): continue
+        if gender == 'men' and any(re.search(r'women|ladies|girls', h, re.I) for h in hs[:2]): continue
         cap = tb.find('caption')
         label = clean(cap.get_text(' ')) if cap else near
         label = re.sub(r'\b(19|20)\d\d\s*[–-]\s*\d{2,4}\b', '', label).strip(' :–-')
+        if label and BADSECT.search(re.sub(r'\([^)]*\)', '', label)): continue   # a caption can say it too ("Future … teams")
         if GENERIC.match(label): label = ''
         clubs, seen = [], set()
         for r in g[1:]:
@@ -111,9 +114,9 @@ def main():
     base_rows = [r for r in rows if r['id'] not in added]
     # resolve articles for rows without one
     need = [r for r in base_rows if not r['wiki']]
-    ex = wiki.existing([c for r in need for c in candidates(r['name'])])
-    for r in need:
-        r['wiki'] = next((ex[c] for c in candidates(r['name']) if c in ex), None)
+    ex = wiki.existing([c for r in need for c in candidates(r['name'])] + [re.sub(r'#.*$', '', r['wiki']) for r in base_rows if r['wiki']])
+    for r in base_rows:   # every article by the page it lands on, so a redirect's spelling is the same league
+        r['wiki'] = ex.get(re.sub(r'#.*$', '', r['wiki'])) if r['wiki'] else next((ex[c] for c in candidates(r['name']) if c in ex), None)
     groups = collections.OrderedDict()
     for r in base_rows:
         if r['wiki']: groups.setdefault((r['pid'], r['pyr'], r['g'], re.sub(r'#.*$', '', r['wiki'])), []).append(r)
@@ -123,7 +126,7 @@ def main():
         print(f'[{gi + 1}/{len(groups)}] {pyr} {art}', file=sys.stderr)
         h = wiki.html(art)
         if not h: continue
-        ts = tables(h)
+        ts = tables(h, g)
         src = 'https://en.wikipedia.org/wiki/' + urllib.parse.quote(art.replace(' ', '_'))
         out.append(f"DELETE FROM world_pyramid_clubs WHERE pyramid_id = {pid} AND gender = {q(g)} AND source_url = {q(src)};")
         out.append(f"DELETE FROM world_pyramid_leagues WHERE pyramid_id = {pid} AND gender = {q(g)} AND source_url = {q(src)};")
@@ -148,6 +151,8 @@ def main():
         for i, (lab, clubs) in enumerate(ts):
             if i in match:
                 r = match[i]; tiers[i] = (r['tier'], r['name'], False)
+            elif pyr == 'usa-ncaa':   # a conference is one table: its current members
+                continue
             else:
                 t = ranks[i] + off
                 if t < 1 or t > 40: continue

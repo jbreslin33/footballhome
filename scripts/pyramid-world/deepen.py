@@ -105,7 +105,7 @@ def grid(tbl):
                 c += 1; continue
             td = next(cells, None)
             if td is None:
-                if any(k >= c for k in pend): continue
+                if any(k > c for k in pend): row.append({'t': '', 'links': []}); c += 1; continue   # a gap before a spread cell
                 break
             links = [a.get('title') for a in td.find_all('a') if a.get('title') and not a.get('href', '').startswith('#')
                      and 'redlink=1' not in a.get('href', '')]   # no page = no wiki title
