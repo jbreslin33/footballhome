@@ -96,6 +96,12 @@ struct BlockParams {
     // touchline (within pinned_m of it: his stand-off × pinned_scale). 0 = off (he contains on the flat clock).
     math::Fixed64 engage_cover{}, engage_cover_m{}, pinned_scale{}, pinned_m{};
     bool press_on_pass = true;                      // G5.82 (§8.183): the presser steps out as their pass travels
+    // 12/01 (physics.keeper.call_lead_ticks): a ball in the air (> 1 m) the race read gives our keeper is his only if he gets
+    // there this many ticks before our best outfielder; else that outfielder goes (the keeper's call). -1 = off.
+    int keeper_call_lead = -1;
+    // 12/02 (physics.keeper.air_claim_m): a ball in the air the race read gives our keeper is his only if he takes it within
+    // this of his own line; else our first outfielder goes. Negative = off.
+    math::Fixed64 keeper_air_claim_m = -math::Fixed64::one();
     int cut_margin = 0;                             // G5.99 (§8.200): ticks our first must WIN their pass's race by to go for it
     int their_pass_margin = 0;                      // G5.82 (§8.183): ticks our first may lose their pass's race by and still go; -1 = off (always go)
     // G5.72 (§8.173): marking. Each CB / FB / DM takes the attacker nearest his block spot within

@@ -111,6 +111,10 @@ struct PossessionParams {
     // short of their line (DFL benchmarks_tracking_behind.py BEHIND PICK). behind.lift_on 0 = off.
     math::Fixed64 behind_lift[5]{math::Fixed64::one(), math::Fixed64::one(), math::Fixed64::one(), math::Fixed64::one(), math::Fixed64::one()};   // ×1 until configure() (tests)
     bool behind_lift_on = true;
+    // 12/01 (physics.cross.land_<d>_<s>, permille): where a cross into space comes down — StatsBomb PL 15/16 open-play high
+    // crosses ending in the box, by depth off the line (0-3 / 3-6 / 6-9 / 9-12 / 12-15 / 15-18 yd) x side (near post side /
+    // between the posts / far side). All zero (no rows) = the one spot cross_depth_m out, between the posts, as before.
+    math::Fixed64 cross_land[6][3]{}; bool cross_land_on = false;
     bool space_on = true; math::Fixed64 space_wide_y{}, cross_depth_m{}, space_max_s{}, space_risk{}, space_roll_m{}; int space_margin_ticks = 0;   // G5.54: the ball into an empty zone ahead   // a ball in behind the race read says they win, at this share (G5.51)   // an unsafe pass's weight, × its zone share
     math::Fixed64 space_back_m = math::Fixed64::fromInt(2);   // physics.space.back_m (G5.58)
     math::Fixed64 clear_from_m{};                   // our end: within this of our line

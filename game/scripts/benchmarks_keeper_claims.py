@@ -3,7 +3,8 @@
 an attacker. Real: StatsBomb PL 2015/16 events (a High Pass ending in the box; the first ball event after it — a Goal
 Keeper Collected / Punch / Keeper Sweeper / Smother = keeper; a ball out of play = not counted). Sim: fh-game-match's
 GAME_GOAL_TRACE (a LOFT kick aimed into the box; the next action within 5 s, before any restart). Also where the ball
-lands (real: where it ended; sim: where it was aimed), metres from the goal line. FH original.
+lands (real: where it ended; sim: where it was aimed), metres from the goal line (real: yards), and the keeper's
+share of each landing band (12/02). FH original.
 
     python3 -I game/scripts/benchmarks_keeper_claims.py real ~/football-data/statsbomb/pl1516
     python3 -I game/scripts/benchmarks_keeper_claims.py <label> gt1.txt [gt2.txt ...]
@@ -34,7 +35,7 @@ def real(d):
                     continue
                 if t == 'Pass' and n['pass'].get('type', {}).get('name') in ('Goal Kick', 'Throw-in', 'Corner', 'Free Kick', 'Kick Off'): who = None; break
                 if t in ('Clearance', 'Interception', 'Ball Recovery', 'Block', 'Duel', 'Pass', 'Miscontrol'): who = 'outfield'; break
-            if who: C[(kind, who)] += 1; C[(kind, 'd', min(int((120 - x) / 3), 5))] += 1
+            if who: d = min(int((120 - x) / 3), 5); C[(kind, who)] += 1; C[(kind, 'd', d)] += 1; C[(kind, who, d)] += 1
     return C
 def sim(paths):
     C = collections.Counter()
@@ -57,12 +58,14 @@ def sim(paths):
                 if n[4] in ('0',) and n[2] == f[2]: continue
                 if int(n[3]) == team: who = 'attack'; break
                 who = 'keeper' if n[18] == '1' else 'outfield'; break
-            if who: C[(kind, who)] += 1; C[(kind, 'd', min(int((hx - tx * sg) / 3), 5))] += 1
+            if who: d = min(int((hx - tx * sg) / 3), 5); C[(kind, who)] += 1; C[(kind, 'd', d)] += 1; C[(kind, who, d)] += 1
     return C
 def show(name, C):
     for k in ('corner', 'cross', 'other'):
         n = sum(C[(k, w)] for w in ('keeper', 'outfield', 'attack'))
         if n: print(f"{name:7s} {k:7s} n={n:5d}  keeper {100*C[(k,'keeper')]/n:4.1f}%  outfield {100*C[(k,'outfield')]/n:4.1f}%  attack {100*C[(k,'attack')]/n:4.1f}%   lands 0-3/3-6/6-9/9-12/12-15/15+ m: " + " ".join(f"{100*C[(k,'d',b)]/n:3.0f}" for b in range(6)))
+        if n: print(f"{'':7s} {k:7s} keeper's share by where it lands (0-3/3-6/6-9/9-12/12-15/15+): " +
+                    " ".join(f"{100*C[(k,'keeper',b)]/C[(k,'d',b)] if C[(k,'d',b)] else 0:3.0f}" for b in range(6)))
 if __name__ == '__main__':
     if sys.argv[1] == 'real': show('real', real(sys.argv[2]))
     else: show(sys.argv[1], sim(sys.argv[2:]))

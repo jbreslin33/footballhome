@@ -398,6 +398,8 @@ void BlockParams::configure(const core::ModelParams& p) {
         const Fixed64 m = p.fixed("physics.block.their_pass_margin_s", 0);
         their_pass_margin = m.raw < 0 ? -1 : static_cast<int>((m * Fixed64::fromInt(30)).raw >> Fixed64::FRAC_BITS);
     }
+    keeper_call_lead = static_cast<int>(p.integer("physics.keeper.call_lead_ticks", -1));   // 12/01: the keeper's call
+    keeper_air_claim_m = p.fixed("physics.keeper.air_claim_m", -1000);   // 12/02: his claim zone for a ball in the air; -1 = off
     {   // G5.99 (§8.200): s -> ticks; 0 = go whenever first (as before)
         const Fixed64 m = p.fixed("physics.block.cut_margin_s", 0);
         cut_margin = m.raw <= 0 ? 0 : static_cast<int>((m * Fixed64::fromInt(30)).raw >> Fixed64::FRAC_BITS);
@@ -463,6 +465,34 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         // Nobody of ours can get there inside the race read's horizon (a ball come
         // to rest far from everyone): our nearest goes — else it sat there for good.
         else ch = nearest(ch);
+        // [behaviour: keeper_call]
+        // 12/01 (physics.keeper.call_lead_ticks): the race read put our keeper first to a ball in the air by a tick and he
+        // was the team's man for it — keepers first to 42 % of crosses (real 11 %, benchmarks_keeper_claims.py). A keeper
+        // comes only when it is clearly his: first by call_lead over our best outfielder, else that outfielder goes.
+        if (params_.keeper_call_lead >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
+            ball.pos.z > Fixed64::one() && fr.tick[ch] >= 0) {
+            int bo = -1;
+            for (std::uint8_t j = 0; j < world.playerCount(); ++j)
+                if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
+                    (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
+            if (bo >= 0 && fr.tick[ch] + params_.keeper_call_lead > fr.tick[bo]) ch = bo;
+        }
+        // [behaviour: keeper_claim_zone]
+        // 12/02 (physics.keeper.air_claim_m): a ball in the air (> 1 m) is the keeper's only where he would take it within
+        // air_claim_m of his own line; further out, our first outfielder goes. Real keepers touched 5.5 % of the crosses they
+        // took 9 yd+ out (StatsBomb PL 15/16, 34 of 618); ours met them high and early on the way down, 40-54 % that far out,
+        // after 5-8 m runs out to the penalty spot (GAME_KEEPER_TRACE). -1 = off.
+        if (params_.keeper_air_claim_m.raw >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
+            ball.pos.z > Fixed64::one() && static_cast<std::size_t>(ch) < fr.at.size()) {
+            const Fixed64 sgk = team == 0 ? Fixed64::one() : -Fixed64::one();
+            if (world.pitchHalfX() + fr.at[ch].x * sgk > params_.keeper_air_claim_m) {
+                int bo = -1;
+                for (std::uint8_t j = 0; j < world.playerCount(); ++j)
+                    if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
+                        (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
+                if (bo >= 0) ch = bo;
+            }
+        }
         // [behaviour: def_contest_high_ball]
         // G5.71 (§8.172): their high ball, their man first to it — our nearest outfielder to
         // where he meets it goes there, to contest it in the air or be on him as it lands.

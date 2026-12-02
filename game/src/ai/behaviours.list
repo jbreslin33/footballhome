@@ -59,6 +59,9 @@ front_man_rides_the_line
 fwd_jog_back
 hold_face_ball
 hold_walk_far_from_ball
+keeper_call
+keeper_claim_zone
+keeper_claims_ball_in_his_box
 keeper_depth_by_cover
 keeper_dive
 keeper_goal_kick_long_fallback
@@ -67,6 +70,7 @@ keeper_leash
 keeper_penalty_on_line
 keeper_reaction_hold
 keeper_set_position
+keeper_sets_under_the_drop
 law_distance_at_restart
 law_out_of_their_box_goal_kick
 line_run_pace
@@ -134,6 +138,7 @@ poss_clear_aim
 poss_clear_danger
 poss_clear_nothing_on
 poss_clear_out_of_play
+poss_cross_lands_real_spread
 poss_cross_to_man
 poss_cross_to_space
 poss_follow_dropping_line

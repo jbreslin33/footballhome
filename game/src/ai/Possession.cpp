@@ -682,6 +682,32 @@ public:
                 const bool cross = ez == 0 && oz % 2 == 1;
                 const Fixed64 dep = ez == 0 ? P.cross_depth_m : Fixed64::fromInt(kMid[ez / 2]);
                 Vec2 at{(hx - dep) * v.sg, wide ? side * P.space_wide_y : Fixed64::zero()};
+                // [behaviour: poss_cross_lands_real_spread]
+                // 12/01 (physics.cross.land_*): a cross into space comes down where real ones do — one cell drawn from the
+                // StatsBomb table (depth x near / middle / far), a spot drawn inside it; fixed for his spell on the ball.
+                // Before, every one was aimed at the same point 7.5 m out between the posts (75-81 % landed 6-9 m out, real
+                // 27 %), in the keeper's zone: keepers first to 43 % of crosses (real 11 %, benchmarks_keeper_claims.py).
+                // Only a real cross: from wide inside 35 m of their line (the table is StatsBomb's crosses, from the final
+                // third). A ball from wide midfield into the box (zone 0 too) keeps the one spot: spread, its 0-3 yd drops
+                // bounced into the net (40 matches with read_header: lofted-pass goals 11 -> 25).
+                if (cross && P.cross_land_on && ob <= 1) {
+                    Fixed64 tot{};
+                    for (int d = 0; d < 6; ++d) for (int q = 0; q < 3; ++q) tot += P.cross_land[d][q];
+                    const auto u01 = [&](std::uint8_t ch) {
+                        return (core::detNoise(v.match_seed, w.ownedAtTick(), v.slot, ch) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
+                    };
+                    const Fixed64 u = u01(7) * tot;
+                    int cd = 5, cq = 2; Fixed64 acc{};
+                    for (int d = 0, done = 0; d < 6 && !done; ++d)
+                        for (int q = 0; q < 3; ++q) { acc += P.cross_land[d][q]; if (acc > u) { cd = d; cq = q; done = 1; break; } }
+                    const Fixed64 yd = Fixed64::fromFraction(9144, 10000);   // StatsBomb units are yards
+                    const Fixed64 depth = (Fixed64::fromInt(3 * cd) + Fixed64::fromInt(3) * u01(8)) * yd;
+                    // across, + toward his side: near 3.66-15 yd, middle -3.66..3.66, far -15..-3.66 (the box's half-width ~20)
+                    const Fixed64 lo = cq == 0 ? Fixed64::fromFraction(366, 100) : cq == 1 ? -Fixed64::fromFraction(366, 100) : -Fixed64::fromInt(15);
+                    const Fixed64 wd = cq == 1 ? Fixed64::fromFraction(732, 100) : Fixed64::fromFraction(1134, 100);
+                    const Fixed64 lat = (lo + wd * u01(9)) * yd;
+                    at = Vec2{(hx - depth) * v.sg, side * lat};
+                }
                 // [behaviour: poss_space_lead_runner]
                 // G5.195 (§8.301): with space_lead_s, the ball goes ahead of a runner on his line, not to the zone's middle —
                 // each mate's spot space_lead_s on that lands in the zone is a candidate; the one he beats theirs to by most.
@@ -1712,6 +1738,12 @@ void PossessionParams::configure(const core::ModelParams& p) {
     space_wide_y = p.fixed("physics.space.wide_y_m", 27000);
     space_back_m = p.fixed("physics.space.back_m", 2000);              // G5.58 [FH]: the runner no further past the spot           // [FH] the wide zones' middle (20.16-34)
     cross_depth_m = p.fixed("physics.cross.depth_m", 7500);            // real crosses land ~7.5 m out (StatsBomb, benchmarks_statsbomb_cross.py)
+    cross_land_on = false;
+    for (int d = 0; d < 6; ++d)
+        for (int q = 0; q < 3; ++q) {
+            cross_land[d][q] = p.fixed(("physics.cross.land_" + std::to_string(d) + "_" + std::to_string(q)).c_str(), 0);
+            if (cross_land[d][q].raw > 0) cross_land_on = true;
+        }
     {   // G5.91 (§8.192): DFL, 242 balls in behind
         static const int kLift[5] = {420, 650, 1040, 1730, 2950};
         for (int b = 0; b < 5; ++b) behind_lift[b] = p.fixed("physics.behind.lift_" + std::to_string(b), kLift[b]);

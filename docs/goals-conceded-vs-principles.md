@@ -456,3 +456,54 @@ engine was already 4× over on keeper claims before the switches. Two upstream n
 
 **Next:** defenders attack the cross (outfield first toward 60%), then the crosser's target spread, then re-measure
 `claim` + `claim_set` against the 11 / 12.6 / 5% ruler before any of the three goes on.
+
+### Fix 3, measured and left off: defenders to the cross, where crosses land, the keeper's call and his claim zone (12/01–12/02)
+
+Four engine switches, all default off (the defaults play byte-identical; `scripts/check_behaviours.sh` OK, taxonomy rows mig 5256):
+
+- `physics.cross.land_<d>_<s>` (permille, 18 cells) — a cross into space comes down where real ones end: a cell drawn from
+  StatsBomb PL 15/16 open-play high crosses into the box, depth 0-3 … 15-18 yd × near / between the posts / far, a spot drawn
+  inside it. Only a real cross (from wide, inside 35 m of their line). Before, every one was aimed 7.5 m out between the posts.
+- `physics.receive.read_header` (existing, G5.11) — the race reads the head-height point of a dropping ball, so a defender
+  can be first to a cross in the air.
+- `physics.keeper.call_lead_ticks` — a ball in the air is the keeper's only when he is first by this many ticks over our best
+  outfielder; else that outfielder goes. At 0 it can never fire (he is only "first" when nobody beats him).
+- `physics.keeper.air_claim_m` (12/02) — a ball in the air is the keeper's only where he would take it within this of his own
+  line; else our first outfielder goes. Why: real keepers made 5.5 % of their cross claims 9 yd+ out (34 of 618); ours made
+  40–54 % that far out, meeting the ball high on its way down after 5–8 m runs to the penalty spot (`GAME_KEEPER_TRACE`).
+
+**40 matches an arm** (same seeds and pairings as above; the keeper-claims ruler now also prints the keeper's share of each
+landing band):
+
+| arm | goals a match | keeper first: crosses | outfield first: crosses | corner goals |
+|---|---:|---:|---:|---:|
+| **real** | **2.70** | **11.0 %** | **60.3 %** | 12.6 % of goals |
+| off | 5.10 | 42.6 % | 27.7 % | 6 |
+| read_header + land (35 matches) | 4.09 | 34.2 % | 36.6 % | – |
+| + call_lead 9 | 3.73 | 32.6 % | 37.1 % | 0 |
+| + call_lead 20 | 3.95 | 27.0 % | 39.7 % | 0 |
+| land + call_lead 20 (no read_header) | 3.95 | 30.4 % | 42.5 % | 5 |
+| read_header + land + air_claim 8.2 m | 3.60 | 30.4 % | 44.0 % | 1 |
+
+Keeper's share by where the cross lands (0-3 / 3-6 / 6-9 / 9-12 / 12-15 m; real in yards):
+
+| | 0-3 | 3-6 | 6-9 | 9-12 | 12-15 |
+|---|---:|---:|---:|---:|---:|
+| **real** | **42 %** | **29 %** | **9 %** | **2 %** | **0 %** |
+| read_header + land + call_lead 20 | 55 % | 27 % | 34 % | 15 % | 10 % |
+| read_header + land + air_claim 8.2 m | 60 % | 42 % | 39 % | 11 % | 4 % |
+
+**What it says:**
+
+- The landing spread puts sim crosses on the real depth spread (11/15/38/21/13 % v 6/17/30/27/15 %) but by itself does not
+  change who wins them.
+- The header read is what gets defenders to the ball (28 → 37–44 %), but in every arm with it corner goals go to ~0. It cannot
+  go on until that is understood.
+- The claim zone does its job past its line (12–15 m: 4 %, real 0 %), and the keeper's call trims him everywhere a little.
+  Neither touches the 6–9 m band — **he takes 34–39 % of crosses landing 6–9 m out against a real 9 %**, and that band is where
+  38 % of crosses land. Every arm keeps the keeper at 2.5–3× his real share.
+- Cross goals stay at their real share (0.84–1.05×) in every arm; total goals fall to 3.6–4.0 (real 2.70).
+
+Nothing goes on. **Next:** the keeper's catch reach close in — the trace has him taking crosses 2.6–3.0 m up, and his catch
+height (`kKeeperReachZ` 2.2 m, `catch_z_m`) and lateral reach on a ball in the air are not from data yet. Then re-measure the
+6–9 m band.
