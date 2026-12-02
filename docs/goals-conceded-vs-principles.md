@@ -597,3 +597,37 @@ Real crosses come mostly from 0-18 wide (29 % of its 19 passes = 5.6 a team-matc
 the byline together (overlap, one-two, the full-back on the outside). Ours rarely reach it, so their crosses go in early from
 18-40 m. FUNNEL agrees: 18-35 → 0-18 40 % v 61 %. **Next:** that phase — why a spell wide 18-35 m out goes back instead of on
 (who is there to play it to on the outside, the overlap's timing), measured by this table, FUNNEL and where crosses are hit from.
+
+**On the tracking cut it is not "half as often" — it is the middle** (12/02; `game/scripts/benchmarks_tracking_flank.py`, DFL 7
+matches v the sim's new `GAME_FLANK_TRACE`, 16 matches, both on the same cut: 5 Hz, the side in possession's nearest man
+within 1.5 m, ball under 1 m and slower than 8 m/s — on this cut the harness's total spells match real, 635 v 640). A first
+pass used the engine's owner for the sim and showed half the spells; that was the definition, not the football.
+
+Our man on the ball wide 18-35 m off their line — who is around him, and what he does:
+
+| | real (DFL) | sim |
+|---|---:|---:|
+| spells there a team-match | 40.2 | 35.5 |
+| a mate outside him (overlap) / free | 45 / 41 % | 48 / 37 % |
+| a mate down the line / free | 50 / **35 %** | 43 / **24 %** |
+| ball-side full-back ahead of the ball, med | −8.4 m | −12.1 m |
+| kept it, med / went 5 m+ toward the byline | 1.4 s / 18 % | 1.0 s / 17 % |
+| next man on it: 0-18 wide / inside / back / lost | **9.2** / 4.1 / 13.9 / 23.1 % | **6.5** / 7.8 / 11.5 / 25.7 % |
+
+Spells a team-match by zone (W = 13.84 m+ off the middle, C = central; m off their line):
+
+| | W52 | C52 | W35 | C35 | W18 | C18 | W0 | C0 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| real | 138.6 | 115.2 | 59.1 | **20.7** | 40.2 | 14.7 | **18.3** | 6.9 |
+| sim | 111.2 | 124.9 | 62.2 | **45.7** | 35.5 | 23.2 | **13.8** | 8.7 |
+
+and from the middle of their half (C52) the next man on it: real back out wide (W52) 30.8 %, forward through the middle (C35)
+1.7 %; ours 17.1 % and 6.1 %.
+
+**What it says:** the wide man near their box is there nearly as often as real and does nearly the same with it; the support
+round him is near real, his man down the line a little more often marked. The big miss is **where the attack goes from the
+middle of the pitch**: real sides recycle the ball out wide and go down the wing (central 35-52 m holds 21 spells a
+team-match); ours go straight up the middle (46, 2.2×), and reach the byline zone 25 % less (13.8 v 18.3). The pass-event cut
+(PASS POLICY, 20.8 v 36.0 passes from 18-35 wide) counts passes, not presence: our wide man there passes less often per spell
+(he crosses, shoots or loses it instead). **Next:** the middle-third choice — from central 35-52 m, why ours play forward
+through the middle (6.1 % v 1.7 %) and rarely back out wide (17 % v 31 %): who is open centrally v wide at that moment.

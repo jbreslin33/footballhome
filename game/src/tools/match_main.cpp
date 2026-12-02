@@ -931,6 +931,33 @@ int main(int argc, char** argv) {
                     cx_pz = bz;
                 }
             }
+            // 12/02 GAME_FLANK_TRACE (record only), on the DFL cut (benchmarks_tracking_flank.py): every 6th tick (5 Hz) in play
+            // with the ball under 1 m up and slower than 8 m/s, the man on it = the side in possession's (its man owns it, else the
+            // last to touch it) nearest within 1.5 m. An FO line for him anywhere (keepers too): how long he kept it and where it
+            // went next. When he is an outfielder wide (13.84 m+ off the middle) 18-35 m off their line, an FL line: the ball and
+            // every outfielder (side, where, role, his orders' why, slot) — who is there to play it to on the outside, v DFL.
+            if (std::getenv("GAME_FLANK_TRACE") && k % 6 == 0 && W.restartTeam() == 0xFF && W.outStage() == 0 && b.pos.z.toDouble() < 1 &&
+                std::hypot(b.vel.x.toDouble(), b.vel.y.toDouble()) < 8) {
+                const int ft = b.owner ? W.player(*b.owner).team : W.lastTouchTeam();
+                const double bx = b.pos.x.toDouble(), by = b.pos.y.toDouble(), hx = W.pitchHalfX().toDouble(), dep = hx - bx * (ft == 0 ? 1 : -1);
+                int car = -1; double cd = 1.5;
+                for (std::uint8_t j = 0; j < N; ++j)
+                    if (W.player(j).team == ft) {
+                        const double e = std::hypot(W.player(j).pos.x.toDouble() - bx, W.player(j).pos.y.toDouble() - by);
+                        if (e <= cd) { cd = e; car = j; }
+                    }
+                if (ft >= 0 && ft <= 1 && car >= 0) {
+                    std::fprintf(stderr, "FO m%d t%ld %d %d %.2f %.2f %.2f\n", m, k, ft, car, bx, by, hx);
+                    if (!W.isKeeper(static_cast<std::uint8_t>(car)) && std::fabs(by) >= 13.84 && dep >= 18 && dep <= 35) {
+                        std::fprintf(stderr, "FL m%d t%ld ball %.2f %.2f att %d hx %.2f own %d", m, k, bx, by, ft, hx, car);
+                        for (std::uint8_t j = 0; j < N; ++j)
+                            if (!W.isKeeper(j))
+                                std::fprintf(stderr, " %d,%.2f,%.2f,%d,%d,%d", W.player(j).team, W.player(j).pos.x.toDouble(), W.player(j).pos.y.toDouble(),
+                                             role(j), static_cast<int>(s.lastOrders()[j].why), static_cast<int>(j));
+                        std::fprintf(stderr, "\n");
+                    }
+                }
+            }
             if (std::getenv("GAME_PLAY_TRACE") && k % 300 == 0)
                 std::fprintf(stderr, "play m%d %lds ball %.1f,%.1f,%.1f v %.1f,%.1f owner %d last %d restart %d out %d lastTouch %d pass_to %d\n", m, k / 30, b.pos.x.toDouble(), b.pos.y.toDouble(), b.pos.z.toDouble(),
                              b.vel.x.toDouble(), b.vel.y.toDouble(), b.owner ? *b.owner : -1, b.last_kicker, W.restartTeam(), W.outStage(), W.lastTouchTeam(), b.pass_to);
