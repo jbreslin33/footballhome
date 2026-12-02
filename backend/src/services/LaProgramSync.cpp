@@ -237,6 +237,25 @@ LaProgramSync::Result LaProgramSync::run(int programId) {
                 std::cerr << "[la-sync program=" << programId
                           << "] linkLa skipped userId=" << uid
                           << ": " << r.skipReason << std::endl;
+                // 🔗 A member we can't link goes on the to-do list (mig 5297;
+                // Veysel Tut sat unlinked 11/28–12/02 with only this log line).
+                if (isMember) {
+                    try {
+                        auto str = [&](const char* k) {
+                            return (rec.contains(k) && rec[k].is_string()) ? rec[k].get<std::string>() : std::string{};
+                        };
+                        std::string name = str("firstName");
+                        const std::string last = str("lastName");
+                        if (!last.empty()) name += (name.empty() ? "" : " ") + last;
+                        Database::getInstance()->query(
+                            "SELECT fh_la_sync_skip($1, $2::bigint, $3, $4::int, $5)",
+                            {uid, std::to_string(programId), r.skipReason,
+                             std::to_string(r.conflictPersonId), name});
+                    } catch (const std::exception& e) {
+                        std::cerr << "[la-sync program=" << programId
+                                  << "] skip to-do failed userId=" << uid << ": " << e.what() << std::endl;
+                    }
+                }
             } else if (r.personId > 0) {
                 out.personIdByUserId[uid] = r.personId;
             }
@@ -358,6 +377,11 @@ LaProgramSync::Result LaProgramSync::run(int programId) {
     // what makes the sync AUTHORITATIVE — the DB after sync reflects
     // exactly the LA console for this program at this moment.
     linker.closeStaleMemberships(static_cast<long long>(programId), out.activeUserIds);
+    // 🔗 Skips now linked (by this pass or by hand) tick their to-do off (mig 5297).
+    try { Database::getInstance()->query("SELECT fh_la_sync_resolve_linked()"); }
+    catch (const std::exception& e) {
+        std::cerr << "[la-sync program=" << programId << "] skip resolve failed: " << e.what() << std::endl;
+    }
 
     const auto tDone = std::chrono::steady_clock::now();
     const auto fetchMs = std::chrono::duration_cast<std::chrono::milliseconds>(tFetch - t0).count();
