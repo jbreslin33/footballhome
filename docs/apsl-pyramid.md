@@ -399,3 +399,16 @@ Tap a club → fly to it. 11/12: 6 of 201 feeder clubs, all central/shore
 New Jersey; Bulldogs SC is Delaware River on Most people by 0.3 min
 (Metropolitan on the other two: NY's densest spot is in Queens, further
 from New Jersey than Times Square).
+
+## World pyramids (#pyramid/<country>, migs 5216–5218, 5260)
+
+`scripts/pyramid-world/run.sh` rebuilds them (public Wikipedia data, rerunnable):
+
+1. `load.py` — every country's tiers from "List of association football competitions" (1–3 levels for most).
+2. `ncaa.py` — the NCAA pyramid (D1 = US level 4).
+3. `deepen.py` — each country's own "<X> football league system" article (list in `ARTICLES`). Reads every
+   wikitable whose first column is a level number (rowspans/colspans spread; history tables with one column per era
+   skipped; a cell listing many "League – N clubs" entries split into leagues). Where an article has more levels
+   than the list's rows, the levels it covers are replaced and `world_pyramid_leagues.source_url` = the article; the
+   page credits it under the stack. 12/02 first run: 63 country pyramids deeper (England 20 levels, Ireland 15,
+   New Zealand 15, India 11 …). Countries with no article keep the list's levels — many really have only 2–3.

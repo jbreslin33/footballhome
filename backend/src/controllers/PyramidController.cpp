@@ -408,7 +408,8 @@ Response PyramidController::handleCountyLines(const Request&) {
 // GET /api/pyramid/world (mig 5216, owner 12/01: "pick country then it would show thier pyradmid"): every country
 // with its pyramids (the country picker). ?p=<pyramid slug> also returns that pyramid's leagues, men and women, each
 // with its tier and its level in the country's whole pyramid (tier + top_level − 1: NCAA Division I = level 4).
-// Filled by scripts/pyramid-world/{load,ncaa}.py; this only reads.
+// Filled by scripts/pyramid-world/{load,ncaa,deepen}.py; this only reads. A league's src = the "<X> football league
+// system" article its level came from (mig 5260; null = the pyramid's own source_url).
 Response PyramidController::handleWorld(const Request& request) {
     try {
         auto* db = Database::getInstance();
@@ -425,7 +426,7 @@ Response PyramidController::handleWorld(const Request& request) {
                 "  'top_level', p.top_level, 'affiliated', p.affiliated, 'source_url', p.source_url, 'fetched_at', p.fetched_at, "
                 "  'leagues', (SELECT COALESCE(json_agg(json_build_object('gender', l.gender, 'tier', l.tier, "
                 "     'level', l.tier + p.top_level - 1, 'name', l.name, 'group', l.group_name, 'wiki', l.wiki_title, "
-                "     'teams', l.team_count) ORDER BY l.gender, l.tier, l.group_name NULLS FIRST, l.sort_order), '[]') "
+                "     'teams', l.team_count, 'src', l.source_url) ORDER BY l.gender, l.tier, l.group_name NULLS FIRST, l.sort_order), '[]') "
                 "     FROM world_pyramid_leagues l WHERE l.pyramid_id = p.id))::text AS j "
                 "FROM world_pyramids p JOIN world_countries c ON c.id = p.country_id WHERE p.slug = $1", {want});
             if (rows.empty()) return jsonError(HttpStatus::NOT_FOUND, "no such pyramid");

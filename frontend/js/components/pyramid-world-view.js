@@ -188,8 +188,12 @@ class PyramidWorldView {
     const d = this.data;
     const date = d.fetched_at ? new Date(d.fetched_at).toLocaleDateString() : '';
     const src = d.source_url ? `<a href="${esc(d.source_url)}" target="_blank" rel="noopener">${esc(s._copy('world_source', { date }))}</a>` : '';
+    // levels read from the country's own "<X> football league system" article (mig 5260): link each one
+    const arts = [...new Set(ls.map((l) => l.src).filter(Boolean))];
+    const also = arts.length ? `<div>${esc(s._copy('world_source_also', { articles: '\u0000' })).split('\u0000').join(arts.map((u) =>
+      `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(decodeURIComponent(u.split('/wiki/')[1] || u).replace(/_/g, ' '))}</a>`).join(', '))}</div>` : '';
     return `<div class="wv">${d.affiliated ? '' : `<div class="wv-tag">${esc(s._copy('world_unaffiliated'))}</div>`}${rows}
-      <div class="wv-src">${src}</div></div>`;
+      <div class="wv-src">${src}${also}</div></div>`;
   }
 }
 
