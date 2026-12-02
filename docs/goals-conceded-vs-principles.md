@@ -507,3 +507,20 @@ Keeper's share by where the cross lands (0-3 / 3-6 / 6-9 / 9-12 / 12-15 m; real 
 Nothing goes on. **Next:** the keeper's catch reach close in — the trace has him taking crosses 2.6–3.0 m up, and his catch
 height (`kKeeperReachZ` 2.2 m, `catch_z_m`) and lateral reach on a ball in the air are not from data yet. Then re-measure the
 6–9 m band.
+
+**The keeper and the cross, from tracking** (12/02, `game/scripts/benchmarks_tracking_keeper_cross.py`, DFL 7 matches,
+134 crosses into the box — a cross: off the ground in the attacking third from 13.84 m+ wide, over 3 m, met or coming down in
+the box; first to it = the first player within 1.5 m while it is under 3.2 m):
+
+| | real (DFL) | real (StatsBomb) | sim |
+|---|---:|---:|---:|
+| keeper first | 9.0 % | 11.0 % | 27–43 % |
+| outfield first | 62.7 % | 60.3 % | 28–44 % |
+| keeper off his line at the kick (med, p25–p75) | 2.2 m (1.8–2.8) | – | 3.0 m (2.4–3.6; 17 crosses, 2 traced matches) |
+| keeper first: how far he went (med) | 3.7 m | – | 5–8 m (7 traced) |
+| keeper first: ball height | 2.8–3.0 m (the cut-off is 3.2) | – | – |
+| keeper's share, met 0-3 / 3-6 / 6-9 / 9+ m | 50 / 14 / 5 / 0 % | 42 / 29 / 9 / 1 % (yd) | 60 / 42 / 39 / 8 % (zone 8.2 m) |
+
+So his reach is not the excess: real keepers take crosses at about 3 m, above the engine's 2.2 m catch height. What is over is
+how far he goes and where: real keepers take almost nothing landing past 6 m. Next arms: the claim zone at 6 m, alone and with
+the keeper's call at 20 ticks; then his depth at the kick (2.2 m real) if he is still over.
