@@ -90,6 +90,7 @@ class PyramidShapeView {
   // a button for EVERY side the data names (pyramid_side), shown or not.  A side not on the pyramid now (its calendar off, its league switched off) is
   // dimmed; pressing it switches on what it needs and flies there.
   _goList(model) {
+    if (this._who() === 'women') return this._extras().map((x) => ({ side: x.side, name: x.name, rank: 0, cal: null, keys: [], shown: true }));
     const cals = this._calsOn(model), sides = new Map();
     const add = (side, name, rank, cal, keys) => {
       if (side == null) return;
@@ -100,11 +101,10 @@ class PyramidShapeView {
     };
     const root = model.comp(model.data.root_id);
     if (root) add(model.data.side, model.label(root), 0, model.data.calendar, []);
-    // the extra sides (NCAA, the USA's women) and the All / Men / Women pick: Women alone = only its side
+    // the extra sides (the men's NCAA)
     for (const x of this._extras()) sides.set(x.side, { side: x.side, name: x.name, rank: 0, cal: null, keys: [], shown: true });
     for (const t of model.pro || []) for (const l of t.leagues)
       if (l.feeds == null) add(l.side, l.name, t.standards === false ? 2 : 1, this._calOf(model, l), [`lg-${l.id}`, t.beside ? 'open' : 'pro']);
-    if (this._who() === 'women') for (const k of [...sides.keys()]) if (!this._extras().some((x) => x.side === k)) sides.delete(k);
     return [...sides.values()].sort((a, b) => a.side - b.side);
   }
 
@@ -209,7 +209,7 @@ class PyramidShapeView {
     }));
     // six sides (owner 2026-11-24: "make six sides and put mls stuff by itself and our pyramind apsl by
     // itself with casa etc"), more if the data asks for a higher side or a level has more leagues
-    const slots = Math.max(6, ...this._extras().map((x) => x.side + 1), ...L.flatMap((lv) => lv.sides.map((x) => (x.side ?? -1) + 1)), ...L.map((lv) => lv.sides.length));
+    const slots = this._who() === 'women' ? Math.max(3, this._extras().length) : Math.max(6, ...this._extras().map((x) => x.side + 1), ...L.flatMap((lv) => lv.sides.map((x) => (x.side ?? -1) + 1)), ...L.map((lv) => lv.sides.length));
     this._edges = this._who() !== 'women' && this._calsOn(model).has(model.data.calendar) ? model.layout(confs).edges : [];   // the APSL chart's links, when its calendar is up
     this._mountSolid(stage, natural, slots);
     flat.remove();
@@ -303,8 +303,12 @@ class PyramidShapeView {
         rows.push(row); level++;
       }
     });
+    if (this._who() === 'women') {   // the women's pyramid: its own levels, nothing of the men's
+      rows.length = 0; this._sides = [];
+      const nums = [...new Set(this._extras().flatMap((x) => x.d.leagues.map((l) => l.level)))].sort((a, b) => a - b);
+      nums.forEach((num, i) => rows.push({ kind: i ? 'feeder' : 'own', level: i, num, cells: [] }));
+    }
     for (const x of this._extras()) this._addExtra(rows, slots, x);
-    if (this._who() === 'women') this._onlyExtras(rows);
     this._banners(rows);
     for (const x of this._extras()) {
       const top = rows.map((r) => r.cells.find((c) => c.slot === x.side)).find(Boolean);
@@ -340,18 +344,32 @@ class PyramidShapeView {
   // own" · "it should all both. all, men, women"): side 7, NWSL + USL Super League on level 1, the national amateur
   // leagues on level 4 beside the men's, counted in the American crown. All / Men / Women (screen.who): Men leaves the
   // women's side off, Women leaves only it.
+  // Since mig 5293 (owner 12/02 "so we prob should not have men and women on same pyranid ever. in any country" · "we
+  // need for usa 3 womens pyramins lol right? nwsl, usl, and wpsl pro?" · "we also need womens college too"): Men / Women
+  // are two pyramids. The extra sides come from apsl_pyramid.shape_extras ("<key>:<side>:<section>[:apart]", key =
+  // world pyramid usa-<key>): the men's NCAA on side 6 of the men's pyramid; the women's NWSL, USL, WPSL, UWS and NCAA
+  // Women ARE the women's pyramid, a face each in that order (their names from the data). apart = not US Soccer (left
+  // out of the crown, banner shape_ncaa_header).
   static NCAA_SIDE = 6;
-  static EXTRAS = [
-    { key: 'ncaa', side: 6, name: 'NCAA', banner: 'shape_ncaa_header', apart: true, section: 'men' },
-    { key: 'women', side: 7, name: 'Women', banner: null, apart: false, section: 'women' },
-  ];
-  _who() { return this.screen.who || 'all'; }
-  // the extra sides with data that the pick shows
+  _who() { return this.screen.who === 'women' ? 'women' : 'men'; }
+  _extraList() {
+    return String(this._copy('shape_extras') || '').split(/\s+/).filter(Boolean).map((t) => {
+      const [key, side, section, apart] = t.split(':');
+      return { key, side: side === '' ? null : Number(side), section, apart: apart === 'apart' };
+    });
+  }
+  // the extra sides with data on the pyramid shown (Women: each its own face, 0, 1, 2 …)
   _extras() {
     const w = this._who(), ex = this.screen.extra || {};
-    return PyramidShapeView.EXTRAS.filter((x) => { const d = ex[x.key]; return d && d.leagues && d.leagues.length && (w === 'all' || x.section === w || (w === 'men' && x.section === 'men')); })
-      .map((x) => Object.assign(x, { d: ex[x.key] }))
-      .filter((x) => w !== 'women' || x.section === 'women');
+    let face = 0;
+    return this._extraList().filter((x) => x.section === w && ex[x.key] && ex[x.key].leagues && ex[x.key].leagues.length)
+      .map((x) => ({ ...x, side: w === 'women' ? face++ : x.side, d: ex[x.key], name: ex[x.key].name || x.key,
+                     banner: x.apart ? 'shape_ncaa_header' : null }));
+  }
+  // a face's name: on the women's pyramid its organisation (the data), else shape_side_<n>
+  _label(slot) {
+    if (this._who() === 'women') { const x = this._extras().find((e) => e.side === slot); return x ? x.name : ''; }
+    return this._copy(`shape_side_${slot}`);
   }
   _ncaa() { return (this.screen.extra || {}).ncaa || null; }
   _addExtra(rows, slots, x) {
@@ -370,24 +388,13 @@ class PyramidShapeView {
       const n = tables.reduce((a, t) => a + t.teams.length, 0);
       x.n += n; x.levels++;
       const title = confs[0].group ? `${x.name} ${confs[0].group}` : (tables.length === 1 ? tables[0].name : '');
-      const cell = { slot: x.side, key: `${x.key}-${lv}`, title, level: row.level, num: lv, y0: 0, tables, ncaa: x.apart,
+      const cell = { slot: x.side, key: `${x.key}-${lv}`, title, level: row.level, num: lv, y0: 0, tables, ncaa: x.apart, extra: x.key,
         sub: n ? this._copy('shape_solid_tables', { t: tables.length, n }) : '' };
       row.cells.push(cell);
       const html = `<div class="fc-pro-lg"><h2>${esc(title || x.name)}</h2>${tables.map((t) => `<div class="fc-tbl"><div class="hd">${esc(t.name)}</div><ul>${t.teams.map((y) => `<li>${esc(y)}</li>`).join('')}</ul></div>`).join('')}</div>`;
       this._sides.push({ id: this._sides.length, key: cell.key, title: title || x.name, html, level: row.level, slot: cell.slot, step: 360 / slots, cell });
     }
   }
-  // Women alone: only the extra sides' cells, the emptied levels gone, the rest renumbered top down
-  _onlyExtras(rows) {
-    const keep = new Set(this._extras().map((x) => x.side));
-    for (const r of rows) r.cells = r.cells.filter((c) => keep.has(c.slot));
-    const left = rows.filter((r) => r.cells.length);
-    rows.length = 0; rows.push(...left);
-    rows.forEach((r, i) => { r.level = i; r.cells.forEach((c) => { c.level = i; }); });
-    this._sides = this._sides.filter((sd) => keep.has(sd.slot));
-    this._sides.forEach((sd) => { sd.level = sd.cell.level; });
-  }
-
   // ── THE RAIL (owner 2026-11-25) ────────────────────────────────────
   // "get all the controls should be names of leagus to go to their pyramdid. Mls, usl, apsl, npsl,
   // upsl, league for clubs(lfc) … as soon as you hit a button for league or leavel it snaps there".
@@ -396,8 +403,8 @@ class PyramidShapeView {
   // mouse rotatons for coolmess factor"); a press snaps it back.
   _railSides(model) {
     const go = this._goList(model), order = (this._copy('shape_side_order') || '').split(/\s+/).filter(Boolean).map(Number);
-    const rank = (g) => { const i = order.indexOf(g.side); return i < 0 ? 100 + g.side : i; };
-    return go.map((g) => ({ ...g, label: this._copy(`shape_side_${g.side}`) || g.name })).sort((a, b) => rank(a) - rank(b));
+    const rank = (g) => { if (this._who() === 'women') return g.side; const i = order.indexOf(g.side); return i < 0 ? 100 + g.side : i; };
+    return go.map((g) => ({ ...g, label: this._label(g.side) || g.name })).sort((a, b) => rank(a) - rank(b));
   }
   _pickedSide(model) {
     const sides = this._railSides(model).map((g) => g.side);
@@ -523,7 +530,7 @@ class PyramidShapeView {
       const cells = rows.map((r) => r.cells.find((c) => c.slot === slot)).filter((c) => c && c.num != null && c.tables && c.tables.length);   // cups' fields (foreign clubs) are not the league's
       if (!cells.length) continue;
       const nums = new Set(cells.map((c) => c.num).filter((x) => x != null)), n = this._tally(cells);
-      const league = this._copy(`shape_side_${slot}`) || cells[0].title;
+      const league = this._label(slot) || cells[0].title;
       cells[0].banner = this._copy('shape_side_header', { league, clubs: n.clubs, teams: n.teams, levels: nums.size });
     }
     this._crown = this._crownOf(rows);
@@ -549,9 +556,9 @@ class PyramidShapeView {
     const div = M && t && t.node && t.node[0] === 'd' ? M.division(Number(t.node.slice(1))) : null;
     const comp = div && M.comp(div.competition_id);
     const league = (comp && comp.name) || (t && t.name ? t.name.split(' · ')[0] : '');
-    const root = this._copy(`shape_side_${deep.cell.slot}`) || '';
-    return [this._copy('shape_crown', { levels: deep.num, clubs: n.clubs, teams: n.teams }),
-            league ? this._copy('shape_crown_deep', { levels: deep.num, root, league, top: this._copy(`shape_side_${top.cell.slot}`) || top.cell.title, top_n: top.num }) : ''].filter(Boolean);
+    const root = this._label(deep.cell.slot) || '';
+    return [this._copy(this._who() === 'women' ? 'shape_crown_women' : 'shape_crown', { levels: deep.num, clubs: n.clubs, teams: n.teams }),
+            league ? this._copy('shape_crown_deep', { levels: deep.num, root, league, top: this._label(top.cell.slot) || top.cell.title, top_n: top.num }) : ''].filter(Boolean);
   }
 
   _openPanel(key, cell) {

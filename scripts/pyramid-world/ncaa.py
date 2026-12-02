@@ -6,6 +6,9 @@ Division I / II: every current men's soccer program and its conference (Wikipedi
 soccer programs") → each conference with its school count. Division III has no such list: its current conferences
 (Wikipedia "List of NCAA conferences", Division III table) with their member count — nearly all sponsor men's soccer.
 Prints SQL (replaces the usa-ncaa pyramid's leagues).
+
+`ncaa.py women`: the women's college pyramid the same way, its own side usa-ncaa-women (mig 5293; owner 12/02 "we also
+need womens college too") — "List of NCAA Division I / II women's soccer programs", Division III conferences.
 """
 import collections, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -52,32 +55,36 @@ def d3():
         out[conf(m.group(1))] = int(n.group(1)) if n else 0   # a count: the schools come from each conference's article (league_clubs.py)
     return out
 
+G = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('men', 'women') else 'men'
+SLUG = 'usa-ncaa' if G == 'men' else 'usa-ncaa-women'
+
 def page_url(tier):
-    return ("https://en.wikipedia.org/wiki/List_of_NCAA_Division_" + 'I' * tier + "_men%27s_soccer_programs") if tier < 3 else None
+    return ("https://en.wikipedia.org/wiki/List_of_NCAA_Division_" + 'I' * tier + f"_{G}%27s_soccer_programs") if tier < 3 else None
 
 def main():
-    tiers = [(1, programs("List of NCAA Division I men's soccer programs")),
-             (2, programs("List of NCAA Division II men's soccer programs")),
+    tiers = [(1, programs(f"List of NCAA Division I {G}'s soccer programs")),
+             (2, programs(f"List of NCAA Division II {G}'s soccer programs")),
              (3, d3())]
-    src = "https://en.wikipedia.org/wiki/List_of_NCAA_Division_I_men%27s_soccer_programs"
+    src = page_url(1)
+    name, sort = ('NCAA', 10) if G == 'men' else ("NCAA Women", 11)
     out = ['BEGIN;',
            "INSERT INTO world_pyramids (country_id, slug, name, top_level, affiliated, source_url, fetched_at, sort_order) "
-           "SELECT id, 'usa-ncaa', 'NCAA', 4, false, " + q(src) + ", now(), 10 FROM world_countries WHERE slug = 'united-states' "
+           f"SELECT id, {q(SLUG)}, {q(name)}, 4, false, " + q(src) + f", now(), {sort} FROM world_countries WHERE slug = 'united-states' "
            "ON CONFLICT (slug) DO UPDATE SET top_level = 4, affiliated = false, source_url = EXCLUDED.source_url, fetched_at = now();",
-           "DELETE FROM world_pyramid_clubs WHERE pyramid_id = (SELECT id FROM world_pyramids WHERE slug = 'usa-ncaa');",
-           "DELETE FROM world_pyramid_leagues WHERE pyramid_id = (SELECT id FROM world_pyramids WHERE slug = 'usa-ncaa');"]
+           f"DELETE FROM world_pyramid_clubs WHERE pyramid_id = (SELECT id FROM world_pyramids WHERE slug = {q(SLUG)});",
+           f"DELETE FROM world_pyramid_leagues WHERE pyramid_id = (SELECT id FROM world_pyramids WHERE slug = {q(SLUG)});"]
     for tier, confs in tiers:
         for i, (name, schools) in enumerate(sorted(confs.items())):
             div = 'Division ' + 'I' * tier
             n = schools if isinstance(schools, int) else len(schools)
             out.append("INSERT INTO world_pyramid_leagues (pyramid_id, gender, tier, name, wiki_title, group_name, team_count, sort_order) "
-                       f"SELECT id, 'men', {tier}, {q(name)}, {q(None if name == 'Independents' else name)}, {q(div)}, {n}, {i} FROM world_pyramids WHERE slug = 'usa-ncaa';")
+                       f"SELECT id, {q(G)}, {tier}, {q(name)}, {q(None if name == 'Independents' else name)}, {q(div)}, {n}, {i} FROM world_pyramids WHERE slug = {q(SLUG)};")
             # Division I / II: every school with its conference (the programs list), each the conference's "club"
             for k, (school, nick) in enumerate([] if isinstance(schools, int) else schools):
                 out.append("INSERT INTO world_pyramid_clubs (pyramid_id, gender, name, nickname, league_id, league_text, level, source_url, sort_order) "
-                           f"SELECT p.id, 'men', {q(school)}, {q(nick)}, l.id, {q(name)}, {tier}, {q(page_url(tier))}, {k} FROM world_pyramids p "
-                           f"JOIN world_pyramid_leagues l ON l.pyramid_id = p.id AND l.gender = 'men' AND l.tier = {tier} AND l.name = {q(name)} "
-                           "WHERE p.slug = 'usa-ncaa' ON CONFLICT (pyramid_id, gender, name) DO NOTHING;")
+                           f"SELECT p.id, {q(G)}, {q(school)}, {q(nick)}, l.id, {q(name)}, {tier}, {q(page_url(tier))}, {k} FROM world_pyramids p "
+                           f"JOIN world_pyramid_leagues l ON l.pyramid_id = p.id AND l.gender = {q(G)} AND l.tier = {tier} AND l.name = {q(name)} "
+                           f"WHERE p.slug = {q(SLUG)} ON CONFLICT (pyramid_id, gender, name) DO NOTHING;")
         print(f'-- Division {"I" * tier}: {len(confs)} conferences, {sum(v if isinstance(v, int) else len(v) for v in confs.values())} schools', file=sys.stderr)
     out.append('COMMIT;')
     print('\n'.join(out))

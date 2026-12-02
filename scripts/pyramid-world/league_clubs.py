@@ -56,14 +56,14 @@ def step(label):
 
 CLUBCOL = re.compile(r'^(club|clubs|team|teams|club name|team name|name|member clubs?|institution|school|university|college)$', re.I)
 BADHEAD = re.compile(r'season|winner|champion|runner|year|period|sponsor|titles|seasons|record|'
-                     r'office|tenure|born|nationality|role|appointed|chair|manager|coach|player|president|'
+                     r'office|tenure|born|nationality|role|appointed|'
                      r'gold|silver|bronze|participation|^seas|^ssn|^s$|league wins', re.I)   # people; all-time / medal tables   # people, not clubs
 BADSECT = re.compile(r'champion|winner|title|histor|former|sponsor|record|honour|statistic|season|attendance|'
                      r'stadi|venue|ground|cup final|top scorer|award|kit|broadcast|founding|defunct|past|previous|'
                      r'see also|reference|youth|reserve|veteran|vets|under[- ]?\d|u\d\d|financ|accounts|wage|no longer|disband|futsal|'
                      r'walking|small[- ]sided|sunday|associate|affiliate|future|facilit|sports$|grade|expansion|proposed|'
                      r'corporate|office|chair|executive|president|personnel|staff|management|governance|board|owner|'
-                     r'manager|coach|player|referee|official|medal|all[- ]time|cities|appearance|participat|ranking|performance', re.I)   # owner 12/02 "lol why is Anthony fry in premier league"
+                     r'manager|coach|player|referee|official|leadership|medal|placing|all[- ]time|cities|appearance|participat|ranking|performance', re.I)   # owner 12/02 "lol why is Anthony fry in premier league"
 GENERIC = re.compile(r'^(current )?(member )?(clubs?|teams?|members?|participants?|current season|constitution|'
                      r'league structure|structure|divisions?)$', re.I)
 
@@ -77,8 +77,13 @@ def tables(html, gender='men'):
         if len(g) < 4: continue
         head = [c['t'] for c in g[0]]
         ci = next((i for i, h in enumerate(head) if CLUBCOL.match(re.sub(r'\[.*?\]', '', h).strip())), None)
-        if ci is None or any(BADHEAD.search(h) for h in head): continue
-        hs = [h.get_text(' ') for h in tb.find_all_previous(['h2', 'h3', 'h4'], limit=3)]
+        if ci is None or any(BADHEAD.search(h) and not re.match(r'(first|joined|joining|founded)\b', h, re.I) for h in head): continue
+        # its own heading, then the section it sits in (a higher heading) — not the sibling section before it
+        hn = tb.find_previous(['h2', 'h3', 'h4'])
+        hs = [hn.get_text(' ')] if hn else []
+        if hn and hn.name != 'h2':
+            up = hn.find_previous(['h2'] if hn.name == 'h3' else ['h2', 'h3'])
+            if up: hs.append(up.get_text(' '))
         near = re.sub(r'\s*\[\s*edit\s*\]', '', hs[0]).strip() if hs else ''
         if any(BADSECT.search(re.sub(r'\([^)]*\)', '', h)) or re.search(r'no longer|defunct|disbanded', h, re.I) for h in hs[:2]): continue
         if gender == 'men' and any(re.search(r'women|ladies|girls', h, re.I) for h in hs[:2]): continue
@@ -115,7 +120,7 @@ def main():
     only = set(args[args.index('--only') + 1].split(',')) if '--only' in args else None
     rows = db("SELECT l.id, p.slug, p.id, l.gender, l.tier, l.name, coalesce(l.wiki_title, ''), coalesce(l.source_url, '') "
               "FROM world_pyramid_leagues l JOIN world_pyramids p ON p.id = l.pyramid_id "
-              "WHERE p.slug <> 'usa-ncaa' OR l.tier = 3 ORDER BY p.slug, l.gender, l.tier, l.sort_order")   # NCAA D1/D2 schools: ncaa.py
+              "WHERE p.slug !~ '^usa-ncaa' OR l.tier = 3 ORDER BY p.slug, l.gender, l.tier, l.sort_order")   # NCAA D1/D2 schools: ncaa.py
     # every article some league links on purpose, by pyramid: a name guess in another pyramid is not its page
     linked = collections.defaultdict(set)
     for r in rows:
@@ -168,6 +173,11 @@ def main():
             if hit: match[i] = hit[0]
         if not match and len(rs) == 1 and (len(ts) == 1 or rlab[rs[0]['id']] == ''):
             match[0] = rs[0]
+        # the league's own row ("United Women's Soccer") beside matched divisions ("… 2" ↔ "League Two"): the article's
+        # first table above them ("League One")
+        own = [r for r in rs if rlab[r['id']] == '' and r['id'] not in {m['id'] for m in match.values()}]
+        if own and match and min(match) > 0 and all(r['tier'] > own[0]['tier'] for r in match.values()):
+            match[0] = own[0]
         if not match: stats['unanchored'] += 1; continue
         # place the tables no row matched: rank = how many level changes down the article's order
         rank, ranks, prev = 0, [], None
@@ -179,7 +189,7 @@ def main():
         for i, (lab, clubs) in enumerate(ts):
             if i in match:
                 r = match[i]; tiers[i] = (r['tier'], r['name'], False)
-            elif pyr == 'usa-ncaa':   # a conference is one table: its current members
+            elif pyr.startswith('usa-ncaa'):   # a conference is one table: its current members
                 continue
             else:
                 t = ranks[i] + off

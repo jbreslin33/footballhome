@@ -84,7 +84,10 @@ class PyramidCountryPicker {
       for (const c of cs) {
         if (c.slug === 'united-states') {
           out += item('united-states', c.name, s._copy('world_usa'), c.name);
-          for (const p of c.pyramids) out += item(p.slug.replace(/^usa-/, ''), c.name, p.name, `${c.name} ${p.name}`);
+          for (const p of c.pyramids) {   // the women's USL beside the men's: say so
+            const nm = /women/.test(p.slug) && !/women/i.test(p.name) ? `${p.name} · ${s._copy('world_women')}` : p.name;
+            out += item(p.slug.replace(/^usa-/, ''), c.name, nm, `${c.name} ${nm}`);
+          }
         } else if (c.pyramids.length) out += item(c.slug, c.name, '', c.name);
       }
     }
@@ -163,7 +166,8 @@ class PyramidWorldView {
   _leagues(g) { return this.data ? this.data.leagues.filter((l) => l.gender === g) : []; }
   // the sections this pyramid has (men, women; youth later) and those the All / Men / Women pills show
   sections() { return ['men', 'women'].filter((g) => this._leagues(g).length); }
-  _shown() { const all = this.sections(), w = this.screen.who || 'all'; return w === 'all' || !all.includes(w) ? all : [w]; }
+  // one section at a time, never men and women together (mig 5293): the pick, else the one the pyramid has
+  _shown() { const all = this.sections(), w = this.screen.who; return all.includes(w) ? [w] : all.slice(0, 1); }
   _clubs(g) { return this.data && this.data.clubs ? this.data.clubs.filter((c) => c.gender === g) : []; }
 
   // the page title for this pyramid (the bar's .t)
