@@ -265,7 +265,11 @@ class OnboardingScreen extends Screen {
     const TONE = { green: ['🟢', '#22c55e'], yellow: ['🟡', '#facc15'], red: ['🔴', '#ef4444'] };
     const SECTION = { mens: "Men's", womens: "Women's", boys: 'Boys', girls: 'Girls' };
     const RANK = { red: 0, yellow: 1, green: 2 };
-    const order = [...list].sort((a, b) => (a.onboarded - b.onboarded) || (RANK[a.tone] - RANK[b.tone])
+    // Groups (owner 12/02 "sort by no rsvp and not paid pro rate" · "and those
+    // that are both not done" · "each sorted by date registered"):
+    // 0 both missing · 1 no RSVP · 2 prorate not paid · 3 onboarded; oldest signup first.
+    const group = (m) => (m.onboarded ? 3 : !m.rsvp_ok && !m.prorate_ok ? 0 : !m.rsvp_ok ? 1 : 2);
+    const order = [...list].sort((a, b) => (group(a) - group(b))
       || String(a.registered_at).localeCompare(String(b.registered_at)));
     const chip = (ok, text, href) => {
       const st = `padding:4px 9px; border-radius:8px; font-size:0.78rem; font-weight:700; border:1px solid ${ok === 'part' ? '#f59e0b' : ok ? '#22c55e' : '#9ca3af'};`;
@@ -293,11 +297,20 @@ class OnboardingScreen extends Screen {
     };
     const done = all.length - left.length;
     return `<p style="font-size:0.82rem; opacity:0.8; margin:0 0 8px;">${esc(this._t('new_note', { green: span(pol.green_hours), red: span(pol.red_hours) },
-        `Every new LeagueApps member. Onboarded = answered an RSVP AND charged the prorate. 🟢 under ${span(pol.green_hours)}, 🟡 after, 🔴 after ${span(pol.red_hours)}.`))}</p>
+        `Every new LeagueApps member. Onboarded = answered an RSVP AND paid the prorate. 🟢 under ${span(pol.green_hours)}, 🟡 after, 🔴 after ${span(pol.red_hours)}.`))}</p>
       ${done ? `<button type="button" class="btn btn-secondary" data-onb-new-all style="min-height:0; padding:5px 12px; font-size:0.8rem; margin:0 0 8px;">${esc(this.newShowAll ? this._t('new_hide_all', {}, 'Hide onboarded') : this._t('new_show_all', { n: done }, `Show onboarded (${done})`))}</button>` : ''}
       ${this.error ? `<p style="color:#ef4444; margin:0 0 8px;">${esc(this.error)}</p>` : ''}
       <div style="display:flex; flex-direction:column; gap:8px;">
-        ${order.length ? order.map(card).join('') : `<p style="opacity:0.7;">${esc(this._t('new_empty', {}, 'Every new member is onboarded. ✓'))}</p>`}
+        ${order.length ? order.map((m, i) => {
+          const g = group(m);
+          if (i && group(order[i - 1]) === g) return card(m);
+          const n = order.filter(x => group(x) === g).length;
+          const HEAD = [['new_group_both', `⬜⬜ No RSVP and prorate not paid (${n})`],
+                        ['new_group_rsvp', `⬜ Never RSVP'd (${n})`],
+                        ['new_group_prorate', `💵 Prorate not paid (${n})`],
+                        ['new_group_done', `✅ Onboarded (${n})`]][g];
+          return `<div style="font-weight:800; font-size:0.9rem; margin:${i ? '10px' : '0'} 0 0;">${esc(this._t(HEAD[0], { n }, HEAD[1]))}</div>` + card(m);
+        }).join('') : `<p style="opacity:0.7;">${esc(this._t('new_empty', {}, 'Every new member is onboarded. ✓'))}</p>`}
       </div>`;
   }
 

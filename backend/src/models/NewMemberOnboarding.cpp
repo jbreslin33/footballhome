@@ -52,9 +52,14 @@ json NewMemberOnboarding::report() {
                    (r.free
                      OR EXISTS (SELECT 1 FROM club_volunteers v WHERE v.person_id = r.person_id)
                      OR EXISTS (SELECT 1 FROM prorate_dismissals d WHERE d.person_id = r.person_id)) AS prorate_waived,
-                   (r.free OR r.billed_cents > 100
+                   -- Prorate done = PAID (owner 12/02 "yes" to onboarded needing the
+                   -- prorate paid, not just charged): free, a volunteer, billed past
+                   -- the $1 fee and fully paid, or ✓ Done with nothing billed.
+                   (r.free
                      OR EXISTS (SELECT 1 FROM club_volunteers v WHERE v.person_id = r.person_id)
-                     OR EXISTS (SELECT 1 FROM prorate_dismissals d WHERE d.person_id = r.person_id)) AS prorate_ok,
+                     OR (r.billed_cents > 100 AND r.paid_cents >= r.billed_cents)
+                     OR (r.billed_cents <= 100
+                         AND EXISTS (SELECT 1 FROM prorate_dismissals d WHERE d.person_id = r.person_id))) AS prorate_ok,
                    EXTRACT(EPOCH FROM (now() - r.reg_at)) / 3600.0 AS age_hours
               FROM reg r
               JOIN persons p ON p.id = r.person_id
