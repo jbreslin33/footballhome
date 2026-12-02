@@ -25,3 +25,8 @@ SELECT 'Payments', v.label, 'payments_overview', v.tier, v.body, 700 + v.n, true
  WHERE NOT EXISTS (SELECT 1 FROM message_templates m WHERE m.kind = 'payments_overview' AND m.tier = v.tier);
 
 INSERT INTO schema_migrations (filename) VALUES ('5301-tuition-bounced-bank-pill.sql') ON CONFLICT DO NOTHING;
+
+-- Current members only — no pickup, camps or basketball (owner 12/02 "don't show pickup guys on there" · "only members").
+UPDATE message_templates
+   SET body = 'Bank payments LeagueApps recorded and then took back: the bank returned them. Current members only, oldest first. Due = what LA says the member owes now.'
+ WHERE kind = 'payments_overview' AND tier = 'bounced_note' AND body NOT LIKE '%Current members only%';

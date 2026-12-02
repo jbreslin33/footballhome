@@ -177,7 +177,7 @@ void PaymentsController::registerRoutes(Router& router, const std::string& prefi
     // order", after Jesueth Arce Jimenez's parent's 12 bank tries all bounced).
     // A bank (ACH) payment LA later stops returning = the bank sent it back;
     // the 6-hourly reconcile moves those rows to person_payments_la_dropped
-    // (mig 1370).  Oldest try first.  DB only, no LA call.
+    // (mig 1370).  Oldest try first, current members only.  DB only, no LA call.
     router.get(prefix + "/bounced", [this](const Request& req) {
         if (!requireAdminLevel(req, {"club", "super"})) return errorResponse(denialStatus(req), "Unauthorized");
         nlohmann::json out = nlohmann::json::array();
@@ -202,6 +202,14 @@ void PaymentsController::registerRoutes(Router& router, const std::string& prefi
                     WHERE x.la_registration_id::text = d.row_data->>'la_registration_id'
                     ORDER BY x.ended_at IS NULL DESC, x.id DESC LIMIT 1) m ON true
               LEFT JOIN persons p ON p.id = m.person_id
+             -- Members only (owner 12/02 "don't show pickup guys on there" ·
+             -- "only members"): the payer's player holds an open active
+             -- membership — pickup, camps and basketball are left out.
+             WHERE EXISTS (
+                     SELECT 1 FROM person_la_memberships am
+                       JOIN leagueapps_programs alp ON alp.program_id = am.la_program_id
+                      WHERE am.person_id = m.person_id AND am.ended_at IS NULL
+                        AND alp.variant = 'active' AND alp.is_membership)
              ORDER BY d.row_data->>'paid_at', d.id
         )SQL");
         for (const auto& r : rows) {
