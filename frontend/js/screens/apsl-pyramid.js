@@ -35,7 +35,7 @@ window.PyramidScreenColor = PyramidScreenColor;
 
 class ApslPyramidScreen extends Screen {
   // the USA soccer pyramid's own addresses (#pyramid/<code>, the 🗻 Pyramids menu, mig 1913); any other is a world one
-  static get US_CODES() { return ['all', 'mls', 'usl', 'apsl', 'npsl', 'upsl', 'lfc']; }
+  static get US_CODES() { return ['all', 'mls', 'usl', 'apsl', 'npsl', 'upsl', 'lfc', 'ncaa']; }   // ncaa = the NCAA side (mig 5275)
   constructor(navigation, auth) {
     super(navigation, auth);
     this.data = null; this.model = null; this.err = ''; this.loading = false;
@@ -270,6 +270,7 @@ class ApslPyramidScreen extends Screen {
       if (this.data) { this._viewCall('unmount'); this._renderBody(); }
     }
     this.picker.load().then(() => this._renderBar());
+    this._loadNcaa();
     // Public page (mig 870): editing and ⟳ are club admin; a visitor has no
     // screen to go back to.
     const user = this.auth.getUser();
@@ -298,6 +299,7 @@ class ApslPyramidScreen extends Screen {
     if (this._bandObs) { this._bandObs.disconnect(); this._bandObs = null; }
     document.body.classList.remove('ap-clean');
     this._viewCall('unmount');
+    this.worldView.unmount();
     this.clubCard.close();
     if (document.fullscreenElement) document.exitFullscreen();
   }
@@ -517,6 +519,19 @@ class ApslPyramidScreen extends Screen {
     this._renderBody();
     this.worldView.load(n === 'ncaa' ? 'usa-ncaa' : n).then(() => { if (this.world === n) this._renderBody(); });
   }
+  // 🎓 the NCAA's conferences and schools for its side of the USA's 3D pyramid (mig 5275, owner 12/02 "show ncaa in the
+  // us pyranid with lavel (NOT AFFILIATED WITH US SOCCER"); once here, the pyramid is rebuilt with it
+  _loadNcaa() {
+    if (this.ncaa || this._ncaaLoading) return;
+    this._ncaaLoading = true;
+    this.auth.fetch('/api/pyramid/world?p=usa-ncaa').then((r) => r.json()).then((b) => {
+      this.ncaa = b.pyramid || null;
+      if (this.ncaa && !this.world && this.view === 'shape' && this.model) {
+        if (/^#pyramid\/ncaa\b/.test(location.hash)) this.league = 'ncaa';   // its own link came before its side existed: fly there now
+        this._viewCall('unmount'); this._renderBody();
+      }
+    }).catch(() => {}).finally(() => { this._ncaaLoading = false; });
+  }
   // the 🌍 button's words on the USA soccer pyramid: "United States", or "United States · MLS" on one league
   _usPickLabel() {
     const us = this.picker.find('united-states');
@@ -538,9 +553,13 @@ class ApslPyramidScreen extends Screen {
       el.classList.remove('flush');
       const menu = this.find('.ap-menu'); if (menu) menu.hidden = true;
       this._renderBar();
+      this.worldView.unmount();
       el.innerHTML = `<div id="ap-world">${this.worldView.slug ? this.worldView.html() : '<div class="loading">…</div>'}</div>`;
+      // 🗻 the country's spinning pyramid (mig 5275): the stage takes the window height left, then the solid mounts
+      if (this.worldView.mode === '3d' && this.worldView.data) { this._fit(); requestAnimationFrame(() => { if (this.world) this.worldView.mount(el); }); }
       return;
     }
+    this.worldView.unmount();
     if (this.loading && !this.data) { el.innerHTML = '<div class="loading">Loading…</div>'; return; }
     if (this.err) { el.innerHTML = `<div class="error">${this.escapeHtml(this.err)}</div>`; return; }
     if (!this.model) return;

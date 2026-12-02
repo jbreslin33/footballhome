@@ -15,10 +15,9 @@ UA = 'footballhome-pyramid/1.0 (generic client)'
 SKIP = {'United States'}
 
 def fetch(page):
-    url = 'https://en.wikipedia.org/w/api.php?' + urllib.parse.urlencode(
-        {'action': 'parse', 'page': page, 'prop': 'wikitext', 'format': 'json', 'formatversion': 2})
-    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60) as r:
-        return json.load(r)['parse']['wikitext']
+    """An article's wikitext (wiki.py: polite, cached, waits out 429s)."""
+    import wiki
+    return wiki.api(action='parse', page=page, prop='wikitext')['parse']['wikitext']
 
 def slug(name):
     s = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode().lower()

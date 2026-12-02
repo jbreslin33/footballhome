@@ -113,7 +113,7 @@ class PyramidWorldView {
   constructor(screen) {
     this.screen = screen;
     this.slug = null; this.data = null; this.err = ''; this.gender = 'men';
-    this.mode = 'leagues';   // leagues | clubs (mig 5270: every club the country's club list names)
+    this.mode = '3d';   // 3d (mig 5275: the spinning pyramid, every league a table of its clubs) | leagues (2D levels) | clubs (the list)
     this.q = '';
   }
 
@@ -142,7 +142,8 @@ class PyramidWorldView {
       .wv-lb li { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .wv-lb li small { opacity:0.55; margin-left:3px; }
       .wv-lb li[hidden], .wv-lb[hidden], .wv-lv[hidden] { display:none; }
-      .wv-more { font-size:0.8rem; opacity:0.75; text-align:center; margin-top:8px; }`;
+      .wv-more { font-size:0.8rem; opacity:0.75; text-align:center; margin-top:8px; }
+      .wv3 { position:relative; height:var(--ap-h, 75vh); min-height:420px; border-radius:12px; overflow:hidden; }`;
   }
 
   async load(slug) {
@@ -154,7 +155,7 @@ class PyramidWorldView {
       if (!r.ok) throw new Error(b.error || `HTTP ${r.status}`);
       this.data = b.pyramid;
       if (!this._leagues('men').length && this._leagues('women').length) this.gender = 'women';
-      if (!this._clubs(this.gender).length) this.mode = 'leagues';
+      if (this.mode === 'clubs' && !this._clubs(this.gender).length) this.mode = '3d';
     } catch (e) { this.err = e.message || 'Failed to load.'; }
   }
 
@@ -177,9 +178,10 @@ class PyramidWorldView {
   // Men / Women pills (only when the source has both)
   pills() {
     const s = this.screen, esc = (t) => s.escapeHtml(t);
-    const modes = this._clubs(this.gender).length ? ['leagues', 'clubs'].map((m) =>
-      `<button class="ap-pill ${this.mode === m ? 'on' : ''}" data-wv-m="${m}">${esc(s._copy(`world_${m}_pill`))}</button>`).join('') : '';
-    if (!this._leagues('men').length || !this._leagues('women').length) return modes;
+    const list = ['3d', 'levels'].concat(this._clubs(this.gender).length || this._clubs('men').length ? ['clubs'] : []);
+    const modes = list.map((m) => `<button class="ap-pill ${this.mode === (m === 'levels' ? 'leagues' : m) ? 'on' : ''}" data-wv-m="${m === 'levels' ? 'leagues' : m}">${esc(s._copy(`world_${m}_pill`))}</button>`).join('');
+    // the 3D pyramid carries both: men on the face, women on the back
+    if (this.mode === '3d' || !this._leagues('men').length || !this._leagues('women').length) return modes;
     return modes + ['men', 'women'].map((g) => `<button class="ap-pill ${this.gender === g ? 'on' : ''}" data-wv-g="${g}">${esc(s._copy(`world_${g}`))}</button>`).join('');
   }
 
@@ -188,6 +190,8 @@ class PyramidWorldView {
     if (this.err) return `<div class="error">${esc(this.err)}</div>`;
     if (!this.data) return `<div class="loading">${esc(s._copy('world_loading', { country: this.slug }))}</div>`;
     const ls = this._leagues(this.gender);
+    if (!ls.length && !this.data.leagues.length) return `<div class="fc-none">${esc(s._copy('world_empty', { country: this.data.country }))}</div>`;
+    if (this.mode === '3d') return `<div class="wv3"><div class="sh-stage"></div><div class="sh-rail"></div></div>`;
     if (!ls.length) return `<div class="fc-none">${esc(s._copy('world_empty', { country: this.data.country }))}</div>`;
     const clubs = this._clubs(this.gender);
     const byLeague = new Map();
@@ -238,6 +242,86 @@ class PyramidWorldView {
     const search = this.mode === 'clubs' ? `<input type="search" class="wv-q" data-wv-q autocomplete="off" placeholder="${esc(s._copy('world_club_search'))}" value="${esc(this.q)}">` : '';
     return `<div class="wv">${d.affiliated ? '' : `<div class="wv-tag">${esc(s._copy('world_unaffiliated'))}</div>`}${search}${rows}${more}
       <div class="wv-src">${csrc}${src}${also}</div></div>`;
+  }
+
+  // ── 🗻 THE SPINNING PYRAMID (mig 5275; owner 12/02 "why are we not listing clubs/teams like we do for usa in other
+  // country pyramids?" · "we know it will be big … that is why we made it 3d"). The same PyramidSolid the USA uses,
+  // handed rows straight from the data: one row per level, men's leagues on the face (side 0), women's on the back
+  // (side 2), every league a table of its clubs (a club the list ties to no league row: a table under the list's own
+  // wording). A banner over each side's top level, the crown over the apex.
+  _rows() {
+    const s = this.screen, d = this.data, rows = [], banners = new Map();
+    const genders = ['men', 'women'].filter((g) => this._leagues(g).length);
+    const levels = [...new Set(d.leagues.map((l) => l.level))].sort((a, b) => a - b);
+    const slot = { men: 0, women: 2 };
+    levels.forEach((lv, i) => {
+      const row = { kind: 'pro', level: i, num: lv, cells: [] };
+      for (const g of genders) {
+        const here = this._leagues(g).filter((l) => l.level === lv);
+        const cs = this._clubs(g).filter((c) => c.level === lv);
+        const by = new Map();
+        for (const c of cs) { const k = c.league != null ? `l${c.league}` : `t${c.league_text || ''}`; if (!by.has(k)) by.set(k, []); by.get(k).push(c.name); }
+        const tables = here.map((l) => ({ name: l.name, teams: by.get(`l${l.id}`) || [], rows: [], node: null }));
+        for (const [k, teams] of by) if (k[0] === 't') tables.push({ name: k.slice(1) || s._copy('world_clubs_other'), teams, rows: [], node: null });
+        if (!tables.length) continue;
+        const n = tables.reduce((a, t) => a + t.teams.length, 0);
+        row.cells.push({ slot: slot[g], key: `${g}-${lv}`, title: tables.length === 1 ? tables[0].name : '', level: i, num: lv, y0: 0, tables,
+          sub: n ? s._copy(tables.length > 1 ? 'shape_solid_tables' : 'shape_solid_clubs', { t: tables.length, n }) : '' });
+        const b = banners.get(g) || { first: row.cells[row.cells.length - 1], leagues: 0, clubs: 0, levels: 0 };
+        b.leagues += tables.length; b.clubs += n; b.levels += 1; banners.set(g, b);
+      }
+      if (row.cells.length) rows.push(row);
+    });
+    rows.forEach((r, i) => { r.level = i; r.cells.forEach((c) => { c.level = i; }); });
+    for (const [g, b] of banners) b.first.banner = s._copy('world_side_header', { side: s._copy(`world_${g}`), leagues: b.leagues, clubs: b.clubs.toLocaleString(), levels: b.levels });
+    const all = [...banners.values()];
+    this._crown = [s._copy('world_crown', { country: d.country, levels: levels.length, leagues: all.reduce((a, b) => a + b.leagues, 0), clubs: all.reduce((a, b) => a + b.clubs, 0).toLocaleString() })];
+    this._sidesOn = genders.map((g) => ({ g, slot: slot[g] }));
+    return rows;
+  }
+
+  mount(root) {
+    this.unmount();
+    const box = root.querySelector('.wv3');
+    if (!box || !window.PyramidSolid) return;
+    const s = this.screen, stage = box.querySelector('.sh-stage');
+    this._rowsNow = this._rows();
+    if (!this._rowsNow.length) return;
+    if (this.side == null || !this._sidesOn.some((x) => x.slot === this.side)) this.side = this._sidesOn[0].slot;
+    this._solid = new PyramidSolid(stage, this._rowsNow, 4, {
+      level: (n) => s._copy('shape_level', { n }),
+      head: [],
+      crown: this._crown,
+      onMove: () => {},
+      onPick: (cell) => { this.side = cell.slot; this.row = cell.level; this._rail(box); this._solid.focus(cell.slot, [cell.level]); },
+    }, { edges: [], colors: {} });
+    this._rail(box);
+    box.onclick = (e) => {
+      const b = e.target.closest('[data-w3]');
+      if (!b || !this._solid) return;
+      const k = b.dataset.w3;
+      if (k === 'side') { this.side = Number(b.dataset.slot); this.row = null; this._solid.focus(this.side); }
+      else if (k === 'row') { this.row = Number(b.dataset.row); this._solid.focus(this.side, [this.row]); }
+      else if (k === 'fit') { this.row = null; this._solid.fit(); }
+      else if (k === 'in' || k === 'out') this._solid.zoomBy(k === 'in' ? 1.25 : 0.8);
+      this._rail(box);
+    };
+    this._solid.start().then(() => { if (this._solid) this._solid.fit(); });
+  }
+
+  unmount() { if (this._solid) { this._solid.dispose(); this._solid = null; } }
+
+  // the rail on the right, as on the USA's: Men / Women, the picked side's levels, Whole pyramid, zoom
+  _rail(box) {
+    const s = this.screen, esc = (t) => s.escapeHtml(t == null ? '' : String(t)), r = box.querySelector('.sh-rail');
+    if (!r) return;
+    const lvs = (slot) => this._rowsNow.filter((row) => row.cells.some((c) => c.slot === slot))
+      .map((row) => `<button class="lv ${this.row === row.level ? 'on' : ''}" data-w3="row" data-row="${row.level}">${esc(row.num)}</button>`).join('');
+    r.innerHTML = this._sidesOn.map((x) => `<button class="lg ${x.slot === this.side ? 'on' : ''}" data-w3="side" data-slot="${x.slot}">${esc(s._copy(`world_${x.g}`))}</button>`
+      + (x.slot === this.side ? `<div class="lvs"><span class="h">${esc(s._copy('shape_rail_levels'))}</span>${lvs(x.slot)}</div>` : '')).join('')
+      + `<button class="all" data-w3="fit">${esc(s._copy('shape_rail_all'))}</button>
+      <div class="zm"><button data-w3="out" title="${esc(s._copy('zoom_out'))}">−</button><button data-w3="in" title="${esc(s._copy('zoom_in'))}">+</button></div>
+      <div class="hint">${esc(s._copy('world_hint_3d'))}</div>`;
   }
 
   // Clubs: one level — a box per league with its clubs (A–Z); clubs the list ties to no league row go under the

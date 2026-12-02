@@ -100,6 +100,7 @@ class PyramidShapeView {
     };
     const root = model.comp(model.data.root_id);
     if (root) add(model.data.side, model.label(root), 0, model.data.calendar, []);
+    if (this._ncaa()) sides.set(PyramidShapeView.NCAA_SIDE, { side: PyramidShapeView.NCAA_SIDE, name: 'NCAA', rank: 0, cal: null, keys: [], shown: true });
     for (const t of model.pro || []) for (const l of t.leagues)
       if (l.feeds == null) add(l.side, l.name, t.standards === false ? 2 : 1, this._calOf(model, l), [`lg-${l.id}`, t.beside ? 'open' : 'pro']);
     return [...sides.values()].sort((a, b) => a.side - b.side);
@@ -206,7 +207,7 @@ class PyramidShapeView {
     }));
     // six sides (owner 2026-11-24: "make six sides and put mls stuff by itself and our pyramind apsl by
     // itself with casa etc"), more if the data asks for a higher side or a level has more leagues
-    const slots = Math.max(6, ...L.flatMap((lv) => lv.sides.map((x) => (x.side ?? -1) + 1)), ...L.map((lv) => lv.sides.length));
+    const slots = Math.max(this._ncaa() ? PyramidShapeView.NCAA_SIDE + 1 : 6, ...L.flatMap((lv) => lv.sides.map((x) => (x.side ?? -1) + 1)), ...L.map((lv) => lv.sides.length));
     this._edges = this._calsOn(model).has(model.data.calendar) ? model.layout(confs).edges : [];   // the APSL chart's links, when its calendar is up
     this._mountSolid(stage, natural, slots);
     flat.remove();
@@ -300,7 +301,10 @@ class PyramidShapeView {
         rows.push(row); level++;
       }
     });
+    this._addNcaa(rows, slots);
     this._banners(rows);
+    const nc = rows.map((r) => r.cells.find((c) => c.slot === PyramidShapeView.NCAA_SIDE)).find(Boolean);
+    if (nc) nc.banner = this._copy('shape_ncaa_header', { clubs: this._ncaaSchools, levels: this._ncaaLevels });
     if (!window.PyramidSolid || !rows.length) return;
     this._solid = new PyramidSolid(stage, rows, slots, {
       level: (num) => (num == null ? this._copy('shape_level_cup') : this._copy('shape_level', { n: num })),
@@ -321,6 +325,38 @@ class PyramidShapeView {
       if (this._goSide != null && this._solid) { this._go(this._goSide, this._goRow); this._goSide = this._goRow = null; }   // a rail button asked for a side that was not built yet
       if (this._fitAll && this._solid) { this._fitAll = false; this._wholeView = true; this._solid.fit(); this.screen._leagueChanged(); }
     });
+  }
+
+  // ── 🎓 THE NCAA SIDE (mig 5275; owner 12/02 "show ncaa in the us pyranid with lavel (NOT AFFILIATED WITH US SOCCER"):
+  // side 6, Division I on level 4, II on 5, III on 6 — on the USA's own levels — each conference a table of its schools,
+  // its header saying it isn't under US Soccer. Left out of the crown's American count. Data: screen.ncaa
+  // (GET /api/pyramid/world?p=usa-ncaa).
+  static NCAA_SIDE = 6;
+  _ncaa() { const d = this.screen.ncaa; return d && d.leagues && d.leagues.length ? d : null; }
+  _addNcaa(rows, slots) {
+    const d = this._ncaa();
+    this._ncaaSchools = 0; this._ncaaLevels = 0;
+    if (!d) return;
+    const esc = (t) => this._esc(t);
+    const levels = [...new Set(d.leagues.map((l) => l.level))].sort((a, b) => a - b);
+    for (const lv of levels) {
+      let row = rows.find((r) => r.num === lv && r.kind !== 'cup');
+      if (!row) {
+        if (rows.length && rows[rows.length - 1].num != null && rows[rows.length - 1].num > lv) continue;   // no US level there to stand on
+        row = { kind: 'feeder', level: rows.length, num: lv, cells: [] };
+        rows.push(row);
+      }
+      const confs = d.leagues.filter((l) => l.level === lv);
+      const tables = confs.map((l) => ({ name: l.name, teams: (d.clubs || []).filter((c) => c.league === l.id).map((c) => c.name), rows: [], node: null }));
+      const n = tables.reduce((a, t) => a + t.teams.length, 0);
+      this._ncaaSchools += n; this._ncaaLevels++;
+      const title = `NCAA ${confs[0].group || ''}`.trim();
+      const cell = { slot: PyramidShapeView.NCAA_SIDE, key: `ncaa-${lv}`, title, level: row.level, num: lv, y0: 0, tables, ncaa: true,
+        sub: n ? this._copy('shape_solid_tables', { t: tables.length, n }) : '' };
+      row.cells.push(cell);
+      const html = `<div class="fc-pro-lg"><h2>${esc(title)}</h2>${tables.map((t) => `<div class="fc-tbl"><div class="hd">${esc(t.name)}</div><ul>${t.teams.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`;
+      this._sides.push({ id: this._sides.length, key: cell.key, title, html, level: row.level, slot: cell.slot, step: 360 / slots, cell });
+    }
   }
 
   // ── THE RAIL (owner 2026-11-25) ────────────────────────────────────
@@ -468,12 +504,12 @@ class PyramidShapeView {
   // fields are foreign clubs, left out); the deep line names the deepest table's league and its side
   _crownOf(rows) {
     let deep = null, top = null;
-    const all = rows.filter((r) => r.num != null).flatMap((r) => r.cells);   // the cups' fields are foreign clubs, left out
+    const all = rows.filter((r) => r.num != null).flatMap((r) => r.cells).filter((c) => !c.ncaa);   // the cups' fields are foreign clubs, the NCAA isn't US Soccer: left out
     const n = this._tally(all);
     for (const r of rows) {
       if (r.num == null) continue;
       for (const c of r.cells) {
-        if (!(c.tables || []).length) continue;
+        if (!(c.tables || []).length || c.ncaa) continue;
         if (!deep || r.num > deep.num) deep = { num: r.num, cell: c };
         if (!top || r.num < top.num) top = { num: r.num, cell: c };
       }
