@@ -9,7 +9,7 @@
 // proof (Man United here in 1952, the 1952 Inquirer clipping on /exhibit/lighthouse-in-the-papers.html).
 // Flat silhouettes, club blue / gold, same family as generate-keepers-badge.js.
 //
-// Usage: node scripts/generate-imagine-ad.js  →  frontend/images/posts/supporters-imagine-ad.png (1080²)
+// Usage: node scripts/generate-imagine-ad.js  →  frontend/images/posts/supporters-{imagine,here-before,your-end}-ad.png (1080²)
 const puppeteer = require('puppeteer');
 const path = require('path');
 const OUT = path.resolve(__dirname, '..', 'frontend', 'images', 'posts');
@@ -60,7 +60,7 @@ function crowd() {
 
 const CROWD = crowd();
 
-function card() {
+function card(v) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030816"/><stop offset="0.55" stop-color="#0d2457"/><stop offset="1" stop-color="#1b3c86"/></linearGradient>
@@ -91,22 +91,35 @@ function card() {
   <rect x="0" y="660" width="1080" height="420" fill="url(#fade)"/>
   <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
     <text x="540" y="96" font-size="24" font-weight="700" letter-spacing="7" fill="${GOLD}">LIGHTHOUSE FIELD · FRONT &amp; ERIE · SINCE 1893</text>
-    <text x="540" y="862" font-size="118" font-weight="700" letter-spacing="2">IMAGINE IT.</text>
-    <text x="540" y="914" font-size="30" font-weight="700" letter-spacing="3" fill="${GOLD}">LIGHTHOUSE vs. A PRO CLUB · U.S. OPEN CUP</text>
-    <text x="540" y="954" font-size="21" font-weight="700" letter-spacing="2" opacity="0.85">MANCHESTER UNITED PLAYED HERE IN 1952</text>
-    <rect x="250" y="984" width="580" height="60" rx="30" fill="${GOLD}"/>
-    <text x="540" y="1024" font-size="26" font-weight="700" letter-spacing="2" fill="#0a1628">JOIN THE SUPPORTERS — FREE</text>
+    <text x="540" y="862" font-size="${v.size}" font-weight="700" letter-spacing="2">${v.headline}</text>
+    <text x="540" y="914" font-size="30" font-weight="700" letter-spacing="3" fill="${GOLD}">${v.sub}</text>
+    <text x="540" y="954" font-size="21" font-weight="700" letter-spacing="2" opacity="0.85">${v.proof}</text>
+    <rect x="210" y="984" width="660" height="60" rx="30" fill="${GOLD}"/>
+    <text x="540" y="1024" font-size="27" font-weight="700" letter-spacing="2" fill="#0a1628">FIRST MEETING · SAT JAN 9 · THE BARN</text>
   </g>
   <rect width="1080" height="12" fill="${GOLD}"/><rect y="1068" width="1080" height="12" fill="${GOLD}"/>
 </svg>`;
 }
 
+// The match-night scene's ads (James 12/01 "need both ads and maybe more as proposasl so we can pick best one" ·
+// "so maybe take a bunch of shots lol").  Each = an ad_drafts row / create-ad.js key; caption in message_templates.
+const VARIANTS = [
+  { file: 'supporters-imagine-ad.png', size: 118, headline: 'IMAGINE IT.',
+    sub: 'LIGHTHOUSE vs. A PRO CLUB · U.S. OPEN CUP', proof: 'MANCHESTER UNITED PLAYED HERE IN 1952' },
+  { file: 'supporters-here-before-ad.png', size: 92, headline: 'IT HAPPENED HERE.',
+    sub: 'MAN UNITED 1952 · THE UHRIK TRUCKERS\u2019 HOME', proof: '5 NATIONAL TITLES · OLYMPIANS · WORLD CUP · 7 HALL OF FAMERS' },
+  { file: 'supporters-your-end-ad.png', size: 110, headline: 'YOUR END.',
+    sub: 'STAND BEHIND THE GOAL · SING · BUILD IT', proof: 'A SUPPORTERS\u2019 GROUP FOR AMERICA\u2019S OLDEST ACTIVE CLUB' },
+];
+
 (async () => {
   const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
   const p = await browser.newPage();
   await p.setViewport({ width: 1080, height: 1080 });
-  await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1080px;overflow:hidden;background:#050b1e}</style></head><body>${card()}</body></html>`);
-  await p.screenshot({ path: path.join(OUT, 'supporters-imagine-ad.png') });
-  console.log('→ supporters-imagine-ad.png');
+  for (const v of VARIANTS) {
+    await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1080px;overflow:hidden;background:#050b1e}</style></head><body>${card(v)}</body></html>`);
+    await p.screenshot({ path: path.join(OUT, v.file) });
+    console.log('→ ' + v.file);
+  }
   await browser.close();
 })();

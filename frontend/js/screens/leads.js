@@ -716,6 +716,7 @@ class LeadsScreen extends Screen {
       // historical leads keep their column.
       '2471488896628970': 'Boys Club (Grades 1–6)',
       '1181995374216626': 'Lighthouse Keepers',   // 🥁 supporters' ad, 2026-11-30 (mig 4159)
+      '1453324103082877': 'Lighthouse Keepers',   // 🥁 supporters' first-meeting form, 2026-12-01 (mig 5246)
       '1277787647463515': 'Youth (Grades 1–6)',
       '1008195014960429': 'Girls Club (Grades 1–6)',
       // Club-wide player ad created 2026-08-30 via

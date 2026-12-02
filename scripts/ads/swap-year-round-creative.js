@@ -30,11 +30,15 @@ const ADS = {
   // 🥁 The supporters' ad (scripts/generate-keepers-badge.js) — may still be paused (Proposed), so paused
   // statuses count for it alone; no other ad is touched while paused.
   supporters: { match: /^Lighthouse Keepers — Founding Members/, card: 'supporters-ad.png', tier: 'supporters', paused: true },
+  'supporters-imagine': { match: /^Supporters — Imagine It/, card: 'supporters-imagine-ad.png', tier: 'supporters-imagine', paused: true },
 };
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
-const only = args.filter(a => !a.startsWith('--'));
+// --form <id>: also point the ad's lead-form button at a new form (a Meta form can't be edited).
+const fi = args.indexOf('--form');
+const newFormId = fi !== -1 ? args[fi + 1] : null;
+const only = args.filter((a, i) => !a.startsWith('--') && !(fi !== -1 && i === fi + 1));
 const keys = only.length ? only : Object.keys(ADS);
 
 async function graph(method, p, params = {}) {
@@ -84,6 +88,11 @@ function caption(tier) {
     spec.link_data.message = message;
     spec.link_data.image_hash = hash;
     delete spec.link_data.picture;
+    if (newFormId) {
+      const cta = spec.link_data.call_to_action;
+      if (!cta || !cta.value || !cta.value.lead_gen_form_id) throw new Error(`${key}: no lead form on the ad to replace`);
+      cta.value.lead_gen_form_id = newFormId;
+    }
     const params = {
       name: `${message.split('\n')[0].slice(0, 60)} ${new Date().toISOString().slice(0, 10)}-${hash.slice(0, 8)}`,
       object_story_spec: JSON.stringify(spec),

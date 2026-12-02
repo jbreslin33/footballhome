@@ -1001,37 +1001,6 @@ async function run() {
     return;
   }
 
-  // Step 1: Create Campaign
-  console.log('\n1️⃣  Creating campaign...');
-  const campaign = await apiPost(`${AD_ACCOUNT_ID}/campaigns`, {
-    name: `${ad.name} — ${new Date().toLocaleDateString()}`,
-    objective: ad.mode === 'direct' ? 'OUTCOME_TRAFFIC' : 'OUTCOME_LEADS',
-    status: 'PAUSED',
-    special_ad_categories: JSON.stringify([]),
-    is_adset_budget_sharing_enabled: false,
-  });
-  if (campaign.error) { console.error('Campaign error:', JSON.stringify(campaign.error, null, 2)); process.exit(1); }
-  console.log(`   Campaign ID: ${campaign.id}`);
-
-  // Step 2: Create Ad Set
-  console.log('2️⃣  Creating ad set...');
-  const adSetParams = {
-    name: `${ad.name} — Ad Set`,
-    campaign_id: campaign.id,
-    daily_budget: dailyBudgetCents,
-    billing_event: 'IMPRESSIONS',
-    optimization_goal: ad.mode === 'direct' ? 'LANDING_PAGE_VIEWS' : 'LEAD_GENERATION',
-    bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
-    promoted_object: JSON.stringify({ page_id: PAGE_ID }),
-    destination_type: ad.mode === 'direct' ? 'WEBSITE' : 'ON_AD',
-    targeting: JSON.stringify({ ...targeting, targeting_automation: { advantage_audience: 0 } }),
-    status: 'PAUSED',
-  };
-  if (endDateStr) adSetParams.end_time = endDateStr;
-  const adSet = await apiPost(`${AD_ACCOUNT_ID}/adsets`, adSetParams);
-  if (adSet.error) { console.error('Ad set error:', JSON.stringify(adSet.error, null, 2)); process.exit(1); }
-  console.log(`   Ad Set ID: ${adSet.id}`);
-
   // Step 3a: Create Lead Form (skipped for direct-mode ads)
   let leadForm;
   if (ad.mode === 'direct') {
@@ -1082,6 +1051,45 @@ async function run() {
     if (leadForm.error) { console.error('Lead form error:', JSON.stringify(leadForm.error, null, 2)); process.exit(1); }
     console.log(`   Lead Form ID: ${leadForm.id}`);
   }
+
+  // --form-only: just the lead form (a Meta form can't be edited — new wording = a new form; then point the
+  // ads at it with swap-year-round-creative.js --form <id> and map it in lead_form_funnels).
+  if (args.includes('--form-only')) {
+    if (!leadForm || formIdArg) { console.error('--form-only needs a lead-form ad and no --form-id'); process.exit(1); }
+    console.log(`\n✅ Lead form ${leadForm.id} — nothing else created.`);
+    return;
+  }
+
+  // Step 1: Create Campaign
+  console.log('\n1️⃣  Creating campaign...');
+  const campaign = await apiPost(`${AD_ACCOUNT_ID}/campaigns`, {
+    name: `${ad.name} — ${new Date().toLocaleDateString()}`,
+    objective: ad.mode === 'direct' ? 'OUTCOME_TRAFFIC' : 'OUTCOME_LEADS',
+    status: 'PAUSED',
+    special_ad_categories: JSON.stringify([]),
+    is_adset_budget_sharing_enabled: false,
+  });
+  if (campaign.error) { console.error('Campaign error:', JSON.stringify(campaign.error, null, 2)); process.exit(1); }
+  console.log(`   Campaign ID: ${campaign.id}`);
+
+  // Step 2: Create Ad Set
+  console.log('2️⃣  Creating ad set...');
+  const adSetParams = {
+    name: `${ad.name} — Ad Set`,
+    campaign_id: campaign.id,
+    daily_budget: dailyBudgetCents,
+    billing_event: 'IMPRESSIONS',
+    optimization_goal: ad.mode === 'direct' ? 'LANDING_PAGE_VIEWS' : 'LEAD_GENERATION',
+    bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
+    promoted_object: JSON.stringify({ page_id: PAGE_ID }),
+    destination_type: ad.mode === 'direct' ? 'WEBSITE' : 'ON_AD',
+    targeting: JSON.stringify({ ...targeting, targeting_automation: { advantage_audience: 0 } }),
+    status: 'PAUSED',
+  };
+  if (endDateStr) adSetParams.end_time = endDateStr;
+  const adSet = await apiPost(`${AD_ACCOUNT_ID}/adsets`, adSetParams);
+  if (adSet.error) { console.error('Ad set error:', JSON.stringify(adSet.error, null, 2)); process.exit(1); }
+  console.log(`   Ad Set ID: ${adSet.id}`);
 
   // Step 3b: Upload image to get hash
   console.log('   Uploading image...');

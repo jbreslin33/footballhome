@@ -54,7 +54,11 @@ function beams(cx, cy, th, len, alpha, id) {
 }
 
 // The badge, in its own 1000×1000 frame; lantern at (500, 370).
-function badge(th) {
+// ring: the words round the badge — the placeholder badge says THE LIGHTHOUSE KEEPERS (the working name); the ad
+// card says no name (James 12/01 "we don't use a name for group yet"; the members name it).
+const KEEPERS_RING = { top: 'THE LIGHTHOUSE KEEPERS', bottom: 'KEEP THE LIGHT BURNING · 1893' };
+const AD_RING = { top: 'LIGHTHOUSE SUPPORTERS', bottom: 'KEEP THE LIGHT BURNING · 1893' };
+function badge(th, ring = KEEPERS_RING) {
   const flare = Math.pow(Math.abs(Math.sin(th)), 6);
   const stripes = [[470, 520], [570, 620], [670, 715]].map(([a, b]) => {
     const w = (y) => 38 + (y - 420) * (60 - 38) / (715 - 420);   // half-width at y
@@ -126,9 +130,9 @@ function badge(th) {
   </g>
   <circle cx="500" cy="500" r="374" fill="none" stroke="${GOLD}" stroke-width="6"/>
   <text font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="62" letter-spacing="5" fill="#fff">
-    <textPath href="#arcTop" startOffset="50%" text-anchor="middle" dominant-baseline="central">THE LIGHTHOUSE KEEPERS</textPath></text>
+    <textPath href="#arcTop" startOffset="50%" text-anchor="middle" dominant-baseline="central">${ring.top}</textPath></text>
   <text font-family="Liberation Sans, Arial, sans-serif" font-weight="700" font-size="40" letter-spacing="6" fill="${GOLD}">
-    <textPath href="#arcBot" startOffset="50%" text-anchor="middle" dominant-baseline="central">KEEP THE LIGHT BURNING · 1893</textPath></text>
+    <textPath href="#arcBot" startOffset="50%" text-anchor="middle" dominant-baseline="central">${ring.bottom}</textPath></text>
   <g fill="${GOLD}"><path d="M60,500 l9,-6 l9,6 l-9,6 Z"/><path d="M922,500 l9,-6 l9,6 l-9,6 Z"/></g>`;
 }
 
@@ -139,21 +143,29 @@ const HOODS = [
   'WEST KENSINGTON · PORT RICHMOND · BREWERYTOWN · FAIRMOUNT',
   'CENTER CITY · OLD CITY · QUEEN VILLAGE · SOUTH STREET · GRAD HOSPITAL',
 ];
+// The lighthouse scene's ads (James 12/01 "maybe more as proposasl so we can pick best one" · "take a bunch of shots").
+const VARIANTS = [
+  { file: 'supporters-ad.png', headline: 'YOUR LOCAL CLUB.', lines: HOODS },
+  { file: 'supporters-saturday-ad.png', headline: 'SATURDAY NIGHT.', size: 80, lineSize: 24,
+    lines: ['YOUR LOCAL CLUB · YOUR NEIGHBOURS · A GAME ON', 'SECOND SATURDAY OF EVERY MONTH · 7 PM · FREE'] },
+  { file: 'supporters-your-turn-ad.png', headline: '1893. YOUR TURN.', size: 80, lineSize: 24,
+    lines: ['EVERY GENERATION KEPT THIS CLUB GOING', 'NOW IT\u2019S YOURS · A SUPPORTERS\u2019 GROUP STARTS HERE'] },
+];
 const BX = 540 - 330, BY = 40, BS = 0.66;              // badge on the card
 const LX = BX + 500 * BS, LY = BY + 370 * BS;          // lantern on the card
 
-function card(th) {
+function card(th, v = VARIANTS[0]) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs><radialGradient id="bg" cx="50%" cy="36%" r="70%"><stop offset="0" stop-color="#1a3a8a"/><stop offset="0.5" stop-color="#0d2247"/><stop offset="1" stop-color="#050c1f"/></radialGradient></defs>
   <rect width="1080" height="1080" fill="url(#bg)"/>
   ${beams(LX, LY, th, 760, 0.42, 'cb')}
-  <g transform="translate(${BX},${BY}) scale(${BS})">${badge(th)}</g>
+  <g transform="translate(${BX},${BY}) scale(${BS})">${badge(th, AD_RING)}</g>
   <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
     <text x="540" y="768" font-size="23" font-weight="700" letter-spacing="7" fill="${GOLD}">AMERICA'S OLDEST ACTIVE SOCCER CLUB · SINCE 1893</text>
-    <text x="540" y="846" font-size="76" font-weight="700" letter-spacing="1">YOUR LOCAL CLUB.</text>
-    ${HOODS.map((line, i) => `<text x="540" y="${892 + i * 32}" font-size="20" font-weight="700" letter-spacing="2" fill="${GOLD}" opacity="0.92">${line}</text>`).join('')}
-    <rect x="300" y="984" width="480" height="60" rx="30" fill="${GOLD}"/>
-    <text x="540" y="1024" font-size="28" font-weight="700" letter-spacing="2" fill="#0a1628">JOIN THE KEEPERS — FREE</text>
+    <text x="540" y="846" font-size="${v.size || 76}" font-weight="700" letter-spacing="1">${v.headline}</text>
+    ${v.lines.map((line, i) => `<text x="540" y="${892 + i * 32}" font-size="${v.lineSize || 20}" font-weight="700" letter-spacing="2" fill="${GOLD}" opacity="0.92">${line}</text>`).join('')}
+    <rect x="210" y="984" width="660" height="60" rx="30" fill="${GOLD}"/>
+    <text x="540" y="1024" font-size="27" font-weight="700" letter-spacing="2" fill="#0a1628">FIRST MEETING · SAT JAN 9 · THE BARN</text>
   </g>
   <rect width="1080" height="12" fill="${GOLD}"/><rect y="1068" width="1080" height="12" fill="${GOLD}"/>
 </svg>`;
@@ -172,9 +184,11 @@ html,body{margin:0;width:${w}px;height:${h}px;overflow:hidden;background:${trans
   await p.screenshot({ path: path.join(OUT, 'keepers-badge.png'), omitBackground: true });
 
   await p.setViewport({ width: 1080, height: 1080 });
-  await p.setContent(page(card(STILL), 1080, 1080));
-  await p.screenshot({ path: path.join(OUT, 'supporters-ad.png') });
-  console.log('→ keepers-badge.png, supporters-ad.png');
+  for (const v of VARIANTS) {
+    await p.setContent(page(card(STILL, v), 1080, 1080));
+    await p.screenshot({ path: path.join(OUT, v.file) });
+  }
+  console.log('→ keepers-badge.png, ' + VARIANTS.map(v => v.file).join(', '));
 
   if (!process.argv.includes('--no-video')) {
     const FPS = 30, SECS = 8, N = FPS * SECS;          // one full turn = 8 s
