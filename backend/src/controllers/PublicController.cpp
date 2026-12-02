@@ -27,6 +27,9 @@ void PublicController::registerRoutes(Router& router, const std::string& prefix)
     router.get(prefix + "/leagueapps-registration-links", [this](const Request& r) { return handleGetRegistrationLinks(r); });
     router.get(prefix + "/program-copy",         [this](const Request& r) { return handleGetProgramCopy(r); });
     router.get(prefix + "/holiday-theme",        [this](const Request& r) { return handleGetHolidayTheme(r); });   // mig 1951
+    router.get(prefix + "/profiles",             [this](const Request& r) { return handleListProfiles(r); });      // mig 5233
+    router.get(prefix + "/profiles/:slug",       [this](const Request& r) { return handleGetProfile(r); });        // mig 5233
+    router.get(prefix + "/profiles/:slug/mentions", [this](const Request& r) { return handleGetProfileMentions(r); }); // mig 5234
     router.post(prefix + "/sms-opt-in",          [this](const Request& r) { return handlePostSmsOptIn(r); });
     router.get(prefix + "/sms-opt-in/prefill",   [this](const Request& r) { return handleGetSmsOptInPrefill(r); });
     router.get(prefix + "/roll-call",            [this](const Request& r) { return handleGetRollCall(r); });
@@ -642,6 +645,119 @@ Response PublicController::handleGetProgramCopy(const Request& request) {
         std::cerr << "❌ handleGetProgramCopy: " << e.what() << std::endl;
         return Response(HttpStatus::INTERNAL_SERVER_ERROR,
                         createJSONResponse(false, "Database error"));
+    }
+}
+
+// ─── GET /api/public/profiles ────────────────────────────────────────────────
+// 📰 Marketing → Profiles landing (/profiles/): every active profile card
+// (migration 5233).  No sign-in — the profile pages are public exhibits.
+Response PublicController::handleListProfiles(const Request& request) {
+    try {
+        pqxx::result result = db_->query(R"(
+            SELECT COALESCE(json_agg(json_build_object(
+                       'slug', slug, 'name', name, 'kicker', kicker, 'blurb', blurb,
+                       'links_label', links_label, 'thumb_url', thumb_url, 'page_url', page_url)
+                     ORDER BY sort_order, id), '[]'::json)::text AS profiles
+              FROM profiles WHERE is_active
+        )");
+        return Response(HttpStatus::OK, createJSONResponse(true, "Profiles",
+                        std::string("{\"profiles\":") + result[0]["profiles"].as<std::string>() + "}"));
+    } catch (const std::exception& e) {
+        std::cerr << "❌ handleListProfiles: " << e.what() << std::endl;
+        return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Database error"));
+    }
+}
+
+// ─── GET /api/public/profiles/:slug ──────────────────────────────────────────
+// One profile with its eras, each carrying its newspaper clippings in date
+// order (migration 5233).  Drawn by /exhibit/lighthouse-in-the-papers.html.
+Response PublicController::handleGetProfile(const Request& request) {
+    try {
+        static const std::regex slugRe(R"(^[a-z0-9-]{1,60}$)");
+        // Controller::getPathParam is a stub — read the slug off the path.
+        static const std::regex pathRe(R"(/api/public/profiles/([^/?]+))");
+        std::smatch pm;
+        const std::string path = request.getPath();
+        const std::string slug = std::regex_search(path, pm, pathRe) ? pm[1].str() : "";
+        if (!std::regex_match(slug, slugRe)) {
+            return Response(HttpStatus::BAD_REQUEST, createJSONResponse(false, "Bad profile slug"));
+        }
+        pqxx::result result = db_->query(R"(
+            SELECT json_build_object(
+                     'slug', p.slug, 'name', p.name, 'kicker', p.kicker, 'blurb', p.blurb, 'intro', p.intro,
+                     'eras', COALESCE((
+                        SELECT json_agg(json_build_object(
+                                 'years', e.years, 'title', e.title, 'intro', e.intro,
+                                 'clippings', COALESCE((
+                                    SELECT json_agg(json_build_object(
+                                             'date', c.published_on, 'paper', n.name, 'page', c.page_label,
+                                             'source', c.source, 'source_ref', c.source_ref,
+                                             'headline', c.headline, 'summary', c.summary, 'image', c.image_path)
+                                           ORDER BY c.published_on, c.id)
+                                      FROM profile_clippings c JOIN publications n ON n.id = c.publication_id
+                                     WHERE c.era_id = e.id), '[]'::json))
+                               ORDER BY e.sort_order)
+                          FROM profile_eras e WHERE e.profile_id = p.id), '[]'::json)
+                   )::text AS profile
+              FROM profiles p WHERE p.slug = $1 AND p.is_active
+        )", {slug});
+        if (result.empty()) {
+            return Response(HttpStatus::NOT_FOUND, createJSONResponse(false, "No such profile"));
+        }
+        return Response(HttpStatus::OK, createJSONResponse(true, "Profile",
+                        std::string("{\"profile\":") + result[0]["profile"].as<std::string>() + "}"));
+    } catch (const std::exception& e) {
+        std::cerr << "❌ handleGetProfile: " << e.what() << std::endl;
+        return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Database error"));
+    }
+}
+
+// ─── GET /api/public/profiles/:slug/mentions[?decade=1920] ───────────────────
+// 📰 Every place the profile turns up in print (migration 5234).  Without
+// ?decade: counts per decade.  With it: that decade's mentions in date order,
+// each linking back to its source page.
+Response PublicController::handleGetProfileMentions(const Request& request) {
+    try {
+        static const std::regex pathRe(R"(/api/public/profiles/([a-z0-9-]{1,60})/mentions)");
+        static const std::regex decadeRe(R"(^\d{4}$)");
+        std::smatch pm;
+        const std::string path = request.getPath();
+        if (!std::regex_search(path, pm, pathRe)) {
+            return Response(HttpStatus::BAD_REQUEST, createJSONResponse(false, "Bad profile slug"));
+        }
+        const std::string slug = pm[1].str();
+        const std::string decade = request.getQueryParam("decade");
+        pqxx::result result;
+        if (decade.empty()) {
+            result = db_->query(R"(
+                SELECT COALESCE(json_agg(json_build_object('decade', d, 'count', n) ORDER BY d NULLS LAST), '[]'::json)::text AS j
+                  FROM (SELECT (m.year / 10) * 10 AS d, count(*) AS n
+                          FROM profile_mentions m JOIN profiles p ON p.id = m.profile_id
+                         WHERE p.slug = $1 GROUP BY 1) x
+            )", {slug});
+            return Response(HttpStatus::OK, createJSONResponse(true, "Mention decades",
+                            std::string("{\"decades\":") + result[0]["j"].as<std::string>() + "}"));
+        }
+        if (!std::regex_match(decade, decadeRe)) {
+            return Response(HttpStatus::BAD_REQUEST, createJSONResponse(false, "Bad decade"));
+        }
+        result = db_->query(R"(
+            SELECT COALESCE(json_agg(json_build_object(
+                     'date', m.published_on, 'year', m.year, 'publication', pu.name, 'kind', pu.kind,
+                     'page', m.page_label, 'place', m.place, 'source', m.source, 'source_ref', m.source_ref,
+                     'hits', m.hits, 'snippet', m.snippet, 'clipping', c.headline)
+                   ORDER BY m.year, m.published_on NULLS LAST, pu.name, m.id), '[]'::json)::text AS j
+              FROM profile_mentions m
+              JOIN profiles p ON p.id = m.profile_id
+              JOIN publications pu ON pu.id = m.publication_id
+              LEFT JOIN profile_clippings c ON c.id = m.clipping_id
+             WHERE p.slug = $1 AND m.year >= $2::int AND m.year < $2::int + 10
+        )", {slug, decade});
+        return Response(HttpStatus::OK, createJSONResponse(true, "Mentions",
+                        std::string("{\"mentions\":") + result[0]["j"].as<std::string>() + "}"));
+    } catch (const std::exception& e) {
+        std::cerr << "❌ handleGetProfileMentions: " << e.what() << std::endl;
+        return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Database error"));
     }
 }
 

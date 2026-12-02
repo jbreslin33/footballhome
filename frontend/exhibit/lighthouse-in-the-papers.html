@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lighthouse in the Papers</title>
+<meta name="description" content="A history of the Lighthouse, Kensington, told through the newspapers that covered it.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@600;700;800&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<!-- Data: /api/public/profiles/lighthouse (migration 5233: profiles → profile_eras → profile_clippings). -->
+<style>
+  :root {
+    --bg: #FAFAFA;
+    --navy: #0F2C59;
+    --gold: #C5A880;
+    --charcoal: #2B2B2B;
+    --line: rgba(15,44,89,0.10);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #ece9e2; }
+  body {
+    font-family: 'Open Sans', Helvetica, Arial, sans-serif;
+    color: var(--charcoal); line-height: 1.55; font-size: 17px;
+    padding: 0 16px 80px;
+  }
+  .topbar {
+    background: var(--navy); color: #fff;
+    margin: 0 -16px 32px; padding: 10px 18px;
+    display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
+    font-family: 'Montserrat', sans-serif; font-size: 0.78rem;
+  }
+  .topbar .grp-label { text-transform: uppercase; font-weight: 700; color: var(--gold); letter-spacing: 2px; font-size: 0.7rem; }
+  .topbar a {
+    background: rgba(255,255,255,0.08); color: #fff; text-decoration: none;
+    border: 1px solid rgba(255,255,255,0.25); padding: 6px 12px; border-radius: 4px;
+  }
+  .topbar a:hover { background: rgba(255,255,255,0.18); }
+  .intro { max-width: 880px; margin: 0 auto 24px; text-align: center; color: #555; }
+  .intro .kicker {
+    font-family: 'Montserrat', sans-serif; text-transform: uppercase;
+    letter-spacing: 2.5px; font-size: 0.75rem; color: var(--gold); font-weight: 700; margin: 0 0 6px;
+  }
+  .intro h1 {
+    font-family: 'Bebas Neue', 'Montserrat', sans-serif; color: var(--navy);
+    font-size: clamp(2.4rem, 7vw, 4.2rem); letter-spacing: 3px; margin: 0 0 8px; line-height: 1;
+  }
+  .gold-rule { width: 80px; height: 4px; background: var(--gold); margin: 18px auto; border-radius: 2px; }
+  .tally { font-family: 'Montserrat', sans-serif; font-weight: 700; color: var(--navy); font-size: 0.85rem; letter-spacing: 1px; }
+  .pills {
+    position: sticky; top: 0; z-index: 50; background: #ece9e2;
+    max-width: 880px; margin: 0 auto 24px; padding: 10px 0;
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+  .pills button {
+    font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.78rem;
+    border: 1px solid var(--navy); background: #fff; color: var(--navy);
+    padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  }
+  .pills button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .poster-list { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+  .poster {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 1px 0 rgba(0,0,0,0.04), 0 22px 40px -28px rgba(15,44,89,0.45);
+  }
+  .poster[hidden] { display: none; }
+  .poster-band { background: var(--navy); color: #fff; padding: 14px 24px 12px; border-bottom: 4px solid var(--gold); }
+  .poster-band .kicker {
+    font-family: 'Montserrat', sans-serif; text-transform: uppercase; letter-spacing: 2.5px;
+    font-size: 0.72rem; color: var(--gold); margin: 0; font-weight: 700;
+  }
+  .poster-band h2 { font-family: 'Bebas Neue', 'Montserrat', sans-serif; margin: 2px 0 0; font-size: 2rem; letter-spacing: 1.5px; line-height: 1.05; }
+  .poster-band .sub { font-family: 'Montserrat', sans-serif; font-weight: 600; font-size: 0.92rem; color: #d8e1f0; margin: 6px 0 0; max-width: 720px; line-height: 1.4; }
+  .poster-body { padding: 8px 24px 18px; }
+  .clips { list-style: none; margin: 0; padding: 0; }
+  .clips li { padding: 18px 0; border-top: 1px solid var(--line); }
+  .clips li:first-child { border-top: 0; }
+  .clips .src { font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.78rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--navy); }
+  .clips .date { color: #777; font-size: 0.85rem; margin-left: 8px; }
+  .clips h3 { margin: 4px 0 6px; font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 1.05rem; color: var(--charcoal); }
+  .clips p { margin: 0 0 8px; }
+  .clips .clip-img { display: block; margin: 10px 0; }
+  .clips .clip-img img {
+    display: block; max-width: 100%; max-height: 560px; height: auto;
+    border: 1px solid #d6d0c2; background: #f4f1ea; box-shadow: 0 6px 16px -10px rgba(0,0,0,0.5);
+  }
+  .clips .cite { font-size: 0.8rem; color: #777; }
+  .clips .cite a { color: var(--navy); }
+  .mentions { max-width: 880px; margin: 48px auto 0; }
+  .mentions h2 { font-family: 'Bebas Neue', 'Montserrat', sans-serif; color: var(--navy); letter-spacing: 2px; font-size: 2.2rem; margin: 0 0 4px; text-align: center; }
+  .mentions .lead { text-align: center; color: #555; margin: 0 0 14px; }
+  .decades { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 0 0 16px; }
+  .decades button { font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.74rem; border: 1px solid var(--navy); background: #fff; color: var(--navy); padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+  .decades button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .decades button small { font-weight: 600; opacity: 0.7; margin-left: 4px; }
+  .mention-list { list-style: none; margin: 0; padding: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+  .mention-list li { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 0.92rem; }
+  .mention-list li:first-child { border-top: 0; }
+  .mention-list .m-date { font-family: 'Montserrat', sans-serif; font-weight: 700; color: var(--navy); margin-right: 8px; }
+  .mention-list .m-pub { font-weight: 600; }
+  .mention-list .m-meta { color: #777; font-size: 0.82rem; }
+  .mention-list .m-art { display: block; margin: 8px 0 2px; }
+  .mention-list .m-art img { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #f4f1ea; }
+  .mention-list .m-snip { color: #444; font-size: 0.85rem; margin: 3px 0 0; }
+  .mention-list .m-clip { display: inline-block; background: var(--gold); color: var(--navy); font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 3px; margin-left: 6px; }
+  .mention-list a { color: var(--navy); }
+  .status { max-width: 880px; margin: 40px auto; text-align: center; color: #777; }
+  .footer { max-width: 880px; margin: 48px auto 0; text-align: center; color: #777; font-size: 0.85rem; }
+  .footer a { color: inherit; }
+</style>
+</head>
+<body>
+
+<nav class="topbar" aria-label="Site navigation">
+  <span class="grp-label">Football Home</span>
+  <a href="/">Home</a>
+  <a href="/profiles/">Profiles</a>
+  <a href="/exhibit/lighthouse-history.html">The Lighthouse Soccer Exhibition</a>
+</nav>
+
+<section class="intro">
+  <p class="kicker" id="kicker"></p>
+  <h1 id="title">LIGHTHOUSE IN THE PAPERS</h1>
+  <div class="gold-rule"></div>
+  <p id="intro"></p>
+  <p class="tally" id="tally"></p>
+</section>
+
+<div class="pills" id="pills" role="toolbar" aria-label="Eras"></div>
+<div class="poster-list" id="eras"></div>
+<p class="status" id="status">Loading…</p>
+
+<section class="mentions" id="mentions" hidden>
+  <h2>EVERY MENTION</h2>
+  <p class="lead" id="mentions-lead"></p>
+  <div class="decades" id="decades" role="toolbar" aria-label="Decades"></div>
+  <ul class="mention-list" id="mention-list"></ul>
+</section>
+
+
+<footer class="footer">
+  <p>Clippings from Newspapers.com and the Library of Congress, <em>Chronicling America</em>.</p>
+  <p><a href="https://footballhome.org">footballhome.org</a></p>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  const SLUG = 'lighthouse';
+
+  function el(tag, attrs, text) {
+    const n = document.createElement(tag);
+    if (attrs) for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function longDate(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US',
+      { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  function sourceLink(c) {
+    if (c.source === 'newspapers.com') {
+      return { href: 'https://www.newspapers.com/image/' + encodeURIComponent(c.source_ref) + '/', label: 'Newspapers.com' };
+    }
+    if (c.source === 'loc.gov') {
+      return { href: 'https://www.loc.gov/resource/' + c.source_ref.replace(/^loc:/, ''), label: 'Library of Congress' };
+    }
+    return null;
+  }
+
+  function clipItem(c) {
+    const li = el('li');
+    li.appendChild(el('span', { class: 'src' }, c.paper));
+    li.appendChild(el('span', { class: 'date' }, longDate(c.date) + (c.page ? ' · page ' + c.page : '')));
+    li.appendChild(el('h3', null, c.headline));
+    if (c.image) {
+      const a = el('a', { class: 'clip-img', href: c.image, target: '_blank', rel: 'noopener' });
+      a.appendChild(el('img', { src: c.image, alt: c.headline + ' — ' + c.paper + ', ' + longDate(c.date), loading: 'lazy' }));
+      li.appendChild(a);
+    }
+    li.appendChild(el('p', null, c.summary));
+    const s = sourceLink(c);
+    if (s) {
+      const cite = el('p', { class: 'cite' });
+      cite.appendChild(document.createTextNode('Source: '));
+      cite.appendChild(el('a', { href: s.href, target: '_blank', rel: 'noopener' }, s.label));
+      li.appendChild(cite);
+    }
+    return li;
+  }
+
+  function render(p) {
+    document.title = p.name;
+    document.getElementById('kicker').textContent = p.kicker;
+    document.getElementById('title').textContent = p.name.toUpperCase();
+    document.getElementById('intro').textContent = p.intro || p.blurb;
+
+    const all = p.eras.flatMap(e => e.clippings);
+    const years = all.map(c => c.date.slice(0, 4)).sort();
+    document.getElementById('tally').textContent = all.length
+      ? all.length + ' clippings · ' + years[0] + '–' + years[years.length - 1] : '';
+
+    const list = document.getElementById('eras');
+    const pills = document.getElementById('pills');
+    const posters = [];
+    p.eras.forEach(e => {
+      if (!e.clippings.length) return;
+      const sec = el('section', { class: 'poster' });
+      const band = el('div', { class: 'poster-band' });
+      band.appendChild(el('p', { class: 'kicker' }, e.years));
+      band.appendChild(el('h2', null, e.title));
+      if (e.intro) band.appendChild(el('p', { class: 'sub' }, e.intro));
+      sec.appendChild(band);
+      const body = el('div', { class: 'poster-body' });
+      const ul = el('ul', { class: 'clips' });
+      e.clippings.forEach(c => ul.appendChild(clipItem(c)));
+      body.appendChild(ul);
+      sec.appendChild(body);
+      list.appendChild(sec);
+      posters.push({ era: e, sec });
+    });
+
+    function show(idx) {
+      posters.forEach((x, i) => { x.sec.hidden = idx >= 0 && i !== idx; });
+      [...pills.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === idx + 1)));
+    }
+    const allBtn = el('button', { type: 'button' }, 'All');
+    allBtn.addEventListener('click', () => show(-1));
+    pills.appendChild(allBtn);
+    posters.forEach((x, i) => {
+      const b = el('button', { type: 'button', title: x.era.title }, x.era.years);
+      b.addEventListener('click', () => { show(i); window.scrollTo({ top: list.offsetTop - 70, behavior: 'smooth' }); });
+      pills.appendChild(b);
+    });
+    show(-1);
+  }
+
+
+  // ── Every mention (migration 5234): decade buttons → that decade's rows ──
+  const KIND = { newspaper: 'Newspaper', magazine: 'Magazine', book: 'Book', yearbook: 'Yearbook',
+                 government: 'Government record', almanac: 'Almanac', website: 'Website', other: 'Publication' };
+  function mentionHref(m) {
+    if (m.source === 'newspapers.com') return 'https://www.newspapers.com/image/' + encodeURIComponent(m.source_ref) + '/?terms=Lighthouse';
+    if (m.source === 'loc.gov') return 'https://www.loc.gov/resource/' + m.source_ref.replace(/^loc:/, '');
+    if (m.source === 'archive.org') return 'https://archive.org/details/' + encodeURIComponent(m.source_ref) + '?q=Lighthouse';
+    return null;
+  }
+  function mentionItem(m) {
+    const li = el('li');
+    li.appendChild(el('span', { class: 'm-date' }, m.date ? longDate(m.date) : (m.year || 'Undated')));
+    const href = mentionHref(m);
+    const pub = href ? el('a', { class: 'm-pub', href, target: '_blank', rel: 'noopener' }, m.publication)
+                     : el('span', { class: 'm-pub' }, m.publication);
+    li.appendChild(pub);
+    if (m.clipping) li.appendChild(el('span', { class: 'm-clip', title: m.clipping }, 'In the history above'));
+    const meta = [m.kind && m.kind !== 'newspaper' ? KIND[m.kind] : '', m.page ? 'page ' + m.page : '', m.place,
+                  m.hits > 1 ? m.hits + ' matches' : ''].filter(Boolean).join(' · ');
+    if (meta) { li.appendChild(document.createElement('br')); li.appendChild(el('span', { class: 'm-meta' }, meta)); }
+    if (m.snippet) li.appendChild(el('p', { class: 'm-snip' }, m.snippet));
+    // The article itself, cut from the full page (scripts/profiles/lighthouse/crop_pages.py, owner 12/02).
+    if (m.source === 'newspapers.com' && PAGE_CLIPS.has(m.source_ref)) {
+      const a = el('a', { class: 'm-art', href: href || '#', target: '_blank', rel: 'noopener' });
+      a.appendChild(el('img', { src: '/exhibit/lighthouse-papers-clips/pages/' + m.source_ref + '.jpg', loading: 'lazy',
+                                alt: m.publication + (m.date ? ', ' + longDate(m.date) : '') }));
+      li.appendChild(a);
+    }
+    return li;
+  }
+  let PAGE_CLIPS = new Set();
+  function loadMentions() {
+    fetch('/exhibit/lighthouse-papers-clips/pages/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : [])
+      .catch(() => []).then(ids => { PAGE_CLIPS = new Set(ids); loadMentionList(); });
+  }
+  function loadMentionList() {
+    fetch('/api/public/profiles/' + SLUG + '/mentions').then(r => r.json()).then(j => {
+      const decades = (j.data && j.data.decades || []).filter(d => d.decade != null);
+      if (!decades.length) return;
+      const total = decades.reduce((a, d) => a + d.count, 0);
+      document.getElementById('mentions').hidden = false;
+      document.getElementById('mentions-lead').textContent = total.toLocaleString() +
+        ' places the Lighthouse turns up in print, by decade. Each links to the page it is on.';
+      const bar = document.getElementById('decades');
+      const list = document.getElementById('mention-list');
+      function open(btn, d) {
+        [...bar.children].forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        list.replaceChildren(el('li', null, 'Loading…'));
+        fetch('/api/public/profiles/' + SLUG + '/mentions?decade=' + d.decade).then(r => r.json()).then(k => {
+          list.replaceChildren(...(k.data.mentions || []).map(mentionItem));
+        });
+      }
+      // All = every decade, fetched in order and shown as it arrives (owner 12/02 "not seeing much stuff under all").
+      let allRun = 0;
+      function openAll(btn) {
+        const run = ++allRun;
+        let done = 0;
+        [...bar.children].forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        const status = el('li', null, 'Loading 0 of ' + decades.length + ' decades…');
+        list.replaceChildren(status);
+        Promise.all(decades.map(d => fetch('/api/public/profiles/' + SLUG + '/mentions?decade=' + d.decade)
+          .then(r => r.json()).then(k => {
+            if (run === allRun) status.textContent = 'Loading ' + (++done) + ' of ' + decades.length + ' decades…';
+            return k.data.mentions || [];
+          }))).then(parts => {
+            if (run === allRun) list.replaceChildren(...parts.flat().map(mentionItem));
+          });
+      }
+      const allB = el('button', { type: 'button' }, 'All');
+      allB.appendChild(el('small', null, total.toLocaleString()));
+      allB.addEventListener('click', () => openAll(allB));
+      bar.appendChild(allB);
+      decades.forEach(d => {
+        const b = el('button', { type: 'button' }, d.decade + 's');
+        b.appendChild(el('small', null, d.count.toLocaleString()));
+        b.addEventListener('click', () => { allRun++; open(b, d); });
+        bar.appendChild(b);
+      });
+      openAll(allB);
+    });
+  }
+
+  fetch('/api/public/profiles/' + SLUG)
+    .then(r => r.json())
+    .then(j => {
+      if (!j.success) throw new Error(j.message || 'not found');
+      document.getElementById('status').remove();
+      render(j.data.profile);
+      loadMentions();
+    })
+    .catch(err => { document.getElementById('status').textContent = 'Could not load the clippings (' + err.message + ').'; });
+})();
+</script>
+</body>
+</html>

@@ -93,19 +93,8 @@
   <p>Players and people of the club — their stories, in video, words and newsprint.</p>
 </section>
 
-<div class="profile-list">
-
-  <a class="profile" href="/exhibit/brian-breslin.html">
-    <div class="thumb" style="background-image:url('/exhibit/video/brian-breslin-poster.jpg');"></div>
-    <div class="body">
-      <p class="kicker">In memory</p>
-      <h2>BRIAN BRESLIN</h2>
-      <p>Archbishop Ryan &amp; Bucknell — soccer, cross country, track. Physics and mathematics. In the papers 116 times, and never mentioned one of them.</p>
-      <p class="links">Video · Eulogy · Brian in the Papers · Stats →</p>
-    </div>
-  </a>
-
-</div>
+<!-- Cards come from the profiles table (migration 5233) via /api/public/profiles. -->
+<div class="profile-list" id="profile-list"></div>
 
 <p class="coming">More profiles to come.</p>
 
@@ -113,5 +102,33 @@
   <p><a href="https://footballhome.org" style="color:inherit;">footballhome.org</a></p>
 </footer>
 
+
+<script>
+(function () {
+  'use strict';
+  function el(tag, attrs, text) {
+    const n = document.createElement(tag);
+    if (attrs) for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  fetch('/api/public/profiles').then(r => r.json()).then(j => {
+    const list = document.getElementById('profile-list');
+    (j.data && j.data.profiles || []).forEach(p => {
+      const a = el('a', { class: 'profile', href: p.page_url });
+      const thumb = el('div', { class: 'thumb' });
+      if (p.thumb_url) thumb.style.backgroundImage = "url('" + encodeURI(p.thumb_url) + "')";
+      a.appendChild(thumb);
+      const body = el('div', { class: 'body' });
+      body.appendChild(el('p', { class: 'kicker' }, p.kicker));
+      body.appendChild(el('h2', null, p.name.toUpperCase()));
+      body.appendChild(el('p', null, p.blurb));
+      if (p.links_label) body.appendChild(el('p', { class: 'links' }, p.links_label));
+      a.appendChild(body);
+      list.appendChild(a);
+    });
+  });
+})();
+</script>
 </body>
 </html>
