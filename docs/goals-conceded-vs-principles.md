@@ -524,3 +524,31 @@ the box; first to it = the first player within 1.5 m while it is under 3.2 m):
 So his reach is not the excess: real keepers take crosses at about 3 m, above the engine's 2.2 m catch height. What is over is
 how far he goes and where: real keepers take almost nothing landing past 6 m. Next arms: the claim zone at 6 m, alone and with
 the keeper's call at 20 ticks; then his depth at the kick (2.2 m real) if he is still over.
+
+**Claim zone at 6 m, its leak, and the keeper's depth** (12/02). The 6 m zone first left the keeper chasing anyway: when no
+outfielder got there inside the read's horizon he kept the ball and ran 7–10 m out (24 of 42 crosses aimed 6–9 m out touched
+8 m+ out). Fixed (3db4f093): outside his zone our nearest outfielder goes. Re-traced, 93 % of his cross touches are inside 6 m.
+New switch `physics.keeper.cross_depth_m` (4ad876f8): their man on the ball wide inside 35 m of our line → he stands N m off
+his line (real 2.2 m, DFL). 40 matches an arm, all with the cross landing spread:
+
+| arm | goals a match | keeper first: crosses | outfield first | keeper's share 0-3 / 3-6 / 6-9 / 9-12 m | corner goals | cross goals (share) |
+|---|---:|---:|---:|---|---:|---:|
+| **real** | **2.70** | **11.0 %** (DFL 9.0) | **60.3 %** (DFL 62.7) | **42 / 29 / 9 / 2 %** | 12.6 % | 1.00× |
+| read_header + zone 6 (leak) | 3.70 | 27.4 % | 49.2 % | 56 / 51 / 31 / 13 % | 0 | 0.96× |
+| read_header + zone 6 (leak) + call 20 | 3.92 | 24.4 % | 50.4 % | 52 / 39 / 28 / 10 % | 0 | 0.91× |
+| read_header + zone 6 (leak) + depth 2.2 | 3.85 | 26.4 % | 47.7 % | 58 / 39 / 29 / 12 % | 2 | 0.92× |
+| read_header + zone 6 (fixed) | 3.90 | 29.0 % | 42.7 % | 74 / 38 / 34 / 18 % | 1 | 0.94× |
+| **read_header + zone 6 (fixed) + depth 2.2** | 3.90 | **22.4 %** | **56.1 %** | 48 / 38 / 24 / 13 % | 0 | 0.77× |
+| zone 6 (fixed) + depth 2.2, no read_header | 4.58 | 33.5 % | 40.1 % | 81 / 54 / 34 / 13 % | 3 | 1.01× |
+
+(Shares by band are by where the cross was aimed. Arm-to-arm noise at 40 matches is a few points.)
+
+**What it says:**
+
+- With the leak fixed the keeper no longer comes out — but he still ends up with a quarter of the crosses aimed 6–12 m, inside
+  6 m, a median 2.7 s after the kick (real keeper claims 1.8 s): **nobody met the ball where it came down**, it dropped,
+  bounced and ran on to him. Real: 3.7 % of crosses reach nobody (DFL). So what is left over is the outfield, not the keeper.
+- The best arm (header read + zone + depth) has outfield first at 56 % (real 60) and the keeper at 22 % (real 11). It still
+  needs the header read, and with it corner goals stay at ~0 in every arm.
+- Nothing goes on yet. **Next:** (1) who is in the 6–12 m band when a cross comes down, sim v DFL — why neither side's
+  outfielders meet it there; (2) why the header read kills corner goals.
