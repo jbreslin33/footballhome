@@ -383,6 +383,20 @@ const ADS = {
       instagram_positions: ['stream', 'explore'],
     },
   },
+  // 🥁 The supporters' second proposed ad, "Imagine it." — paint the picture (Open Cup night at Front & Erie, Man
+  // United 1952, Uhrik Truckers, the Hall of Famers), to compare with the Keepers' neighbourhood ad (James 12/01
+  // "build both prposes ads and we can compare").  Same people, same lead form: build with
+  // --form-id 1181995374216626 so its leads land in the 'Lighthouse Keepers' #leads column.  Words: message_templates
+  // tier 'supporters-imagine' (mig 5241).  Card: scripts/generate-imagine-ad.js.  Still only (--no-video not needed).
+  'supporters-imagine': {
+    name:    'Supporters — Imagine It (Open Cup at Front & Erie)',
+    imageUrl: 'https://footballhome.org/images/posts/supporters-imagine-ad.png',
+    ctaProgram: { category: 'supporters', utm: 'utm_source=meta&utm_medium=cpc&utm_campaign=supporters_2027&utm_content=imagine' },
+    ctaType: 'SIGN_UP',
+    defaultBudget: 3,
+    leadForm: null,   // filled from 'supporters' below — one form for both ads
+    targeting: null,
+  },
   'womens-year-round': {
     name:    "Lighthouse Women's Club 1895 — Soccer All Year Round",
     imageUrl: 'https://footballhome.org/images/posts/womens-year-round-ad.png',
@@ -804,6 +818,9 @@ const ADS = {
     },
   },
 };
+// One audience + one lead form for both supporters' ads, so the two compare like for like.
+ADS['supporters-imagine'].targeting = ADS['supporters'].targeting;
+ADS['supporters-imagine'].leadForm  = ADS['supporters'].leadForm;
 
 // ── Arg parsing ───────────────────────────────────────────────────────
 const args = process.argv.slice(2);

@@ -1,0 +1,112 @@
+// scripts/generate-imagine-ad.js
+// The supporters' "Imagine it" ad card — the second proposed supporters' ad, to compare with the Keepers'
+// neighbourhood one (James 12/01: "imagine the club you support because of your work is playing in the US Open
+// Cup vs a pro team in the heart of Philadlephia at the historic Lighthosue field" · "we want to evoke emotion?" ·
+// "to paint a picture?" · "build both prposes ads and we can compare").
+//
+// The picture: a night match seen from behind the goal at Front & Erie — floodlights, the pitch running away,
+// the end behind the goal packed with silhouettes, scarves up, a flare or two of gold.  The history line is the
+// proof (Man United here in 1952, the 1952 Inquirer clipping on /exhibit/lighthouse-in-the-papers.html).
+// Flat silhouettes, club blue / gold, same family as generate-keepers-badge.js.
+//
+// Usage: node scripts/generate-imagine-ad.js  →  frontend/images/posts/supporters-imagine-ad.png (1080²)
+const puppeteer = require('puppeteer');
+const path = require('path');
+const OUT = path.resolve(__dirname, '..', 'frontend', 'images', 'posts');
+
+const NAVY = '#0b1f5c', GOLD = '#f5d442', INK = '#050b1e', LIGHT = '#fff3c4';
+
+// Fixed pseudo-random so the card is the same every run.
+let seed = 11;
+const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+
+// A floodlight pylon: mast from (x, base) up to a lamp bank at height top, with its cone of light.
+function pylon(x, base, top, lean) {
+  const lampW = 70, lampH = 34, lx = x + lean;
+  let lamps = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++)
+    lamps += `<circle cx="${lx - lampW / 2 + 7 + c * 11.2}" cy="${top + 6 + r * 11}" r="4.2" fill="${LIGHT}"/>`;
+  return `
+    <polygon points="${lx},${top + lampH / 2} ${lx - 520},1080 ${lx + 520},1080" fill="url(#cone)" opacity="0.55"/>
+    <circle cx="${lx}" cy="${top + lampH / 2}" r="150" fill="url(#halo)"/>
+    <polygon points="${x - 7},${base} ${x + 7},${base} ${lx + 4},${top + lampH} ${lx - 4},${top + lampH}" fill="${INK}"/>
+    <rect x="${lx - lampW / 2}" y="${top}" width="${lampW}" height="${lampH}" rx="3" fill="${INK}"/>${lamps}`;
+}
+
+// The end behind the goal: rows of heads and shoulders, some arms up, some scarves held high.
+function crowd() {
+  let out = '';
+  const rows = [[700, 15, 0.55], [728, 17, 0.7], [758, 19, 0.85], [790, 22, 1]];
+  for (const [y, r, shade] of rows) {
+    const fill = shade < 1 ? `rgba(5,11,30,${0.6 + shade * 0.4})` : INK;
+    for (let x = -10; x < 1100; x += r * 1.7 + rnd() * 6) {
+      const h = y + (rnd() - 0.5) * 8;
+      out += `<circle cx="${x.toFixed(1)}" cy="${(h - r * 1.4).toFixed(1)}" r="${(r * 0.62).toFixed(1)}" fill="${fill}"/>`;
+      out += `<path d="M${(x - r).toFixed(1)},${(h + 60).toFixed(1)} L${(x - r * 0.9).toFixed(1)},${(h - r * 0.55).toFixed(1)} Q${x.toFixed(1)},${(h - r * 1.05).toFixed(1)} ${(x + r * 0.9).toFixed(1)},${(h - r * 0.55).toFixed(1)} L${(x + r).toFixed(1)},${(h + 60).toFixed(1)} Z" fill="${fill}"/>`;
+      const roll = rnd();
+      if (roll < 0.22) {        // arm up
+        const side = rnd() < 0.5 ? -1 : 1;
+        out += `<path d="M${(x + side * r * 0.7).toFixed(1)},${(h - r * 0.4).toFixed(1)} L${(x + side * r * 1.1).toFixed(1)},${(h - r * 3.1).toFixed(1)}" stroke="${fill}" stroke-width="${(r * 0.42).toFixed(1)}" stroke-linecap="round"/>`;
+      } else if (roll < 0.34 && shade === 1) {   // scarf held high between two hands
+        const w = r * 3.2, sy = h - r * 3.3;
+        out += `<path d="M${(x - r * 0.8).toFixed(1)},${(h - r * 0.4).toFixed(1)} L${(x - w / 2).toFixed(1)},${sy.toFixed(1)} M${(x + r * 0.8).toFixed(1)},${(h - r * 0.4).toFixed(1)} L${(x + w / 2).toFixed(1)},${sy.toFixed(1)}" stroke="${fill}" stroke-width="${(r * 0.38).toFixed(1)}" stroke-linecap="round"/>`;
+        out += `<rect x="${(x - w / 2).toFixed(1)}" y="${(sy - 6).toFixed(1)}" width="${w.toFixed(1)}" height="12" fill="${GOLD}"/>`;
+        out += `<rect x="${(x - w / 6).toFixed(1)}" y="${(sy - 6).toFixed(1)}" width="${(w / 3).toFixed(1)}" height="12" fill="${NAVY}"/>`;
+      }
+    }
+  }
+  return out;
+}
+
+const CROWD = crowd();
+
+function card() {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030816"/><stop offset="0.55" stop-color="#0d2457"/><stop offset="1" stop-color="#1b3c86"/></linearGradient>
+    <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f5a33"/><stop offset="1" stop-color="#0d2d1a"/></linearGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></linearGradient>
+    <radialGradient id="halo"><stop offset="0" stop-color="${LIGHT}" stop-opacity="0.9"/><stop offset="0.25" stop-color="${LIGHT}" stop-opacity="0.35"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="flare"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="0.2" stop-color="${GOLD}" stop-opacity="0.9"/><stop offset="1" stop-color="#ff8a1e" stop-opacity="0"/></radialGradient>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050b1e" stop-opacity="0"/><stop offset="1" stop-color="#050b1e" stop-opacity="0.92"/></linearGradient>
+  </defs>
+  <rect width="1080" height="1080" fill="url(#sky)"/>
+  <!-- the pitch, running away from the end -->
+  <polygon points="250,470 830,470 1180,700 -100,700" fill="url(#grass)"/>
+  <g stroke="#e9f2e9" stroke-width="3" fill="none" opacity="0.75">
+    <path d="M250,470 L830,470"/><path d="M-100,700 L250,470"/><path d="M1180,700 L830,470"/>
+    <path d="M390,470 L360,520 L720,520 L690,470"/>
+    <path d="M150,620 L930,620"/>
+    <ellipse cx="540" cy="582" rx="120" ry="26"/>
+  </g>
+  <!-- the far goal, small; players as dots of white and blue -->
+  <rect x="512" y="452" width="56" height="18" fill="none" stroke="#fff" stroke-width="3"/>
+  ${[[430, 540, '#fff'], [600, 560, '#fff'], [505, 600, NAVY], [680, 520, NAVY], [360, 600, '#fff'], [760, 600, NAVY], [540, 505, '#fff']]
+    .map(([x, y, c]) => `<rect x="${x - 4}" y="${y - 22}" width="8" height="22" rx="3" fill="${c}" stroke="${INK}" stroke-width="1"/><circle cx="${x}" cy="${y - 27}" r="4.5" fill="${c}" stroke="${INK}" stroke-width="1"/>`).join('')}
+  <circle cx="575" cy="575" r="4" fill="#fff"/>
+  ${pylon(80, 700, 170, 6)}${pylon(1000, 700, 170, -6)}${pylon(330, 470, 300, 0)}${pylon(750, 470, 300, 0)}
+  <!-- two gold flares in the end -->
+  <circle cx="190" cy="660" r="70" fill="url(#flare)"/><circle cx="905" cy="650" r="60" fill="url(#flare)"/>
+  <g>${CROWD}</g>
+  <rect x="0" y="660" width="1080" height="420" fill="url(#fade)"/>
+  <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
+    <text x="540" y="96" font-size="24" font-weight="700" letter-spacing="7" fill="${GOLD}">LIGHTHOUSE FIELD · FRONT &amp; ERIE · SINCE 1893</text>
+    <text x="540" y="862" font-size="118" font-weight="700" letter-spacing="2">IMAGINE IT.</text>
+    <text x="540" y="914" font-size="30" font-weight="700" letter-spacing="3" fill="${GOLD}">LIGHTHOUSE vs. A PRO CLUB · U.S. OPEN CUP</text>
+    <text x="540" y="954" font-size="21" font-weight="700" letter-spacing="2" opacity="0.85">MANCHESTER UNITED PLAYED HERE IN 1952</text>
+    <rect x="250" y="984" width="580" height="60" rx="30" fill="${GOLD}"/>
+    <text x="540" y="1024" font-size="26" font-weight="700" letter-spacing="2" fill="#0a1628">JOIN THE SUPPORTERS — FREE</text>
+  </g>
+  <rect width="1080" height="12" fill="${GOLD}"/><rect y="1068" width="1080" height="12" fill="${GOLD}"/>
+</svg>`;
+}
+
+(async () => {
+  const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+  const p = await browser.newPage();
+  await p.setViewport({ width: 1080, height: 1080 });
+  await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1080px;overflow:hidden;background:#050b1e}</style></head><body>${card()}</body></html>`);
+  await p.screenshot({ path: path.join(OUT, 'supporters-imagine-ad.png') });
+  console.log('→ supporters-imagine-ad.png');
+  await browser.close();
+})();
