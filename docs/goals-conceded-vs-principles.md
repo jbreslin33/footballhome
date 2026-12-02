@@ -581,3 +581,19 @@ he does not carry toward the byline. The keeper switches were treating the sympt
 
 **Next:** the carry-or-release choice in the final third (real carries 4.4× ours), measured by where crosses are hit from,
 the FUNNEL 18-35 → 0-18 step and the cross-drop table above; then re-measure the keeper's share with the switches off.
+
+**One step further up** (12/02): not the carry itself — a sim carry in the final third is as long and as fast as a real one
+(3.4 v 3.8 m, 1.38 v 1.48 s). (The harness's "pressed" split — 78 % of our final-third spells v 42 % — is not like for like:
+ours is "an opponent within 2.5 m at any point", StatsBomb's is its under-pressure flag; on the DFL cut our carriers are pressed
+*less* inside 18 m, 24 v 41 pressures a team-match.) What holds on every cut is that **we have the ball wide near their box
+half as often** and do less with it there (PASS POLICY as played v `benchmarks_statsbomb_passes.py`, a team-match):
+
+| from | real passes | ours | real: on wide (18-35 wide) | ours | real: back (35-52 wide) | ours |
+|---|---:|---:|---:|---:|---:|---:|
+| 18-35 m wide | 36.0 | 20.8 | 33.9 % | 19.3 % | 12.4 % | 20.5 % |
+| 0-18 m wide | 19.0 | 10.0 | – | – | – | – |
+
+Real crosses come mostly from 0-18 wide (29 % of its 19 passes = 5.6 a team-match) — the phase where the wide men work it to
+the byline together (overlap, one-two, the full-back on the outside). Ours rarely reach it, so their crosses go in early from
+18-40 m. FUNNEL agrees: 18-35 → 0-18 40 % v 61 %. **Next:** that phase — why a spell wide 18-35 m out goes back instead of on
+(who is there to play it to on the outside, the overlap's timing), measured by this table, FUNNEL and where crosses are hit from.
