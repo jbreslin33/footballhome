@@ -55,11 +55,14 @@ def step(label):
     return ' '.join(w for w in label.split() if w not in REGION)
 
 CLUBCOL = re.compile(r'^(club|clubs|team|teams|club name|team name|name|member clubs?|institution|school|university|college)$', re.I)
-BADHEAD = re.compile(r'season|winner|champion|runner|year|period|sponsor|titles|seasons|record', re.I)
+BADHEAD = re.compile(r'season|winner|champion|runner|year|period|sponsor|titles|seasons|record|'
+                     r'office|tenure|born|nationality|role|appointed|chair|manager|coach|player|president', re.I)   # people, not clubs
 BADSECT = re.compile(r'champion|winner|title|histor|former|sponsor|record|honour|statistic|season|attendance|'
                      r'stadi|venue|ground|cup final|top scorer|award|kit|broadcast|founding|defunct|past|previous|'
                      r'see also|reference|youth|reserve|veteran|vets|under[- ]?\d|u\d\d|financ|accounts|wage|no longer|disband|futsal|'
-                     r'walking|small[- ]sided|sunday|associate|affiliate|future|facilit|sports$|grade|expansion|proposed', re.I)
+                     r'walking|small[- ]sided|sunday|associate|affiliate|future|facilit|sports$|grade|expansion|proposed|'
+                     r'corporate|office|chair|executive|president|personnel|staff|management|governance|board|owner|'
+                     r'manager|coach|player|referee|official', re.I)   # owner 12/02 "lol why is Anthony fry in premier league"
 GENERIC = re.compile(r'^(current )?(member )?(clubs?|teams?|members?|participants?|current season|constitution|'
                      r'league structure|structure|divisions?)$', re.I)
 
@@ -167,7 +170,11 @@ def main():
             lid = f"(SELECT id FROM world_pyramid_leagues WHERE pyramid_id = {pid} AND gender = {q(g)} AND tier = {t} AND name = {q(name)})"
             for k, (club, link) in enumerate(ts[i][1]):
                 out.append(f"INSERT INTO world_pyramid_clubs (pyramid_id, gender, name, wiki_title, league_id, league_text, level, source_url, sort_order) "
-                           f"VALUES ({pid}, {q(g)}, {q(club)}, {q(link)}, {lid}, {q(name)}, {t}, {q(src)}, {k}) "
+                           f"SELECT {pid}, {q(g)}, {q(club)}, {q(link)}, {lid}, {q(name)}, {t}, {q(src)}, {k} "
+                           # the same club already in that league under a longer or shorter name ("Milton Keynes" / "… Dons")
+                           f"WHERE NOT EXISTS (SELECT 1 FROM world_pyramid_clubs o WHERE o.pyramid_id = {pid} AND o.gender = {q(g)} "
+                           f"AND o.league_id = {lid} AND o.source_url IS DISTINCT FROM {q(src)} "
+                           f"AND (lower(o.name) LIKE lower({q(club)}) || ' %' OR lower({q(club)}) LIKE lower(o.name) || ' %')) "
                            f"ON CONFLICT (pyramid_id, gender, name) DO NOTHING;")
                 stats['clubs'] += 1
         stats['leagues read'] += 1
