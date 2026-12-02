@@ -25,6 +25,7 @@ json NewMemberOnboarding::report() {
             SELECT m.person_id,
                    MIN(m.la_registered_at)                         AS reg_at,
                    SUM(COALESCE(m.la_amount_owed_cents, 0))        AS billed_cents,
+                   SUM(COALESCE(m.la_amount_paid_cents, 0))        AS paid_cents,
                    BOOL_OR(m.la_payment_status = 'NA_FREE')        AS free,
                    (array_agg(lp.category ORDER BY m.la_registered_at DESC NULLS LAST))[1] AS category
               FROM person_la_memberships m
@@ -34,8 +35,23 @@ json NewMemberOnboarding::report() {
                AND lp.variant = 'active' AND lp.is_membership   -- not supporters (mig 4153)
              GROUP BY m.person_id),
         x AS (
-            SELECT r.*, p.first_name, p.last_name,
+            SELECT r.*, p.first_name, p.last_name, p.la_user_id,
                    (SELECT MIN(fr.responded_at) FROM fh_event_rsvps fr WHERE fr.person_id = r.person_id) AS rsvp_at,
+                   -- Every onboarding step (owner 12/02 "show … rsvp status (like
+                   -- never did), then also pro rate amount, whether pro rate is in
+                   -- la and whether it was paid" · "sort of all the onboarding steps").
+                   (SELECT COUNT(*) FROM fh_event_rsvps fr WHERE fr.person_id = r.person_id) AS rsvp_n,
+                   (SELECT MAX(fr.responded_at) FROM fh_event_rsvps fr WHERE fr.person_id = r.person_id) AS rsvp_last,
+                   (SELECT COUNT(*) FROM fh_event_attendance a WHERE a.person_id = r.person_id AND a.status IN ('present', 'late')) AS came_n,
+                   (SELECT MAX(a.marked_at) FROM fh_event_attendance a WHERE a.person_id = r.person_id AND a.status IN ('present', 'late')) AS came_last,
+                   (SELECT COUNT(*) FROM fh_event_attendance a WHERE a.person_id = r.person_id AND a.status = 'absent') AS absent_n,
+                   (SELECT MIN(w.sent_at) FROM person_welcomes w WHERE w.person_id = r.person_id OR w.player_person_id = r.person_id) AS welcome_at,
+                   (SELECT MAX(u.last_seen_at) FROM users u
+                     WHERE u.person_id = r.person_id
+                        OR u.person_id IN (SELECT g.guardian_person_id FROM person_guardians g WHERE g.child_person_id = r.person_id)) AS app_at,
+                   (r.free
+                     OR EXISTS (SELECT 1 FROM club_volunteers v WHERE v.person_id = r.person_id)
+                     OR EXISTS (SELECT 1 FROM prorate_dismissals d WHERE d.person_id = r.person_id)) AS prorate_waived,
                    (r.free OR r.billed_cents > 100
                      OR EXISTS (SELECT 1 FROM club_volunteers v WHERE v.person_id = r.person_id)
                      OR EXISTS (SELECT 1 FROM prorate_dismissals d WHERE d.person_id = r.person_id)) AS prorate_ok,
@@ -43,13 +59,18 @@ json NewMemberOnboarding::report() {
               FROM reg r
               JOIN persons p ON p.id = r.person_id
              WHERE NOT EXISTS (SELECT 1 FROM new_member_onboard_dismissals d WHERE d.person_id = r.person_id))
-        SELECT x.person_id, COALESCE(x.first_name, '') AS first_name, COALESCE(x.last_name, '') AS last_name,
+        SELECT x.person_id, COALESCE(x.la_user_id, '') AS la_user_id, COALESCE(x.first_name, '') AS first_name, COALESCE(x.last_name, '') AS last_name,
                CASE x.category WHEN 'men' THEN 'mens' WHEN 'women' THEN 'womens' ELSE x.category END AS section,
                TO_CHAR(x.reg_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS reg_iso,
                TO_CHAR(x.rsvp_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rsvp_iso,
                x.rsvp_at IS NOT NULL AS rsvp_ok, x.prorate_ok,
                (x.rsvp_at IS NOT NULL AND x.prorate_ok) AS onboarded,
-               x.billed_cents, x.age_hours::float8 AS age_hours,
+               x.billed_cents, x.paid_cents, x.prorate_waived, x.rsvp_n, x.came_n, x.absent_n,
+               TO_CHAR(x.rsvp_last  AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS rsvp_last_iso,
+               TO_CHAR(x.came_last  AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS came_last_iso,
+               TO_CHAR(x.welcome_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS welcome_iso,
+               TO_CHAR(x.app_at     AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS app_iso,
+               x.age_hours::float8 AS age_hours,
                CASE WHEN x.age_hours < pol.green_hours THEN 'green'
                     WHEN x.age_hours < pol.red_hours   THEN 'yellow' ELSE 'red' END AS tone,
                COALESCE((SELECT jsonb_agg(DISTINCT t.name)
@@ -61,6 +82,7 @@ json NewMemberOnboarding::report() {
     for (const auto& r : rows) {
         json teams = json::array();
         try { teams = json::parse(r["teams"].c_str()); } catch (...) {}
+        auto iso = [&](const char* col) { return r[col].is_null() ? json(nullptr) : json(r[col].c_str()); };
         members.push_back({
             {"person_id",     r["person_id"].as<long long>()},
             {"first_name",    r["first_name"].c_str()},
@@ -72,6 +94,16 @@ json NewMemberOnboarding::report() {
             {"prorate_ok",    r["prorate_ok"].as<bool>()},
             {"onboarded",     r["onboarded"].as<bool>()},
             {"billed_usd",    r["billed_cents"].as<long long>() / 100.0},
+            {"la_user_id",    r["la_user_id"].c_str()},
+            {"paid_usd",      r["paid_cents"].as<long long>() / 100.0},
+            {"prorate_waived", r["prorate_waived"].as<bool>()},
+            {"rsvp_n",        r["rsvp_n"].as<long long>()},
+            {"rsvp_last",     iso("rsvp_last_iso")},
+            {"came_n",        r["came_n"].as<long long>()},
+            {"came_last",     iso("came_last_iso")},
+            {"absent_n",      r["absent_n"].as<long long>()},
+            {"welcome_at",    iso("welcome_iso")},
+            {"app_seen_at",   iso("app_iso")},
             {"age_hours",     r["age_hours"].as<double>()},
             {"tone",          r["tone"].c_str()},
             {"teams",         teams},

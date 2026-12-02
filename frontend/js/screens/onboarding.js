@@ -214,6 +214,47 @@ class OnboardingScreen extends Screen {
     this._renderBody();
   }
 
+  // Every onboarding step as [state, text] — true ✅ / 'part' 🟨 / false ⬜
+  // (owner 12/02 "show … rsvp status (like never did), then also pro rate
+  // amount, whether pro rate is in la and whether it was paid" · "sort of all
+  // the onboarding steps").  Team → Welcome → Opened app → RSVP → Came → Prorate.
+  // Words: message_templates kind onboarding, tiers step_* (mig 5299).
+  _steps(m, day) {
+    const t = (tier, tok, fb) => this._t(tier, tok, fb);
+    const money = (n) => `$${(Number(n) || 0).toFixed(2).replace(/\.00$/, '')}`;
+    const out = [];
+    out.push((m.teams || []).length ? [true, t('step_team_yes', {}, '✅ On a team')] : [false, t('step_team_no', {}, '⬜ No team')]);
+    out.push(m.welcome_at ? [true, t('step_welcome_yes', { date: day(m.welcome_at) }, `✅ Welcome ${day(m.welcome_at)}`)]
+                          : [false, t('step_welcome_no', {}, '⬜ No welcome sent')]);
+    out.push(m.app_seen_at ? [true, t('step_app_yes', { date: day(m.app_seen_at) }, `✅ Opened app ${day(m.app_seen_at)}`)]
+                           : [false, t('step_app_no', {}, '⬜ Never opened app')]);
+    out.push(Number(m.rsvp_n) > 0 ? [true, t('step_rsvp_yes', { n: m.rsvp_n, date: day(m.rsvp_last) }, `✅ ${m.rsvp_n} RSVPs · last ${day(m.rsvp_last)}`)]
+                                  : [false, t('step_rsvp_no', {}, "⬜ Never RSVP'd")]);
+    const absent = Number(m.absent_n) > 0 ? t('step_absent', { n: m.absent_n }, ` · ${m.absent_n} absent`) : '';
+    out.push(Number(m.came_n) > 0 ? [true, t('step_came_yes', { n: m.came_n, date: day(m.came_last) }, `✅ Came ${m.came_n}× · last ${day(m.came_last)}`) + absent]
+                                  : [false, t('step_came_no', {}, '⬜ Never came') + absent]);
+    const billed = Number(m.billed_usd) || 0, paid = Number(m.paid_usd) || 0;
+    // The prorate pill opens their LA billing (owner 12/02 "prorate pill should open la billing").
+    const la = (m.la_user_id && window.ProrateDuePanel) ? ProrateDuePanel.cp('prorate_la_url', { uid: m.la_user_id },
+      `https://manager.leagueapps.com/console/sites/41983/memberDetails?memberId=${m.la_user_id}`) : null;
+    const before = out.length;
+    // What LA billed decides first: ✓ Done on the 💵 Prorate box means "billed",
+    // not "not needed" — only with nothing past the $1 fee does waived count.
+    if (billed > 1.0001 && paid + 0.005 < billed) {
+      out.push(['part', t('step_prorate_unpaid', { billed: money(billed), due: money(billed - paid) }, `🟨 ${money(billed)} billed in LA — ${money(billed - paid)} not paid`)]);
+    } else if (billed > 1.0001) {
+      out.push([true, t('step_prorate_paid', { billed: money(billed) }, `✅ ${money(billed)} billed in LA, paid`)]);
+    } else if (m.prorate_waived) {
+      out.push([true, t('step_prorate_waived', {}, '✅ No prorate needed')]);
+    } else {
+      // Not in LA yet: the amount to add, same math as the 💵 Prorate box.
+      const amt = window.ProrateDuePanel ? ProrateDuePanel.amountLine({ registered_at: m.registered_at, paid_usd: paid, billed_usd: billed }) : '';
+      out.push([false, t('step_prorate_not_in_la', { amount: amt }, `⬜ Not in LA yet — ${amt}`)]);
+    }
+    if (la && window.ProrateDuePanel && out.length > before) out[out.length - 1][2] = la;
+    return out;
+  }
+
   _newHtml(esc) {
     const all = this._newMembers();
     const left = all.filter(m => !m.onboarded);
@@ -226,7 +267,11 @@ class OnboardingScreen extends Screen {
     const RANK = { red: 0, yellow: 1, green: 2 };
     const order = [...list].sort((a, b) => (a.onboarded - b.onboarded) || (RANK[a.tone] - RANK[b.tone])
       || String(a.registered_at).localeCompare(String(b.registered_at)));
-    const chip = (ok, text) => `<span style="padding:4px 9px; border-radius:8px; font-size:0.78rem; font-weight:700; border:1px solid ${ok ? '#22c55e' : '#9ca3af'};">${esc(text)}</span>`;
+    const chip = (ok, text, href) => {
+      const st = `padding:4px 9px; border-radius:8px; font-size:0.78rem; font-weight:700; border:1px solid ${ok === 'part' ? '#f59e0b' : ok ? '#22c55e' : '#9ca3af'};`;
+      return href ? `<a href="${esc(href)}" target="_blank" rel="noopener" style="${st} color:inherit; text-decoration:none;">${esc(text)} ↗</a>`
+                  : `<span style="${st}">${esc(text)}</span>`;
+    };
     const card = (m) => {
       const [dot, colour] = m.onboarded ? ['✅', '#22c55e'] : (TONE[m.tone] || TONE.red);
       const days = Math.floor((Number(m.age_hours) || 0) / 24);
@@ -242,8 +287,7 @@ class OnboardingScreen extends Screen {
           </div>
           <div style="font-size:0.78rem; opacity:0.75; margin-top:2px;">${esc(bits)}</div>
           <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;">
-            ${chip(m.rsvp_ok, m.rsvp_ok ? this._t('new_rsvp_yes', { date: day(m.rsvp_at) }, `✅ RSVP ${day(m.rsvp_at)}`) : this._t('new_rsvp_no', {}, '⬜ No RSVP yet'))}
-            ${chip(m.prorate_ok, m.prorate_ok ? this._t('new_prorate_yes', { amount: money }, `✅ Prorate ${money}`) : this._t('new_prorate_no', {}, '⬜ Prorate not charged'))}
+            ${this._steps(m, day).map(([st, text, href]) => chip(st, text, href)).join('')}
           </div>
         </div>`;
     };
