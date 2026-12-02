@@ -167,6 +167,9 @@ struct PossessionParams {
     // (<12 / 12-18 / 18-25) x our outfielders goal-side of it (0-1 / 2-3 / 4+) — StatsBomb PL 15/16 freeze
     // frames at the strike, medians (benchmarks_statsbomb_finish.py). keeper_gs_on false = the old formula.
     bool keeper_gs_on = true; math::Fixed64 keeper_gs_depth[3][3]{};
+    // 12/02 (physics.keeper.cross_depth_m): their man on the ball wide inside 35 m of our line — the keeper stands this far off
+    // his line (real 2.2 m, DFL). 0 = off (the depth formula / gs table as before).
+    math::Fixed64 keeper_cross_depth_m{};
     // 12/01 (physics.keeper.claim): their ball (not a strike) he can take inside his box, no later than their first man
     // + claim_margin ticks — he comes for it (the chase), whatever the block's "their pass, nobody chases" says. 0 = off.
     bool keeper_claim = false; int keeper_claim_margin = 0;

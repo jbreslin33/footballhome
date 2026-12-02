@@ -1043,6 +1043,14 @@ public:
             const int db = d < Fixed64::fromInt(12) ? 0 : d < Fixed64::fromInt(18) ? 1 : 2;
             depth = P.keeper_gs_depth[db][gs <= 1 ? 0 : gs <= 3 ? 1 : 2];
         }
+        // [behaviour: keeper_depth_for_the_cross]
+        // 12/02 (physics.keeper.cross_depth_m): their man on the ball wide (13.84 m+ off the middle) inside 35 m of our line —
+        // a cross can come — he stands this far off his line: real keepers 2.2 m at the kick (p25-p75 1.8-2.8, DFL 134 crosses,
+        // benchmarks_tracking_keeper_cross.py). Ours stood 3.0 m (2.4-3.6), and went 5-8 m for crosses real keepers leave.
+        if (P.keeper_cross_depth_m.raw > 0 && ball.owner && c.team_of_slot[*ball.owner] != v.team &&
+            math::fx_abs(ball.pos.y) >= Fixed64::fromFraction(1384, 100) &&
+            w.pitchHalfX() + ball.pos.x * v.sg <= Fixed64::fromInt(35))
+            depth = P.keeper_cross_depth_m;
         o.target = d.raw > 0 ? Vec2{g.x + bg.x * depth / d, g.y + bg.y * depth / d} : Vec2{g.x + v.sg * depth, g.y};
         o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 2));
         o.move.face = Vec2{ball.pos.x - me.pos.x, ball.pos.y - me.pos.y};
@@ -1756,6 +1764,7 @@ void PossessionParams::configure(const core::ModelParams& p) {
     keeper_claim_set = p.integer("physics.keeper.claim_set", 0) != 0;        // 12/01: set under the drop, not run through it
     keeper_depth_k = p.fixed("physics.keeper.depth_k", 80);
     keeper_depth_max_m = p.fixed("physics.keeper.depth_max_m", 12000);
+    keeper_cross_depth_m = p.fixed("physics.keeper.cross_depth_m", 0);   // 12/02: his depth when a cross can come; 0 = off
     {   // G5.122 (§8.223)
         static const int kD[3][3] = {{1900, 1500, 1100}, {4800, 2600, 2000}, {5300, 3100, 2200}};
         for (int b = 0; b < 3; ++b)

@@ -63,6 +63,7 @@ keeper_call
 keeper_claim_zone
 keeper_claims_ball_in_his_box
 keeper_depth_by_cover
+keeper_depth_for_the_cross
 keeper_dive
 keeper_goal_kick_long_fallback
 keeper_goes_for_loose_ball
