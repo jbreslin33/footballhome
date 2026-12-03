@@ -8,7 +8,8 @@
 // of the soccer academy"; basis: lighthouse-history.html — youth pipeline since 1893, 5 McGuire Cups, mig 5312).
 // Passed on (James 12/03 "those that built and continue to build lh understood that others would come after them
 // and tried to pass it on" · "that its understood that generations need to carry it?", mig 5313); "You belong here." on the handoff (James 12/03 "its your turn and
-// you belong here?", mig 5314): the paragraph before "Now it's your turn" is the handing-on.
+// you belong here?", mig 5314); "never tied to one nationality or one church. It belongs to the people of Philadelphia." (James 12/03 "Lh
+// is not tied to an ethnic group or religion it its tied the people of philadelphia?" · "its beholden to the people of phildaleh?", mig 5315): the paragraph before "Now it's your turn" is the handing-on.
 //
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080²)
 const puppeteer = require('puppeteer');
@@ -27,8 +28,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:68px;line-height:1.06;margin:40px 0 34px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:32px;line-height:1.36;margin:0 0 22px;}
+  h1{font-size:62px;line-height:1.06;margin:34px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:30px;line-height:1.34;margin:0 0 18px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -42,7 +43,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
   <p>Manchester United played on this field. Professional teams called it home. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up on it.</p>
   <p>The people who built Lighthouse knew they were only carrying it for a while, and so do the people building it today. Through good times and hard times, each generation carried it, then handed it on.</p>
-  <p><span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
+  <p>Lighthouse was never tied to one nationality or one church. It belongs to the people of Philadelphia. <span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · FRONT &amp; ERIE</span><span class="end">###</span></div>
 </div></body></html>`;
 
