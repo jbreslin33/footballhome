@@ -92,6 +92,7 @@ struct PossessionParams {
     math::Fixed64 gk_share[10]{};
     bool gk_on = true;
     math::Fixed64 high_risk{};   // a high pass the race read says they win, at this share (physics.pass.high_risk_weight)
+    math::Fixed64 high_risk_mid{};   // 12/03: the same from midfield (35 m+ off both lines; physics.pass.high_risk_mid, 0 = high_risk)
     // G5.75 (§8.176): the same by the pass's direction too — forward (within 60° of straight at
     // their goal) / lateral / back — [origin][dir][band], benchmarks_statsbomb_highpass.py --dir.
     // Off (physics.pass.high_dir_on 0) = pass_high. dir < 0 = pass_high.

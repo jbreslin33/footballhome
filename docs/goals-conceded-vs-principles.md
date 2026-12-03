@@ -631,3 +631,33 @@ team-match); ours go straight up the middle (46, 2.2×), and reach the byline zo
 (PASS POLICY, 20.8 v 36.0 passes from 18-35 wide) counts passes, not presence: our wide man there passes less often per spell
 (he crosses, shoots or loses it instead). **Next:** the middle-third choice — from central 35-52 m, why ours play forward
 through the middle (6.1 % v 1.7 %) and rarely back out wide (17 % v 31 %): who is open centrally v wide at that moment.
+
+**From the middle: not the choice, the lofted ball, and still the ground ball** (12/03). The whole zone-to-zone table on the
+tracking cut (`benchmarks_tracking_flank.py` MOVES, DFL 7 v sim 16 matches) puts the miss on the central man around halfway
+(C52, 52 m+ off their line): next man on it back out wide 30.8 % v ours 17.1, through the middle 1.7 v 6.1, **he keeps it 11.8 v
+2.9, they get it 8.5 v 16.6**. The pass policy is not the cause: as played, its rows from midfield are StatsBomb's zone for zone
+(52-70 centre → the same 37.1 v 35.8 %, → 35-52 wide 11.9 v 12.0; §8.354–8.360 fixed those). What is off is how many fail —
+**midfield passes not completed 48.5 a team-match v 32.5** (§8.333, kicks 35-70 m off the line attacked), most of it in the air:
+high tried 44.8 v 29.4, lost 25.6 v 15.1; the square high ball 17.1 / 8.6 v 9.5 / 3.0.
+
+Why: `physics.pass.high_risk_weight` is 1 in the DB (mig 1645, fitted on own-third long balls — "if in doubt, kick it long"; those
+are still real, 18.8 tried / 13.5 lost v 18.8 / 12.9). A high ball the read says they win kept its whole share while a ground one
+kept 0.25, so where the ground lanes were shut the mix went to the air. New `physics.pass.high_risk_mid` (the passer 35 m+ off
+both lines; 0 = as before, byte-identical). 16 matches an arm, a team-match:
+
+| | base | 0.6 | **0.35 (mig 5303, on)** | real |
+|---|---:|---:|---:|---:|
+| midfield high passes tried / lost | 44.8 / 25.6 | 37.2 / 20.3 | **32.1 / 16.7** | 29.4 / 15.1 |
+| … square high tried / lost | 17.1 / 8.6 | 14.4 / 6.5 | 13.0 / 6.3 | 9.5 / 3.0 |
+| midfield ground passes tried / lost | 188.7 / 22.8 | 207.3 / 24.0 | 218.9 / 25.3 | 182.9 / 17.4 |
+| midfield passes not completed | 48.5 | 44.3 | 42.0 | 32.5 |
+| aerial duels a match | 57.4 | 52.2 | **41.7** | 44.1 |
+| passes completed | 75.5 % | 77.2 % | 78.3 % | 77.5 % |
+| goals a team-match | 2.38 | 2.34 | 2.53 | 1.35 |
+| C52: lost / back out wide (tracking cut) | 16.6 / 17.1 % | 15.9 / 17.6 | 16.1 / 19.2 | 8.5 / 30.8 |
+
+On at 0.35: the high ball from midfield, aerial duels and completion come to real. It is not the giveaway in the middle: the
+volume goes to the ground (+30 tried) and those are lost instead (25.3 v 17.4; charged down within 8 m ~3× real since §8.340),
+and C52's losses do not move. **Next:** the ground ball lost from midfield — who cuts it, from where, at what point of its
+path (§8.334 PASS READ BY BAND on this base), and the central man's hold (kept 2.9 % v 11.8): real ones keep it when the pass
+isn't on; ours play the pass the read calls theirs at 0.25 of its share.

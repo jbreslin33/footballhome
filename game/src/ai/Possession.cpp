@@ -451,7 +451,11 @@ public:
         Fixed64 rw = P.risk_own3.raw > 0 && own_end < Fixed64::fromInt(35) ? P.risk_own3 : P.risk_weight;
         // [behaviour: poss_pass_risk_rating] R3 (11/30): his own passing — a better passer forces fewer of the passes
         // the read says they win (his ground / high technique rating via game_technique_effects; none = ×1)
-        Fixed64 hr = P.high_risk;
+        // (poss_pass_risk_gate) 12/03 (docs/goals-conceded-vs-principles.md, 'Fix 3'): from midfield (35 m+ off
+        // both lines) a high ball the read says they win at its own share, not the own third's — high_risk (1) was fitted on
+        // own-third long balls (§8.316: "if in doubt, kick it long"), and from midfield ours then lost 25.6 high passes a
+        // team-match v StatsBomb's 15.1 (tried 45 v 29): with the ground lane shut the mix tilted to the air.
+        Fixed64 hr = P.high_risk_mid.raw > 0 && own_end >= Fixed64::fromInt(35) && depth >= Fixed64::fromInt(35) ? P.high_risk_mid : P.high_risk;
         // the read's caution: the reach it grants their men (physics.pass.read_reach_m, 1 m = the old fixed read) x his own
         // read of it (tq.slot<s>.read_reach, R3 lever test 11/30)
         Fixed64 rr = P.read_reach;
@@ -1734,6 +1738,7 @@ void PossessionParams::configure(const core::ModelParams& p) {
     reach_max = p.fixed("physics.pass.reach_max_m", 50000);   // G5.210 (§8.316): row 55 (mig 1645)
     diag_lo = p.fixed("physics.diag.lo_m", 35000); diag_hi = p.fixed("physics.diag.hi_m", 70000);   // G5.210: the §8.284 diag's band (no behaviour)
     high_risk = p.fixed("physics.pass.high_risk_weight", 600);   // G5.210 (§8.316): row 1 (mig 1645) — own-third long balls completed ~2x real at 0.6. G5.73 fit: 0.25 / 0.6 / 1.0 → aerial duels 29.8 / 40.8 / 55.1 a match (44.1); a high ball is a contest by nature (real completes 36-57%), the read does not pick the ones that fail
+    high_risk_mid = p.fixed("physics.pass.high_risk_mid", 0);   // 12/03, 0 = high_risk everywhere
     space_on = p.fixed("physics.space.on", 1000).raw > 0;               // G5.54
     shot_crowd = p.fixed("physics.shot.crowd", 0).raw > 0;   // G5.198 (§8.304), row on
     space_contest = p.fixed("physics.space.contest", 0).raw > 0;
