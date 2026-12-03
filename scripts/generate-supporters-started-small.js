@@ -45,6 +45,8 @@
 // city/netiborohood?" · "tailgate with the other supporters", mig 5332).  Beer in the copy: keep these drafts at ages 21+ (they already are).
 // Common purpose (James 12/03 "tailage with the other suppportsr at a commom purpuse suppporting thie
 // club/neigborhood/city", mig 5333) · "be part of the communtiyt" (mig 5334).
+// Detroit march (James 12/03 "detroit. they walk to the games together right?", mig 5335): the Northern Guard march
+// ~half a mile from the pre-match bar to Keyworth before every home game (noonelikes.us/match-day; SI 2021).
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -77,7 +79,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="rule"></div>
   <h1>It always starts<br>with a few people.</h1>
   <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club, and the Chattahooligans were there from the first game. Today more than 3,000 fans own it, it plays professionally, and in 2026 it won a professional title.</p>
-  <p><span class="turn">Detroit, 2012.</span> Two brothers started the Northern Guard in a new amateur club’s first month. In 2016 fans put in $741,250 to restore an old stadium, and 7,410 came to the first game. Today the club is professional.</p>
+  <p><span class="turn">Detroit, 2012.</span> Two brothers started the Northern Guard in a new amateur club’s first month. In 2016 fans put in $741,250 to restore an old stadium, and 7,410 came to the first game. Today the club is professional, and before every home game they march to the stadium together.</p>
   <p><span class="turn">Kingston, New York, 2016.</span> The Dutch Guard formed before Kingston Stockade FC played a game. Now they tailgate every home match, follow the team on the road and run school supply drives.</p>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
