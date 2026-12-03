@@ -9,7 +9,7 @@
 // proof (Man United here in 1952, the 1952 Inquirer clipping on /exhibit/lighthouse-in-the-papers.html).
 // Flat silhouettes, club blue / gold, same family as generate-keepers-badge.js.
 //
-// Usage: node scripts/generate-imagine-ad.js  →  frontend/images/posts/supporters-{imagine,here-before,your-end}-ad.png (1080²)
+// Usage: node scripts/generate-imagine-ad.js  →  frontend/images/posts/supporters-{imagine,here-before,your-end,people}-ad.png (1080²); --only=<file> for one
 const puppeteer = require('puppeteer');
 const path = require('path');
 const OUT = path.resolve(__dirname, '..', 'frontend', 'images', 'posts');
@@ -135,7 +135,7 @@ function card(v) {
   <rect x="0" y="660" width="1080" height="420" fill="url(#fade)"/>
   ${v.layout === 'generations' ? generationsText(v) : `
   <g font-family="Liberation Sans, Arial, sans-serif" text-anchor="middle" fill="#fff">
-    <text x="540" y="96" font-size="24" font-weight="700" letter-spacing="7" fill="${GOLD}">LIGHTHOUSE FIELD · FRONT &amp; ERIE · SINCE 1893</text>
+    <text x="540" y="96" font-size="24" font-weight="700" letter-spacing="7" fill="${GOLD}">${v.top || 'LIGHTHOUSE FIELD · FRONT &amp; ERIE · SINCE 1893'}</text>
     <text x="540" y="862" font-size="${v.size}" font-weight="700" letter-spacing="2">${v.headline}</text>
     <text x="540" y="914" font-size="30" font-weight="700" letter-spacing="3" fill="${GOLD}">${v.sub}</text>
     <text x="540" y="954" font-size="21" font-weight="700" letter-spacing="2" opacity="0.85">${v.proof}</text>
@@ -157,13 +157,21 @@ const VARIANTS = [
     sub: 'MAN UNITED 1952 · THE UHRIK TRUCKERS\u2019 HOME', proof: '5 NATIONAL TITLES · OLYMPIANS · WORLD CUP · 7 HALL OF FAMERS' },
   { file: 'supporters-your-end-ad.png', size: 110, headline: 'YOUR END.',
     sub: 'STAND BEHIND THE GOAL · SING · BUILD IT', proof: 'A SUPPORTERS\u2019 GROUP FOR AMERICA\u2019S OLDEST ACTIVE CLUB' },
+  // James 12/03: "supporters gropu ad. a club is the people. lighthouse is 129 years old. we are lookikng for
+  // poeple who want to be part of someing special" · "eveyr club hits good and hard times. its the people that make
+  // the diff" (mig 5306).  Own top line: 129 years, so no "SINCE 1893".
+  { file: 'supporters-people-ad.png', size: 78, headline: 'A CLUB IS ITS PEOPLE.',
+    top: 'LIGHTHOUSE FIELD · FRONT &amp; ERIE · PHILADELPHIA',
+    sub: '129 YEARS · GOOD TIMES AND HARD TIMES', proof: 'IT\u2019S THE PEOPLE WHO MAKE THE DIFFERENCE' },
 ];
+// --only=<file> renders just that card (the rest stay byte-for-byte as committed).
+const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
 
 (async () => {
   const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
   const p = await browser.newPage();
   await p.setViewport({ width: 1080, height: 1080 });
-  for (const v of VARIANTS) {
+  for (const v of VARIANTS.filter(x => !ONLY || x.file === ONLY)) {
     await p.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1080px;overflow:hidden;background:#050b1e}</style></head><body>${card(v)}</body></html>`);
     await p.screenshot({ path: path.join(OUT, v.file) });
     console.log('→ ' + v.file);
