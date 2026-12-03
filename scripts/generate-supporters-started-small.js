@@ -37,6 +37,8 @@
 // card, the meeting line = second Saturday of every month (Jan 9 2027 is the second Saturday), "in 2026" not "this year".
 // Sign-up, not a schedule (James 12/03 "leave out first meeting. instead we need to have singup to see meetings
 // date/time?", mig 5328).
+// "Some groups … Some do all of it." (James 12/03 "some make flags and banners, some tailgate before matches, some support
+// the neighboorhood. some do all the above." · "yes put it on", mig 5330).
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -74,7 +76,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
-  <p>Some of the things supporters do: stand together, make the flags and banners, tailgate before home games, travel to away games, and give back to their neighbourhoods.</p>
+  <p>Some groups make the flags and banners. Some tailgate before every home game. Some give back to their neighbourhood. Some do all of it.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
   <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
