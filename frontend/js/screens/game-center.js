@@ -2446,6 +2446,8 @@ class GameCenterScreen extends EventScreen {
             })() : ''}
             ${this.isCoach && !p.callUp ? this._rsvpStatusPill(p.id) : ''}
             ${this._duesFlag(p)}
+            ${this._notOnRosterFlag(p.id)}
+            ${this._callDownFlag(p.id, { skipPlain: !!p.callUp })}
             ${this.isCoach ? this._injuryChip(p.id) : ''}`,
       right: `${this.isCoach && this.zones.get(p.id) === 'bench' ? benchOrderControl(p) : ''}
             ${this.isCoach ? zoneButtons(p.id) : ''}`,

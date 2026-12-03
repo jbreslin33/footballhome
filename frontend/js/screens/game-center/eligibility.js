@@ -287,6 +287,36 @@ class GameCenterEligibility {
     document.head.appendChild(st);
   }
 
+  // ⛔ Not On Roster, blinking red like the week-games CLASH (owner 12/03
+  // "we need not on roster in graphic or text version of starters_bench to
+  // flash like the conflict if your starting on liga 1 and apsl").  Same
+  // chip on the card graphic (_lineupNote) and the 📝 Text view card name.
+  _notOnRosterFlag(playerId) {
+    const rp = (this.roster || []).find(r => Number(r.id) === Number(playerId));
+    if (!rp || !rp.notOnRoster) return '';
+    GameCenterEligibility._blinkCss();
+    const text = this._eligCopy('lineup_note_not_on_roster') || '⛔ Not On Roster';
+    return `<span class="fh-blink-red" style="color:#fff;background:#dc2626;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${this.escapeHtml(text)}</span>`;
+  }
+
+  // ⬇ Call-down flag (owner 12/03 "for call down we can just put a flag
+  // too. then if there are 3 call downs total in starters + bench we would
+  // flash them all").  Over the league's cap (cap row max, mig 616/617 — 2
+  // for APSL → Liga 1) every call-down in starters + bench blinks red;
+  // under it, a steady yellow flag.  skipPlain: the text card's invite chip
+  // already says "Call Down", so only the blinking one is added there.
+  _callDownFlag(playerId, { skipPlain = false } = {}) {
+    if (!this._callDownFrom || this._callDownFrom(playerId) == null) return '';
+    const text = this._eligCopy('lineup_note_calldown') || '⬇ call-down';
+    const over = (this._callDownTally ? this._callDownTally() : [])
+      .some(t => t.ids.length > Number(t.cap.max) && t.ids.some(id => Number(id) === Number(playerId)));
+    if (over) {
+      GameCenterEligibility._blinkCss();
+      return `<span class="fh-blink-red" style="color:#fff;background:#dc2626;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${this.escapeHtml(text)}</span>`;
+    }
+    return skipPlain ? '' : `<span style="color:#f5d442;font-weight:700;white-space:nowrap;">${this.escapeHtml(text)}</span>`;
+  }
+
   _lineupNote(playerId) {
     const bits = [];
     // Under every name for every viewer (owner 11/18 "if we can show
@@ -308,11 +338,10 @@ class GameCenterEligibility {
     // Roster only for APSL — counts toward the league's 2 per game.
     // ⛔ Not On Roster (mig 1528, owner 11/19 "if your not on roster then it
     // should show a flag on your card"): a flag, whatever his group.
-    const rp = (this.roster || []).find(r => Number(r.id) === Number(playerId));
-    if (rp && rp.notOnRoster)
-      bits.push(`<span style="color:#f87171;">${this.escapeHtml(this._eligCopy('lineup_note_not_on_roster') || '⛔ Not On Roster')}</span>`);
-    if (this._isCallDown && this._isCallDown(playerId))
-      bits.push(`<span style="color:#f5d442;">${this.escapeHtml(this._eligCopy('lineup_note_calldown') || '⬇ call-down')}</span>`);
+    const nor = this._notOnRosterFlag(playerId);
+    if (nor) bits.push(nor);
+    const cd = this._callDownFlag(playerId);
+    if (cd) bits.push(cd);
     // Money = Viewer.eventFinancial (AdminViewer only — owner 11/18 "the same except for financial data").
     // This event's viewer, so 👀 See as coach / player hides it too.
     const d = this.viewer && this.viewer.eventFinancial && window.PersonStanding && PersonStanding.dues
