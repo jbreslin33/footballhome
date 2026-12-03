@@ -217,6 +217,11 @@ class FootballTaxonomyScreen extends Screen {
         .tx-list ul { padding-left: 18px; }
         .tx-dim { opacity:0.7; }
         .tx-card { cursor:pointer; }
+        .tx-grid-compact { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:4px; }
+        .tx-pcard { padding:5px 9px; font-size:0.86rem; line-height:1.3; }
+        .tx-pcard .tx-title { font-weight:600; }
+        .tx-sheet.full { left:0; width:100vw; border-left:none; }
+        .tx-sheet.full > .tx-sheet-in { max-width:960px; margin:0 auto; }
         .tx-link { color:#38bdf8; cursor:pointer; text-decoration:underline; text-underline-offset:2px; background:none; border:0; padding:0; font:inherit; min-height:0; min-width:0; }
         .tx-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:0.78rem; }
         .tx-row { border:1px solid var(--border-color); border-left-width:4px; border-radius:var(--radius-md); background:var(--bg-secondary); padding:7px 10px; margin:5px 0; cursor:pointer; }
@@ -1278,23 +1283,13 @@ class FootballTaxonomyScreen extends Screen {
     if (this.plevel === 'federations') this.plevel = 'all';
     if (this.plevel === 'sources') return html + this._topicSourcesHtml(esc);
     const rows = (this.plevel === 'all' ? all : all.filter(p => p.level === this.plevel)).filter(p => !this.pmoment || (p.moments || []).includes(this.pmoment));
-    // 11/30 owner: "Names: x, x, x · Definition: … · Sources: …" — labelled rows on every card
-    const lab = (tier, v) => `<div style="font-size:0.82rem; margin-top:4px;"><b>${esc(this._t(tier))}:</b> ${v}</div>`;
-    const byP = new Map();   // principle id → every source's own term linked to it as the SAME principle
-    for (const e of d.principle_entries || []) if (e.principle_id != null && e.relation === 'same') { if (!byP.has(e.principle_id)) byP.set(e.principle_id, []); byP.get(e.principle_id).push(e.term); }
-    html += `<div class="tx-grid">` + rows.map((p, i) => {
-      const verdict = p.verdict ? `<span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
-      const built = p.concepts ? esc(this._t('pr_built', { c: p.concepts, e: p.engine, s: p.in_sim })) : esc(this._t('pr_not_built'));
-      // 11/30 owner: "right under the main name we need all the sim names for it … sources etc go at bottom of card": the other
-      // names = every source's own wording linked as the SAME principle (+ the aka), de-duplicated; meta at the bottom.
-      const seen = new Set([p.title.toLowerCase()]), names = [];
-      for (const t of [...(p.aka ? p.aka.split(/[;,·]\s*/) : []), ...(byP.get(p.id) || [])]) { const k = t.trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); names.push(t.trim()); } }
-      return `<div class="tx-card" data-reach="${p.verdict === 'reject' ? 'named' : p.concepts ? 'played' : p.sources >= 3 ? 'job' : 'named'}" data-tx-open="principle" data-k="${esc(p.code)}">
-        <div class="tx-title">${i + 1}. ${esc(p.title)} <span class="tx-dim" style="font-weight:normal;">${esc(this._t('pr_title_n', { n: p.sources }))}</span> ${verdict}</div>
-        ${lab('pr_l_names', names.length ? esc(names.slice(0, 10).join(' · ')) + (names.length > 10 ? ` <span class="tx-dim">${esc(this._t('pr_more_names', { n: names.length - 10 }))}</span>` : '') : '<span class="tx-dim">—</span>')}
-        ${lab('pr_l_definition', p.definition ? esc(p.definition) : '<span class="tx-dim">—</span>')}
-        ${lab('pr_l_sources', esc(this._t('pr_meta', { s: p.sources, o: p.overlaps, k: p.schools, l: this._t('pl_' + p.level), side: this._t('side_' + p.side) })))}
-        ${lab('pr_l_game', built)}</div>`;
+    // 12/03 owner: "the cards are too big. they should be compact. number, name, x sources. x concepts linked" — the rest
+    // (other names, definition, schools, the concepts) is on the full-page sheet a tap opens.
+    html += `<div class="tx-grid tx-grid-compact">` + rows.map((p, i) => {
+      const verdict = p.verdict ? ` <span class="tx-chip on">${esc(this._t('pr_v_' + p.verdict))}</span>` : '';
+      return `<div class="tx-card tx-pcard" data-reach="${p.verdict === 'reject' ? 'named' : p.concepts ? 'played' : 'named'}" data-tx-open="principle" data-k="${esc(p.code)}">
+        <span class="tx-title">${i + 1}. ${esc(p.title)}</span>${verdict}
+        <span class="tx-dim">${esc(this._t('pr_title_n', { n: p.sources }))} ${esc(this._t('pr_overlaps_n', { n: p.overlaps }))} ${esc(this._t('pr_schools_n', { n: p.schools }))} ${esc(this._t('pr_concepts_n', { n: p.concepts }))}</span></div>`;
     }).join('') + `</div>`;
     return html;
   }
@@ -1375,15 +1370,31 @@ class FootballTaxonomyScreen extends Screen {
     const parent = p.parent_id != null ? (d.play_principles || []).find(x => x.id === p.parent_id) : null;
     const entries = (d.principle_entries || []).filter(e => e.principle_id === p.id || kids.some(k => k.id === e.principle_id));
     const rel = ['same', 'part_of', 'overlaps'];
+    // other names = the aka + every source's own wording linked as the SAME principle, de-duplicated (was on the card)
+    const seen = new Set([p.title.toLowerCase()]), names = [];
+    for (const t of [...(p.aka ? p.aka.split(/[;,·]\s*/) : []), ...entries.filter(e => e.principle_id === p.id && e.relation === 'same').map(e => e.term)]) {
+      const k = t.trim().toLowerCase(); if (k && !seen.has(k)) { seen.add(k); names.push(t.trim()); } }
+    // 12/03: "x concepts linked", and of those how many the engine has built (concept status wired) — not the count of tagged
+    // code spots (game_engine_behaviours), which read as concepts and confused the owner
+    const cix0 = this._index().concept, linked = (p.concepts_by || []).map(x => cix0.get(x.c)).filter(Boolean);
+    const wired = linked.filter(c => c.status === 'wired').length;
     let html = `<h3 style="margin:6px 0 2px;">${esc(p.title)}</h3>
       <div class="tx-meta">${esc(this._t('pr_meta', { s: p.sources, o: p.overlaps, k: p.schools, l: this._t('pl_' + p.level), side: this._t('side_' + p.side) }))} · ${esc(p.decided_by)}</div>`
-      + this._kv([[this._t('pr_aka'), p.aka], [this._t('pr_def'), p.definition], [this._t('pr_not'), p.is_not],
+      + this._kv([[this._t('pr_l_names'), names.join(' · ')], [this._t('pr_def'), p.definition], [this._t('pr_not'), p.is_not],
                   [this._t('pr_parent'), parent ? `<button type="button" class="tx-link" data-tx-open="principle" data-k="${esc(parent.code)}">${esc(parent.title)}</button>` : '', true],
                   [this._t('pr_kids'), kids.map(k => `<button type="button" class="tx-link" data-tx-open="principle" data-k="${esc(k.code)}">${esc(k.title)}</button>`).join(', '), true],
-                  [this._t('pr_chain'), this._t('pr_chain_v', { m: p.model_principles, c: p.concepts, e: p.engine, s: p.in_sim })],
+                  [this._t('pr_chain'), this._t('pr_concepts_built', { c: linked.length, w: wired, q: linked.length - wired })],
                   [this._t('tab_models'), (d.game_models || []).filter(m => (m.principles || []).some(x => x.principle_id === p.id))
                      .map(m => `<button type="button" class="tx-link" data-tx-open="model" data-k="${m.id}">${esc(m.name)}</button>`).join(', '), true],
                   [this._t('pr_note'), p.note]], esc);
+    // 🔗 The concepts that carry it out (game_concept_principles, mig 5309): ways of doing it, then what helps.
+    const cix = this._index().concept;
+    for (const r of ['way_of', 'supports']) {
+      const list = (p.concepts_by || []).filter(x => x.r === r).map(x => cix.get(x.c)).filter(Boolean);
+      html += `<div class="tx-h">${esc(this._t('pr_impl_' + r))} <span class="tx-dim">${list.length}</span></div>`
+        + (list.length ? `<ul class="tx-list">${list.map(c => `<li>${this._conceptLink(c, esc)} <span class="tx-dim">· ${esc(this._t(c.status === 'wired' ? 'pr_tag_built' : 'pr_tag_not_built'))}</span></li>`).join('')}</ul>`
+                       : `<div class="tx-dim">${esc(this._t('pr_impl_none'))}</div>`);
+    }
     if (window.MainMenu && MainMenu._access && MainMenu._access.admin) {   // the server checks too (admins only)
       html += `<div class="tx-pills">${['adopt', 'reject', ''].map(v => `<button type="button" class="tx-pill ${(p.verdict || '') === v ? 'on' : ''}" data-tx="verdict" data-code="${esc(p.code)}" data-v="${v}">${esc(this._t('pr_set_' + (v || 'pop')))}</button>`).join('')}</div>`;
     }
@@ -1702,9 +1713,11 @@ class FootballTaxonomyScreen extends Screen {
       : type === 'game' ? this._gameSheet(Number(key), esc)
       : type === 'technique' ? this._techniqueSheet(Number(key), esc)
       : type === 'behaviour' ? this._behaviourSheet(key, esc) : this._classSheet(key, esc);
-    host.innerHTML = `<div class="tx-sheet-back" data-tx="close"></div><div class="tx-sheet" role="dialog">
+    // 12/03 owner: "when you click a principle a full page detailed popup"
+    const full = type === 'principle';
+    host.innerHTML = `<div class="tx-sheet-back" data-tx="close"></div><div class="tx-sheet${full ? ' full' : ''}" role="dialog"><div class="tx-sheet-in">
       <div class="tx-pills" style="margin-top:0;">${this.trail.length ? `<button type="button" class="tx-pill" data-tx="back">${esc(this._t('back'))}</button>` : ''}
-        <button type="button" class="tx-pill" data-tx="close">${esc(this._t('close'))}</button></div>${inner}</div>`;
+        <button type="button" class="tx-pill" data-tx="close">${esc(this._t('close'))}</button></div>${inner}</div></div>`;
     if (type === 'db') this._loadDb(Number(key));
     else if (type === 'concept') this._loadBooks(Number(key));
     else if (!['concept', 'game', 'principle', 'family', 'style', 'model'].includes(type) && (type !== 'technique' || this._want)) this._loadSource();
@@ -1730,6 +1743,10 @@ class FootballTaxonomyScreen extends Screen {
       ${this._whereHtml(c, esc)}
       <h4>${esc(this._t('s_row'))}</h4>` + this._kv([
         [this._t('f_reach'), this._t('reach_' + reach)], [this._t('f_moment'), moment], [this._t('f_principle'), principle],
+        [this._t('f_play_principles'), ['way_of', 'supports'].map(r => {   // 🔗 mig 5309: the principles it carries out
+          const ps = (d.play_principles || []).filter(p => (p.concepts_by || []).some(x => x.c === id && x.r === r));
+          return ps.length ? `${esc(this._t('f_pp_' + r))}: ` + ps.map(p => `<button type="button" class="tx-link" data-tx-open="principle" data-k="${esc(p.code)}">${esc(p.title)}</button>`).join(', ') : '';
+        }).filter(Boolean).join(' · '), true],
         [this._t('f_family'), this._t('family_' + c.family) || c.family], [this._t('f_kind'), this._t('kind_' + c.kind) || c.kind], [this._t('f_status'), c.status],
         [this._t('f_taught'), c.taught_from], [this._t('f_definition'), c.definition], [this._t('f_cue'), c.cue], [this._t('f_lacking'), c.lacking],
         [this._t('f_sources'), c.sources || null]], esc);

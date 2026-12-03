@@ -338,7 +338,11 @@ json TacticPlans::taxonomy() {
                                  'definition', p.definition, 'is_not', p.is_not, 'level', p.level, 'side', p.side, 'parent_id', p.parent_id,
                                  'sources', pop.sources, 'overlaps', pop.overlap_sources, 'schools', pop.schools,
                                  'verdict', p.owner_verdict, 'note', p.owner_note, 'decided_by', pop.decided_by,
-                                 'model_principles', ch.model_principles, 'concepts', ch.concepts, 'engine', ch.engine_behaviours, 'in_sim', ch.in_sim)
+                                 'model_principles', ch.model_principles, 'concepts', ch.concepts, 'engine', ch.engine_behaviours, 'in_sim', ch.in_sim,
+                                 -- 🔗 the concepts that carry it out (mig 5309): way_of first, then supports
+                                 'concepts_by', (SELECT coalesce(json_agg(json_build_object('c', cp.concept_id, 'r', cp.relation)
+                                                                         ORDER BY cp.relation DESC, cp.concept_id), '[]')
+                                                   FROM game_concept_principles cp WHERE cp.principle_id = p.id))
                                  ORDER BY pop.sources DESC, pop.schools DESC, p.sort_order)
                                FROM game_play_principles p JOIN game_principle_popularity pop ON pop.id = p.id
                                JOIN game_taxonomy_chain ch ON ch.id = p.id),
