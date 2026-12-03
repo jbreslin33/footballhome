@@ -48,6 +48,9 @@
 // Detroit march (James 12/03 "detroit. they walk to the games together right?", mig 5335): the Northern Guard march
 // ~half a mile from the pre-match bar to Keyworth before every home game (noonelikes.us/match-day; SI 2021).
 // "Some members", not "Some groups" (James 12/03, mig 5336) · "Some members like to tailgate etc" → no "just" (mig 5337); the common thread names "the groups".
+// Blank slate (James 12/03 "i think we leave out the some members and some groups. i think we do all the work with the
+// other groups so that lh is blank slate", mig 5338): the "Some …" paragraph is gone; the six stories show what
+// groups do; the common thread rides on the amateur line.
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -66,8 +69,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:54px;line-height:1.05;margin:26px 0 20px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:25.5px;line-height:1.28;margin:0 0 14px;}
+  h1{font-size:58px;line-height:1.06;margin:32px 0 26px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:27px;line-height:1.3;margin:0 0 16px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -85,8 +88,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
-  <p>Some members make the flags and banners. Some like to tailgate with the other supporters, have a beer and some food, and be part of the community behind their club and their city. Some give back to their neighbourhood. Some do all of it. What the groups have in common: each one gave its city something it didn’t have before.</p>
-  <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
+  <p>Every one of them started at the amateur level. None of them waited for a crowd. Each one gave its city something it didn’t have before.</p>
   <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
