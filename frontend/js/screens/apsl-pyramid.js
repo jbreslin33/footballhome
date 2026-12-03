@@ -99,7 +99,6 @@ class ApslPyramidScreen extends Screen {
         .ap-pill.cc.on::before { background:var(--cc-fg, #fff); }
         .ap-stage { background:var(--bg-color, #0b1220); padding:10px 12px 20px; box-sizing:border-box; }
         .ap-stage:fullscreen { overflow:auto; }
-        body.ap-clean #menu-pills { display:none !important; }
         .ap-bar { margin-bottom:10px; }
         .ap-bar .row { display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; }
         .ap-bar img { height:30px; width:auto; }
@@ -276,15 +275,7 @@ class ApslPyramidScreen extends Screen {
     // 🌍 Any other name is a country's pyramid (#pyramid/england) or the USA's NCAA (#pyramid/ncaa) — mig 5216.
     // A bare #pyramid opens on the APSL (mig 5292, owner 12/02 "pyramid page should defalt to apsl only"); the 🌍
     // drop-down on the left goes to every other pyramid.
-    const league = params && params.entity ? String(params.entity).toLowerCase() : 'apsl';
-    const us = league && /^[a-z0-9-]+$/.test(league) ? this._usCode(league) : null;
-    if (league && /^[a-z0-9-]+$/.test(league) && !us) {
-      this._goWorld(league, true);
-    } else if (us) {
-      this.world = null; this.who = us.who;
-      this.league = us.league; this.view = 'shape';
-      if (this.data) { this._viewCall('unmount'); this._renderBody(); }
-    }
+    this._applyEntity(params);
     this.picker.load().then(() => this._renderBar());
     this._loadNcaa();
     // Public page (mig 870): editing and ⟳ are club admin; a visitor has no
@@ -295,8 +286,15 @@ class ApslPyramidScreen extends Screen {
     // The page sits in the normal flow under the site's top bars; a canvas
     // view (chart, map, slideshow) takes the window height left under the
     // pill rows, refitted whenever those bars or the rows change height.
-    // A display page: the site's top bar is off here (☰ → ← Football Home).
-    document.body.classList.add('ap-clean');
+    // Like every other page (owner 12/03 "the pyramid page should work like rest of site … properly navigatable"; this
+    // undoes 11/24's bar-less display page): the site's top bar stays; ⛶ in ☰ is the full screen.
+    // A visitor's landing (app.js shows the screen straight, no goTo) gets its history entry stamped, so Back from the next
+    // pyramid comes back here.
+    const nav = window.app && window.app.navigation;
+    if (nav && !(history.state && history.state.screen === 'apsl-pyramid')) {
+      try { history.replaceState(nav._historyState('apsl-pyramid', params || {}), '', location.hash); } catch (_) { /* fine */ }
+      if (!nav.currentState) { nav.currentState = 'apsl-pyramid'; nav.currentParams = params || {}; }
+    }
     this._fit();
     if (window.ResizeObserver) {
       this._bandObs = new ResizeObserver(() => { if (this._fit()) this._viewCall('onResize'); });
@@ -310,10 +308,28 @@ class ApslPyramidScreen extends Screen {
     this.load(false);
   }
 
+  // the address's pyramid → what is on screen (onEnter, and Back / Forward between pyramids)
+  _applyEntity(params) {
+    const league = params && params.entity ? String(params.entity).toLowerCase() : 'apsl';
+    if (!/^[a-z0-9-]+$/.test(league)) return;
+    const us = this._usCode(league);
+    if (!us) { this._goWorld(league, true); return; }
+    this.world = null; this.who = us.who;
+    this.league = us.league; this.view = 'shape';
+    if (this.data) { this._viewCall('unmount'); this._renderBody(); }
+  }
+  // Back / Forward from one pyramid to another (each pick is its own history entry): the page stays, the pyramid changes
+  // (Navigation.handleBrowserNavigation asks before it rebuilds the screen).
+  onSameScreen(params) {
+    this.picker.open = false;
+    this._applyEntity(params);
+    this._renderBar();
+    return true;
+  }
+
   onExit() {
     window.removeEventListener('resize', this._onResize);
     if (this._bandObs) { this._bandObs.disconnect(); this._bandObs = null; }
-    document.body.classList.remove('ap-clean');
     this._viewCall('unmount');
     this.worldView.unmount();
     this.clubCard.close();
@@ -337,7 +353,7 @@ class ApslPyramidScreen extends Screen {
   }
   // the rail moved to another league (or the whole pyramid): the address bar follows, so a copied or
   // bookmarked URL opens where you are
-  _leagueChanged() {
+  _leagueChanged(push) {
     const impl = this._impl();
     if (this.world) return;
     if (this.view !== 'shape' || !impl || !impl.leagueCode) return;
@@ -346,14 +362,20 @@ class ApslPyramidScreen extends Screen {
       const x = this._extraKeys().find((e) => e.section === 'women' && this.extra[e.key] && String(this.extra[e.key].name).toLowerCase() === code);
       code = x ? x.key : 'women';
     }
-    const hash = `#pyramid/${code}`;
-    if (location.hash === hash) return;
-    try { history.replaceState(history.state, '', hash); } catch (_) { /* fine */ }
-    const nav = window.app && window.app.navigation;
-    if (nav && nav.currentState === 'apsl-pyramid') nav.currentParams = { ...(nav.currentParams || {}), entity: code };
+    this._setHash(`#pyramid/${code}`, push);
+    this._renderBar();   // the 🌍 button names the league in view
   }
-  _copyLink() {
-    const url = this._link();
+  // 🔗 the whole pyramid's public link (owner 12/03 "a non login public link … to just one pyramid or all"): on one
+  // league of the USA's, the whole of it — #pyramid/all (men) or #pyramid/women; null on a whole pyramid or a country.
+  _linkAll() {
+    if (this.world || this.view !== 'shape') return null;
+    const impl = this._impl(), code = impl && impl.leagueCode ? impl.leagueCode() : 'all';
+    if (this.who === 'women') return location.hash === '#pyramid/women' ? null : `${location.origin}/#pyramid/women`;
+    return code === 'all' ? null : `${location.origin}/#pyramid/all`;
+  }
+  _copyLink(all) {
+    const url = all ? this._linkAll() : this._link();
+    if (!url) return;
     const old = () => {
       const t = document.createElement('textarea');
       t.value = url; t.style.cssText = 'position:fixed; opacity:0;';
@@ -362,11 +384,12 @@ class ApslPyramidScreen extends Screen {
       t.remove();
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(old); else old();
-    const b = this.find('[data-act="link"]');
+    const b = this.find(`[data-act="${all ? 'link-all' : 'link'}"]`);
     if (!b) return;
+    const was = b.textContent;
     b.textContent = this._copy('link_copied');
     b.classList.add('on');
-    setTimeout(() => { if (b.isConnected) { b.textContent = this._copy('link_copy'); b.classList.remove('on'); } }, 2000);
+    setTimeout(() => { if (b.isConnected) { b.textContent = was; b.classList.remove('on'); } }, 2000);
   }
 
   _menuAction(act) {
@@ -376,6 +399,7 @@ class ApslPyramidScreen extends Screen {
       if (document.fullscreenElement) document.exitFullscreen(); else if (stage && stage.requestFullscreen) stage.requestFullscreen();
     } else if (act === 'refresh') this.load(true);
     else if (act === 'link') this._copyLink();
+    else if (act === 'link-all') this._copyLink(true);
     else if (act === 'menu') this._burger(!this.menuOpen);
     else if (act === 'site') this.navigation.goTo('apsl');
   }
@@ -532,13 +556,13 @@ class ApslPyramidScreen extends Screen {
       this._viewCall('unmount');
       this.who = us.who;
       this.world = null; this.league = us.league; this.view = 'shape';
-      if (!quiet) this._setHash(`#pyramid/${league}`);
+      if (!quiet) this._setHash(`#pyramid/${league}`, true);
       this._renderBody();
       return;
     }
     this._viewCall('unmount');
     this.world = n;
-    if (!quiet) this._setHash(`#pyramid/${n}`);
+    if (!quiet) this._setHash(`#pyramid/${n}`, true);
     this._renderBody();
     this.worldView.load(n === 'ncaa' ? 'usa-ncaa' : n).then(() => { if (this.world === n) this._renderBody(); });
   }
@@ -589,14 +613,26 @@ class ApslPyramidScreen extends Screen {
   _usPickLabel() {
     const us = this.picker.find('united-states');
     if (!us) return null;
-    const p = this.league && this.league !== 'all' ? us.country.pyramids.find((x) => x.slug === `usa-${this.league}`) : null;
+    // the league in view (this.league is the address's ask, cleared once the 3D view has flown there)
+    const impl = this.view === 'shape' && this._impl();
+    const lg = this.league || (impl && impl.leagueCode && impl.root ? impl.leagueCode() : null);
+    const p = lg && lg !== 'all' ? us.country.pyramids.find((x) => x.slug === `usa-${lg}`) : null;
     return p ? `${us.country.name} · ${p.name}` : us.country.name;
   }
-  _setHash(hash) {
+  // The address follows the pyramid on screen. push (a pick: 🌍, a league on the rail, ⤢ whole) = a new history entry, so
+  // Back steps through the pyramids looked at, as on every other page (owner 12/03); else the entry is rewritten.
+  _setHash(hash, push) {
     if (location.hash === hash) return;
-    try { history.replaceState(history.state, '', hash); } catch (_) { /* fine */ }
     const nav = window.app && window.app.navigation;
-    if (nav && nav.currentState === 'apsl-pyramid') nav.currentParams = { ...(nav.currentParams || {}), entity: hash.split('/')[1] };
+    const entity = hash.split('/')[1];
+    const params = { ...((nav && nav.currentState === 'apsl-pyramid' && nav.currentParams) || {}) };
+    if (entity) params.entity = entity; else delete params.entity;
+    try {
+      if (!nav) { history.replaceState(history.state, '', hash); return; }
+      if (push) nav.history.push({ screen: 'apsl-pyramid', params: nav.currentParams || {} });
+      nav.currentState = 'apsl-pyramid'; nav.currentParams = params;
+      history[push ? 'pushState' : 'replaceState'](nav._historyState('apsl-pyramid', params), '', hash);
+    } catch (_) { /* fine */ }
   }
 
   _renderBody() {
@@ -679,9 +715,9 @@ class ApslPyramidScreen extends Screen {
         ${feats ? `<h4>${esc(this._copy('menu_show'))}</h4><div class="feats">${feats}</div>` : ''}
         <h4>${esc(this._copy('menu_page'))}</h4>
         ${li('link', this._copy('link_copy'), ` title="${esc(this._link())}"`)}
+        ${this._linkAll() && this._copy('link_copy_all') ? li('link-all', this._copy('link_copy_all'), ` title="${esc(this._linkAll())}"`) : ''}
         ${li('full', this._copy(document.fullscreenElement ? 'map_exit_full' : 'map_full') || '⛶')}
         ${li('refresh', this._copy('menu_refresh'), ' id="ap-refresh"')}
-        ${this.auth.isLoggedIn() ? li('site', this._copy('menu_site')) : ''}
         ${cap || legend ? `<h4>${esc(this._copy('menu_about'))}</h4>${cap ? `<div class="cap">${esc(cap)}</div>` : ''}${legend ? `<div class="fc-legend">${legend}</div>` : ''}` : ''}
       </div>`;
     const now = bar.querySelector('.ap-burger');

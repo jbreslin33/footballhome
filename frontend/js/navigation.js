@@ -360,6 +360,12 @@ class NavigationStateMachine {
     // Update context header
     this.updateContextHeader();
 
+    // Back / Forward within one screen (the pyramid's picks, owner 12/03): a screen with onSameScreen(params) changes in
+    // place instead of being rebuilt.
+    const cur = this.screenManager.currentScreen;
+    if (cur && cur === this.screenManager.screens[state.screen] && typeof cur.onSameScreen === 'function'
+        && cur.onSameScreen(this.currentParams)) return;
+
     // Show the screen
     if (window.SyncStatus) SyncStatus.begin(state.screen);   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
     this.screenManager.show(state.screen, this.currentParams);

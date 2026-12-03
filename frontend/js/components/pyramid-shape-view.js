@@ -331,7 +331,7 @@ class PyramidShapeView {
     const was = this.picked && this._sides.find((s) => s.key === this.picked);
     this._solid.start().then(() => {
       if (was && this._solid) this._openPanel(was.key, was.cell); else this.picked = null;
-      if (this._goSide != null && this._solid) { this._go(this._goSide, this._goRow); this._goSide = this._goRow = null; }   // a rail button asked for a side that was not built yet
+      if (this._goSide != null && this._solid) { this._go(this._goSide, this._goRow, !this._goQuiet); this._goSide = this._goRow = null; this._goQuiet = false; }   // a rail button asked for a side that was not built yet
       if (this._fitAll && this._solid) { this._fitAll = false; this._wholeView = true; this._solid.fit(); this.screen._leagueChanged(); }
     });
   }
@@ -453,7 +453,7 @@ class PyramidShapeView {
     const g = this._sideOf(model, code);
     if (!g) return;
     wake([list.find((x) => x.side === g.side)].filter(Boolean));
-    this.side = g.side; this._goSide = g.side; this._goRow = null;
+    this.side = g.side; this._goSide = g.side; this._goRow = null; this._goQuiet = true;   // the address asked: no new history entry
     try { localStorage.setItem('apsl-shape-side', String(g.side)); } catch (_) { /* private mode */ }
   }
   // the league picked on the rail, as its link code (null on the whole pyramid)
@@ -464,13 +464,13 @@ class PyramidShapeView {
   }
   _renderRail() { const r = this.root && this.root.querySelector('.sh-rail'); if (r && this.flow._model) r.innerHTML = this._railHtml(this.flow._model); }
   // snap to a side — the whole of its own levels, or one level of it
-  _go(side, row) {
+  _go(side, row, push = true) {
     this.side = side; this.row = row == null ? null : row; this._wholeView = false;
     try { localStorage.setItem('apsl-shape-side', String(side)); } catch (_) { /* private mode */ }
     this._renderRail();
     if (!this._solid) return;
     if (row == null) this._solid.focus(side); else this._solid.focus(side, [row]);
-    this.screen._leagueChanged();
+    this.screen._leagueChanged(push);
   }
 
   // THE HEADER over each league's pyramid (owner 2026-11-25: "we need to show at top of pyramind the
@@ -626,7 +626,7 @@ class PyramidShapeView {
       if (k === 'close') this._closePanel();
       else if (!this._solid) return;
       else if (k === 'in' || k === 'out') this._solid.zoomBy(k === 'in' ? 1.25 : 0.8);
-      else if (k === 'fit') { this.row = null; this._wholeView = true; this._renderRail(); this._solid.fit(); this.screen._leagueChanged(); }
+      else if (k === 'fit') { this.row = null; this._wholeView = true; this._renderRail(); this._solid.fit(); this.screen._leagueChanged(true); }
     });
   }
 }
