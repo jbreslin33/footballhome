@@ -51,6 +51,9 @@
 // Blank slate (James 12/03 "i think we leave out the some members and some groups. i think we do all the work with the
 // other groups so that lh is blank slate", mig 5338): the "Some …" paragraph is gone; the six stories show what
 // groups do; the common thread rides on the amateur line.
+// Close with the place, plainly (James 12/03 "maybe we go as far as mentioning lh land and brief history. but we
+// wojuld need tobe careful to not brag" · "15 acre Ligthouse Field in the heart of philadlephia?" · "soccer started there
+// 1897", mig 5339): facts, no adjectives; club 1893, soccer 1897.
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -69,8 +72,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:58px;line-height:1.06;margin:32px 0 26px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:27px;line-height:1.3;margin:0 0 16px;}
+  h1{font-size:56px;line-height:1.05;margin:28px 0 22px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:26.5px;line-height:1.3;margin:0 0 15px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -89,7 +92,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd. Each one gave its city something it didn’t have before.</p>
-  <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
+  <p class="turn">The next one starts at Lighthouse Field: 15 acres in the heart of Philadelphia, home to soccer since 1897.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
 
