@@ -238,6 +238,9 @@ const FIELD_SIZES = {
       // 352(131)" (mig 5304) — the 8 holds below the line, 11 10 7 across,
       // the 9 alone up top.
       '3-5-2 (1-3-1)':  { rows: [[1], [5, 6, 4], [8], [3, 2], [11, 10, 7], [9]], wideIds: [3, 2], halfwayOn: 3 },
+      // Owner 12/03 "352(14)" (mig 5305) — the 8 holds below the line, a
+      // flat four 11 10 9 7 up top.
+      '3-5-2 (1-4)':    { rows: [[1], [5, 6, 4], [8], [3, 2], [11, 10, 9, 7]], wideIds: [3, 2], halfwayOn: 3 },
       // Owner: "8 where a 6 would normally be and the 10 behind the 9
       // and in front of the 8 ... its really a 3313" — the 8-10-9
       // spine stacks like an American-football I formation. The 2 and
