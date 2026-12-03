@@ -16,7 +16,8 @@
 // Philadelphia), "belongs to the people of Philadelphia, whoever they are" — say what LH is, never what others aren't.
 //
 // No "FOR IMMEDIATE RELEASE" (James 12/03 "take out immmediate release"): the club's name heads it.
-// "up to the people in it" (James 12/03, mig 5317).
+// "up to the people in it" (James 12/03, mig 5317).  Third and last goal, the pyramid (James 12/03 "Continue to get the
+// Mens & Womens 1st teams promoted up the us soccer pyramid. (maybe leave it there?)", mig 5318).
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080×1350, 4:5)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -51,7 +52,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p>It’s a field on Erie Avenue and a building on Somerset Street, where people box, play basketball, train in jiu-jitsu and play soccer.</p>
   <p>Lighthouse always thought big and did big things. Manchester United played on that field. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up there.</p>
   <p class="turn">Former members have come back and cried to find it still here.</p>
-  <p>Lighthouse still thinks big. The goals: host a professional team at Lighthouse Field in the U.S. Open Cup, and build a first-class youth academy for the children of Philadelphia.</p>
+  <p>Lighthouse still thinks big. The goals: keep moving the men’s and women’s first teams up the U.S. soccer pyramid, host a professional team at Lighthouse Field in the U.S. Open Cup, and build a first-class youth academy for the children of Philadelphia.</p>
   <p>The people who built Lighthouse knew they were only carrying it for a while, and so do the people building it today. Through good times and hard times, each generation carried it, then handed it on.</p>
   <p>It belongs to the people of Philadelphia, whoever they are and wherever they come from. <span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people in it.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
