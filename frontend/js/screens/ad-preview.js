@@ -418,7 +418,9 @@ class AdPreviewScreen extends Screen {
 
     const draftImage = ad.draft
       ? (ad.image_url
-          ? `<div style="width:100%; aspect-ratio:1/1; overflow:hidden; background:#f0f2f5;"><img src="${String(ad.image_url).replace(/"/g, '&quot;')}" alt="Ad image" style="width:100%; height:100%; object-fit:cover; display:block;"></div>`
+          // The card's own shape (square or 4:5 — the feed shows both uncropped); the supporters press-release
+          // poster is 4:5 and a square crop would cut its header and meeting line (12/03).
+          ? `<div style="width:100%; overflow:hidden; background:#f0f2f5;"><img src="${String(ad.image_url).replace(/"/g, '&quot;')}" alt="Ad image" style="width:100%; height:auto; display:block;"></div>`
           : `<div style="width:100%; aspect-ratio:1/1; background:#0d2247; color:#fff; display:flex; align-items:center; justify-content:center; font-size:15px; opacity:0.85;">${(this._ui('no_photo') || 'Photo to come').replace(/</g,'&lt;')}</div>`)
       : null;
     const imageBlock = draftImage ? draftImage : ad.image_url

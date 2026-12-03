@@ -11,7 +11,11 @@
 // you belong here?", mig 5314); "never tied to one nationality or one church. It belongs to the people of Philadelphia." (James 12/03 "Lh
 // is not tied to an ethnic group or religion it its tied the people of philadelphia?" · "its beholden to the people of phildaleh?", mig 5315): the paragraph before "Now it's your turn" is the handing-on.
 //
-// Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080²)
+// Draft 08 (James 12/03 "put it on the card"): drafts 01–08 in docs/supporters-poster-drafts/; the place, the
+// former members, the goals (Open Cup at Lighthouse Field, a first-class youth academy for the children of
+// Philadelphia), "belongs to the people of Philadelphia, whoever they are" — say what LH is, never what others aren't.
+//
+// Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080×1350, 4:5)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
 const path = require('path');
@@ -21,15 +25,16 @@ const CREST = 'data:image/png;base64,' +
 
 const INK = '#14161c', NAVY = '#0b1f5c', PAPER = '#f6f2e8';
 
+const W = 1080, H = 1350;   // 4:5 — the words are the poster (draft 08 needs the room)
 const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-  html,body{margin:0;width:1080px;height:1080px;overflow:hidden;background:${PAPER};}
-  .page{box-sizing:border-box;width:1080px;height:1080px;padding:74px 92px 60px;color:${INK};
+  html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;background:${PAPER};}
+  .page{box-sizing:border-box;width:${W}px;height:${H}px;padding:72px 92px 58px;color:${INK};
         font-family:'Liberation Serif','Nimbus Roman',serif;display:flex;flex-direction:column;}
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:62px;line-height:1.06;margin:34px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:30px;line-height:1.34;margin:0 0 18px;}
+  h1{font-size:62px;line-height:1.06;margin:36px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:29px;line-height:1.34;margin:0 0 19px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -41,16 +46,19 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="slug"><span>FOR IMMEDIATE RELEASE</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
   <div class="rule"></div>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
-  <p>Manchester United played on this field. Professional teams called it home. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up on it.</p>
+  <p>It’s a field on Erie Avenue and a building on Somerset Street, where people box, play basketball, train in jiu-jitsu and play soccer.</p>
+  <p>Lighthouse always thought big and did big things. Manchester United played on that field. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up there.</p>
+  <p class="turn">Former members have come back and cried to find it still here.</p>
+  <p>Lighthouse still thinks big. The goals: host a professional team at Lighthouse Field in the U.S. Open Cup, and build a first-class youth academy for the children of Philadelphia.</p>
   <p>The people who built Lighthouse knew they were only carrying it for a while, and so do the people building it today. Through good times and hard times, each generation carried it, then handed it on.</p>
-  <p>Lighthouse was never tied to one nationality or one church. It belongs to the people of Philadelphia. <span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
-  <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · FRONT &amp; ERIE</span><span class="end">###</span></div>
+  <p>It belongs to the people of Philadelphia, whoever they are and wherever they come from. <span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
+  <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
 
 (async () => {
   const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
   const p = await browser.newPage();
-  await p.setViewport({ width: 1080, height: 1080 });
+  await p.setViewport({ width: W, height: H });
   await p.setContent(html);
   await p.screenshot({ path: path.join(OUT, 'supporters-release-ad.png') });
   console.log('→ supporters-release-ad.png');
