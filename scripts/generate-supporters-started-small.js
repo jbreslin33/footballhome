@@ -33,6 +33,10 @@
 // Close: "the heart of Philadelphia, at historic Lighthouse Field" (James 12/03 "the next one starts in the center of
 // philadelphia at the Historic Lighthosue Field" · "heart of"; mig 5327).
 //
+// Evergreen (James 12/03 "leave out date as we need to keep it live for awhile right?", mig 5328): no month on the
+// card, the meeting line = second Saturday of every month (Jan 9 2027 is the second Saturday), "in 2026" not "this year".
+// Sign-up, not a schedule (James 12/03 "leave out first meeting. instead we need to have singup to see meetings
+// date/time?", mig 5328).
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -61,10 +65,10 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .cta .what{flex:1;}
   .end{font-family:'Liberation Serif',serif;letter-spacing:6px;font-size:24px;}
 </style></head><body><div class="page">
-  <div class="slug"><span>SUPPORTERS’ GROUPS ACROSS THE USA</span><span>DECEMBER 2026</span></div>
+  <div class="slug"><span>SUPPORTERS’ GROUPS ACROSS THE USA</span><span></span></div>
   <div class="rule"></div>
   <h1>It always starts<br>with a few people.</h1>
-  <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club, and the Chattahooligans were there from the first game. Today more than 3,000 fans own it, it plays professionally, and this year it won a professional title.</p>
+  <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club, and the Chattahooligans were there from the first game. Today more than 3,000 fans own it, it plays professionally, and in 2026 it won a professional title.</p>
   <p><span class="turn">Detroit, 2012.</span> Two brothers started the Northern Guard in a new amateur club’s first month. In 2016 fans put in $741,250 to restore an old stadium, and 7,410 came to the first game. Today the club is professional.</p>
   <p><span class="turn">Kingston, New York, 2016.</span> The Dutch Guard formed before Kingston Stockade FC played a game. Now they tailgate every home match, follow the team on the road and run school supply drives.</p>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
@@ -73,7 +77,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p>What supporters do: stand together, make the flags and banners, tailgate before home games, travel to away games, and give back to their neighbourhoods.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
   <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
-  <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
+  <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
 
 (async () => {

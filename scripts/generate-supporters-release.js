@@ -19,6 +19,10 @@
 // "up to the people in it" (James 12/03, mig 5317).  Third and last goal, the pyramid (James 12/03 "Continue to get the
 // Mens & Womens 1st teams promoted up the us soccer pyramid. (maybe leave it there?)", mig 5318).  The place: "its a 15 acre sports complex on....and an indoor sports
 // complex on 141 West ....in Kensington" (James 12/03, mig 5319; numbers stay in the meeting line).
+// Evergreen (James 12/03 "leave out date as we need to keep it live for awhile right?", mig 5328): no month on the
+// card, the meeting line = second Saturday of every month (Jan 9 2027 is the second Saturday), "in 2026" not "this year".
+// Sign-up, not a schedule (James 12/03 "leave out first meeting. instead we need to have singup to see meetings
+// date/time?", mig 5328).
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080×1350, 4:5)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -47,7 +51,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .cta .what{flex:1;}
   .end{font-family:'Liberation Serif',serif;letter-spacing:6px;font-size:24px;}
 </style></head><body><div class="page">
-  <div class="slug"><span>LIGHTHOUSE SOCCER CLUB</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
+  <div class="slug"><span>LIGHTHOUSE SOCCER CLUB</span><span>PHILADELPHIA</span></div>
   <div class="rule"></div>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
   <p>It’s a 15-acre sports complex on Erie Avenue and an indoor one on West Somerset Street, in Kensington, where people box, play basketball, train in jiu-jitsu and play soccer.</p>
@@ -56,7 +60,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p>Lighthouse still thinks big. The goals: keep moving the men’s and women’s first teams up the U.S. soccer pyramid, host a professional team at Lighthouse Field in the U.S. Open Cup, and build a first-class youth academy for the children of Philadelphia.</p>
   <p>The people who built Lighthouse knew they were only carrying it for a while, and so do the people building it today. Through good times and hard times, each generation carried it, then handed it on.</p>
   <p>It belongs to the people of Philadelphia, whoever they are and wherever they come from. <span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people in it.</p>
-  <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
+  <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
 
 (async () => {
