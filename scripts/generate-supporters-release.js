@@ -7,7 +7,8 @@
 // in full (James 12/03).  "Long before soccer academies, Lighthouse was one" (James 12/03 "Lh was the original model
 // of the soccer academy"; basis: lighthouse-history.html — youth pipeline since 1893, 5 McGuire Cups, mig 5312).
 // Passed on (James 12/03 "those that built and continue to build lh understood that others would come after them
-// and tried to pass it on" · "that its understood that generations need to carry it?", mig 5313): the paragraph before "Now it's your turn" is the handing-on.
+// and tried to pass it on" · "that its understood that generations need to carry it?", mig 5313); "You belong here." on the handoff (James 12/03 "its your turn and
+// you belong here?", mig 5314): the paragraph before "Now it's your turn" is the handing-on.
 //
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080²)
 const puppeteer = require('puppeteer');
@@ -41,7 +42,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
   <p>Manchester United played on this field. Professional teams called it home. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up on it.</p>
   <p>The people who built Lighthouse knew they were only carrying it for a while, and so do the people building it today. Through good times and hard times, each generation carried it, then handed it on.</p>
-  <p><span class="turn">Now it’s your turn.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
+  <p><span class="turn">Now it’s your turn. You belong here.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · FRONT &amp; ERIE</span><span class="end">###</span></div>
 </div></body></html>`;
 
