@@ -58,7 +58,8 @@
 // "yes put it on", mig 5340): Old Timers' Association founded April 8, 1932 (35th anniversary); candy / Christmas card
 // sales → camp fund, Field Club House Fund; NSHOF 1950 via the Philadelphia Old-Timers Soccer Association, hence "some
 // of the same men … help found" (frontend/exhibit/lighthouse-history.html, club records).  Not called a supporters'
-// group — it was the alumni body; header now "ACROSS THE USA".
+// group — it was the alumni body; header now "ACROSS THE USA".  "went on to create the state and national soccer halls
+// of fame" (James 12/03; exhibit: "Lighthouse founds the State and National Soccer Hall of Fames", mig 5341).
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -96,7 +97,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
-  <p><span class="turn">Philadelphia, 1932.</span> Old Lighthouse boys formed the Old Timers’ Association. They sold candy and Christmas cards to send kids to camp and build a clubhouse at the field. Some of the same men went on to help found the National Soccer Hall of Fame.</p>
+  <p><span class="turn">Philadelphia, 1932.</span> Old Lighthouse boys formed the Old Timers’ Association. They sold candy and Christmas cards to send kids to camp and build a clubhouse at the field. Some of the same men went on to create the state and national soccer halls of fame.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd. Each one gave its city something it didn’t have before.</p>
   <p class="turn">The next one starts at Lighthouse Field: 15 acres in the heart of Philadelphia, home to soccer since 1897.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
