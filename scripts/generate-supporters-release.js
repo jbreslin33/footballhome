@@ -15,6 +15,7 @@
 // former members, the goals (Open Cup at Lighthouse Field, a first-class youth academy for the children of
 // Philadelphia), "belongs to the people of Philadelphia, whoever they are" — say what LH is, never what others aren't.
 //
+// No "FOR IMMEDIATE RELEASE" (James 12/03 "take out immmediate release"): the club's name heads it.
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080×1350, 4:5)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -43,7 +44,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .cta .what{flex:1;}
   .end{font-family:'Liberation Serif',serif;letter-spacing:6px;font-size:24px;}
 </style></head><body><div class="page">
-  <div class="slug"><span>FOR IMMEDIATE RELEASE</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
+  <div class="slug"><span>LIGHTHOUSE SOCCER CLUB</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
   <div class="rule"></div>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
   <p>It’s a field on Erie Avenue and a building on Somerset Street, where people box, play basketball, train in jiu-jitsu and play soccer.</p>
