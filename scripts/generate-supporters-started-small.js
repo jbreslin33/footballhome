@@ -30,6 +30,8 @@
 // Every group named (James 12/03 "we need the names of the all the suporters groups mentined"): Chattahooligans
 // (since the club's first season 2009 — chattanoogafc.com / WUTC), South Slope Blues (Asheville — ussoccer.com),
 // Green Mountain Bhoys (Vermont Green — American Tifo / VTDigger).
+// Close: "the heart of Philadelphia, at historic Lighthouse Field" (James 12/03 "the next one starts in the center of
+// philadelphia at the Historic Lighthosue Field" · "heart of"; mig 5327).
 //
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
@@ -70,7 +72,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
   <p>What supporters do: stand together, make the flags and banners, tailgate before home games, travel to away games, and give back to their neighbourhoods.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
-  <p class="turn">The next one starts in Kensington, at Lighthouse.</p>
+  <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
 
