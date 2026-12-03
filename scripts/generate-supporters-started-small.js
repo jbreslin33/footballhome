@@ -17,6 +17,12 @@
 // Green Mountain Bhoys in (Vermont Green, USL League Two, began as a joke with the club's founder; 1,000+ at the
 // first home match, 2022 — vtdigger.org).  Checked, held back: Brickyard Battalion, Dark Clouds, The Curse,
 // Rose City Riveters.  All USA (label says so).
+// Amateur or amateur-then-pro ONLY (James 12/03 "we need to focus on the ones that are amateur or started when club
+// was at amature level and then went pro(these are the best stoires imo"): Portland (club already pro) and Sons of
+// Ben (no club) out.  Added: Asheville City SC (high school friends, NPSL 2017; beat USL League One Greenville
+// Triumph in the 2025 U.S. Open Cup — ussoccer.com 2024/2026); Annapolis Blues (NPSL record 8,368 at the 2023
+// home opener; 2025 average 8,700+, more than any USL League One team — Baltimore Business Journal / Wikipedia);
+// Detroit: 7,410 at Keyworth's first game, May 2016; NPSL 2012–19, USL Championship from 2022 (Wikipedia).
 //
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
@@ -36,8 +42,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:66px;line-height:1.06;margin:36px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:29.5px;line-height:1.33;margin:0 0 19px;}
+  h1{font-size:62px;line-height:1.06;margin:36px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:28.5px;line-height:1.32;margin:0 0 18px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -49,13 +55,13 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="slug"><span>SUPPORTERS’ GROUPS ACROSS THE USA</span><span>DECEMBER 2026</span></div>
   <div class="rule"></div>
   <h1>It always starts<br>with a few people.</h1>
-  <p><span class="turn">Portland, 2001.</span> Eight fans stood together in section 107. Today the Timbers Army fills the north end.</p>
-  <p><span class="turn">Philadelphia, 2007.</span> Three fans started the Sons of Ben before there was a team. A year later, Major League Soccer gave Philadelphia a club.</p>
-  <p><span class="turn">Detroit, 2012.</span> Two brothers started the Northern Guard in a new amateur club’s first month, before it even had a roster.</p>
+  <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club. Today more than 3,000 fans own it, it plays professionally, and this year it won a professional title.</p>
+  <p><span class="turn">Detroit, 2012.</span> Two brothers started the Northern Guard in a new amateur club’s first month. In 2016 fans put in $741,250 to restore an old stadium, and 7,410 came to the first game. Today the club is professional.</p>
   <p><span class="turn">Kingston, New York, 2016.</span> The Dutch Guard formed before Kingston Stockade FC played a game. Now they tailgate every home match and follow the team on the road.</p>
+  <p><span class="turn">Asheville, 2017.</span> A group of high school friends started a club in an amateur league. In 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> A supporters’ group started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
-  <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club. Today more than 3,000 fans own it, and this year it won a professional title.</p>
-  <p>Supporters’ groups stand behind clubs at every level of American soccer, amateur clubs included. None of them waited for a crowd.</p>
+  <p><span class="turn">Annapolis, 2023.</span> A new amateur club’s first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
+  <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
   <p class="turn">The next one starts in Kensington, at Lighthouse.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
 </div></body></html>`;
