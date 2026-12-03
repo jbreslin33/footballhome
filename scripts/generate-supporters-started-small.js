@@ -54,6 +54,11 @@
 // Close with the place, plainly (James 12/03 "maybe we go as far as mentioning lh land and brief history. but we
 // wojuld need tobe careful to not brag" · "15 acre Ligthouse Field in the heart of philadlephia?" · "soccer started there
 // 1897", mig 5339): facts, no adjectives; club 1893, soccer 1897.
+// Philadelphia, 1932 (James 12/03 "do we mention lh old timers? … the founding date and some of what they did?" ·
+// "yes put it on", mig 5340): Old Timers' Association founded April 8, 1932 (35th anniversary); candy / Christmas card
+// sales → camp fund, Field Club House Fund; NSHOF 1950 via the Philadelphia Old-Timers Soccer Association, hence "some
+// of the same men … help found" (frontend/exhibit/lighthouse-history.html, club records).  Not called a supporters'
+// group — it was the alumni body; header now "ACROSS THE USA".
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -72,8 +77,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:56px;line-height:1.05;margin:28px 0 22px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:26.5px;line-height:1.3;margin:0 0 15px;}
+  h1{font-size:52px;line-height:1.05;margin:24px 0 18px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:25px;line-height:1.27;margin:0 0 13px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -82,7 +87,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .cta .what{flex:1;}
   .end{font-family:'Liberation Serif',serif;letter-spacing:6px;font-size:24px;}
 </style></head><body><div class="page">
-  <div class="slug"><span>SUPPORTERS’ GROUPS ACROSS THE USA</span><span></span></div>
+  <div class="slug"><span>ACROSS THE USA</span><span></span></div>
   <div class="rule"></div>
   <h1>It always starts<br>with a few people.</h1>
   <p><span class="turn">Chattanooga, 2009.</span> Friends started an amateur club, and the Chattahooligans were there from the first game. Today more than 3,000 fans own it, it plays professionally, and in 2026 it won a professional title.</p>
@@ -91,6 +96,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
+  <p><span class="turn">Philadelphia, 1932.</span> Old Lighthouse boys formed the Old Timers’ Association. They sold candy and Christmas cards to send kids to camp and build a clubhouse at the field. Some of the same men went on to help found the National Soccer Hall of Fame.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd. Each one gave its city something it didn’t have before.</p>
   <p class="turn">The next one starts at Lighthouse Field: 15 acres in the heart of Philadelphia, home to soccer since 1897.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
