@@ -41,6 +41,8 @@
 // the neighboorhood. some do all the above." · "yes put it on", mig 5330).
 // The common thread (James 12/03 "what they all have in common is to add culture to their city/neighboorhoood",
 // mig 5331): said plainly, "gave its city something it didn't have before".
+// Tailgate, plainly (James 12/03 "some just like to tailgate and have a beer and food locally and support thier
+// city/netiborohood?" · "tailgate with the other supporters", mig 5332).  Beer in the copy: keep these drafts at ages 21+ (they already are).
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
 const fs = require('fs');
@@ -59,8 +61,8 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
         font-size:21px;font-weight:700;letter-spacing:3px;}
   .rule{border-top:2px solid ${INK};margin:18px 0 0;}
-  h1{font-size:56px;line-height:1.06;margin:30px 0 24px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
-  p{font-size:26px;line-height:1.3;margin:0 0 15px;}
+  h1{font-size:54px;line-height:1.05;margin:26px 0 20px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:25.5px;line-height:1.28;margin:0 0 14px;}
   .turn{font-weight:700;}
   .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
        letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
@@ -78,7 +80,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> High school friends started a club in an amateur league. With the South Slope Blues behind it, in 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> The Green Mountain Bhoys started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club, and the Bay Bhoys to wave the flags and lead the cheers. The first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
-  <p>Some groups make the flags and banners. Some tailgate before every home game. Some give back to their neighbourhood. Some do all of it. What they have in common: each one gave its city something it didn’t have before.</p>
+  <p>Some groups make the flags and banners. Some just like to tailgate with the other supporters, have a beer and some food, and cheer on their city. Some give back to their neighbourhood. Some do all of it. What they have in common: each one gave its city something it didn’t have before.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
   <p class="turn">The next one starts in the heart of Philadelphia, at historic Lighthouse Field.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">SIGN UP FOR MEETING DATES &amp; TIMES<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
