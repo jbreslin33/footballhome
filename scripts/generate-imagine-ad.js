@@ -158,12 +158,12 @@ const VARIANTS = [
   { file: 'supporters-your-end-ad.png', size: 110, headline: 'YOUR END.',
     sub: 'STAND BEHIND THE GOAL · SING · BUILD IT', proof: 'A SUPPORTERS\u2019 GROUP FOR AMERICA\u2019S OLDEST ACTIVE CLUB' },
   // James 12/03: "supporters gropu ad. a club is the people. lighthouse is 129 years old. we are lookikng for
-  // poeple who want to be part of someing special" · "eveyr club hits good and hard times. its the people that make
+  // poeple who want to be part of someing special" (129 → 133 years, "yes 133 lol", mig 5311) · "eveyr club hits good and hard times. its the people that make
   // the diff" (mig 5306) · "lh is 129 yhears old but it is not a museum piece. Its land has hosted pro teams and Man
   // united. It has raised on its land 7 us soccer hall of famers etc.  it is a living breathing club of people" (mig 5307).  Own top line: 129 years, so no "SINCE 1893".
   { file: 'supporters-people-ad.png', size: 78, headline: 'A CLUB IS ITS PEOPLE.',
     top: 'LIGHTHOUSE FIELD · FRONT &amp; ERIE · PHILADELPHIA',
-    sub: '129 YEARS OLD · NOT A MUSEUM PIECE', proof: 'MAN UNITED 1952 · PRO TEAMS · 7 HALL OF FAMERS RAISED HERE' },
+    sub: '133 YEARS OLD · NOT A MUSEUM PIECE', proof: 'MAN UNITED 1952 · PRO TEAMS · 7 HALL OF FAMERS RAISED HERE' },
 ];
 // --only=<file> renders just that card (the rest stay byte-for-byte as committed).
 const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
