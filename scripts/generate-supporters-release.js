@@ -4,7 +4,8 @@
 // thing right?" · "we need to craft the message to max effect" · "i think lh does not need fancy graphics").
 // Hook → the ones who came before → the turn → the handoff → one step.  133 years = since 1893, the crest's EST
 // (James 12/03 "yes 133 lol"), so the crest signs it at the foot.  "United States National Soccer Hall of Fame"
-// in full (James 12/03).
+// in full (James 12/03).  "Long before soccer academies, Lighthouse was one" (James 12/03 "Lh was the original model
+// of the soccer academy"; basis: lighthouse-history.html — youth pipeline since 1893, 5 McGuire Cups, mig 5312).
 //
 // Usage: node scripts/generate-supporters-release.js  →  frontend/images/posts/supporters-release-ad.png (1080²)
 const puppeteer = require('puppeteer');
@@ -36,7 +37,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="slug"><span>FOR IMMEDIATE RELEASE</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
   <div class="rule"></div>
   <h1>Lighthouse has been here<br>for 133 years.<br>It’s been waiting for you.</h1>
-  <p>Manchester United played on this field. Professional teams called it home. Seven members of the United States National Soccer Hall of Fame grew up on it.</p>
+  <p>Manchester United played on this field. Professional teams called it home. Long before soccer academies, Lighthouse was one: seven members of the United States National Soccer Hall of Fame grew up on it.</p>
   <p>Every club has good times and hard times. Lighthouse came through all of them for one reason: people who showed up.</p>
   <p><span class="turn">Now it’s your turn.</span> Lighthouse is starting a supporters’ group, and what it becomes is up to the people who come.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · FRONT &amp; ERIE</span><span class="end">###</span></div>
