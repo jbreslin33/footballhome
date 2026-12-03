@@ -234,6 +234,10 @@ const FIELD_SIZES = {
       '3-5-2 (1-2-L2)': { rows: [[1], [5, 6, 4], [9], [3, 2], [10, 8], [0, 11, 0, 0], [7]], wideIds: [3, 2], halfwayOn: 3 },
       '3-5-2 (2-1-R2)': { rows: [[1], [5, 6, 4], [3, 2], [10, 8], [9], [0, 0, 7, 0], [11]], wideIds: [3, 2], halfwayOn: 2 },
       '3-5-2 (2-1-L2)': { rows: [[1], [5, 6, 4], [3, 2], [10, 8], [9], [0, 11, 0, 0], [7]], wideIds: [3, 2], halfwayOn: 2 },
+      // Owner 12/03: "we are missing in formations for starters_bench
+      // 352(131)" (mig 5304) — the 8 holds below the line, 11 10 7 across,
+      // the 9 alone up top.
+      '3-5-2 (1-3-1)':  { rows: [[1], [5, 6, 4], [8], [3, 2], [11, 10, 7], [9]], wideIds: [3, 2], halfwayOn: 3 },
       // Owner: "8 where a 6 would normally be and the 10 behind the 9
       // and in front of the 8 ... its really a 3313" — the 8-10-9
       // spine stacks like an American-football I formation. The 2 and
