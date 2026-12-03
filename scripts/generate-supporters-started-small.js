@@ -24,7 +24,7 @@
 // home opener; 2025 average 8,700+, more than any USL League One team — Baltimore Business Journal / Wikipedia);
 // Detroit: 7,410 at Keyworth's first game, May 2016; NPSL 2012–19, USL Championship from 2022 (Wikipedia).
 // What supporters do (James 12/03 "and it can show what they do?"): one line of the everyday (sing, flags and
-// banners, tailgates, away trips, giving back); Kingston's school supply drives as the proof (Hudson Valley One).
+// banners, tailgates, away trips, giving back); Kingston's school supply drives as the proof (Hudson Valley One).  "sing" out (James 12/03 "sing leave out?", mig 5325).
 //
 // Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
 const puppeteer = require('puppeteer');
@@ -63,7 +63,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8"><style>
   <p><span class="turn">Asheville, 2017.</span> A group of high school friends started a club in an amateur league. In 2025 it beat a professional team in the U.S. Open Cup.</p>
   <p><span class="turn">Vermont, 2022.</span> A supporters’ group started as a joke between a fan and the club’s founder. More than 1,000 fans came to the first home game.</p>
   <p><span class="turn">Annapolis, 2023.</span> A new amateur club’s first home game drew 8,368 fans. In 2025 it averaged more than 8,700, more than any team in the professional third division.</p>
-  <p>What supporters do: stand together and sing, make the flags and banners, tailgate before home games, travel to away games, and give back to their neighbourhoods.</p>
+  <p>What supporters do: stand together, make the flags and banners, tailgate before home games, travel to away games, and give back to their neighbourhoods.</p>
   <p>Every one of them started at the amateur level. None of them waited for a crowd.</p>
   <p class="turn">The next one starts in Kensington, at Lighthouse.</p>
   <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
