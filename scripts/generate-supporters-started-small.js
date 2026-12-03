@@ -1,0 +1,65 @@
+// scripts/generate-supporters-started-small.js
+// The supporters' "It always starts small" poster — the light off Lighthouse and on how normal this is (James 12/03:
+// "i think we give examples of the other supporters grpous and how they formed to show this is very possible? then
+// show that we will meet at lighthouse ?" · "put the light off lh. and on that is normal" · "make a new ad").
+// Same paper look as generate-supporters-release.js.  Facts checked 12/03: Timbers Army began 2001 as eight people
+// in section 107 behind the north goal (timbersarmy.org / Wikipedia); Sons of Ben founded January 2007 by three
+// fans, MLS awarded Philadelphia February 2008 (Wikipedia / sonsofben.com); Detroit City FC founded 2012, 2016
+// community investment raised $741,250 to restore Keyworth Stadium, Hamtramck Public Schools property (Wikipedia).
+// Five picks (James 12/03 "there has to be more examples" · "we can take the best ones" · "the dutch guard for
+// kingston ? in ny"): American Outlaws (2 friends 2007, ~50 on the first bus, 20,000+ members — Wikipedia / Nebraska
+// Public Media 2023); Timbers Army; Sons of Ben; Dutch Guard (formed before Stockade FC's first match 2016;
+// tailgate, road trips — Hudson Valley One 2022); Chattanooga FC (friends, NPSL 2009; 3,000+ fan owners since the
+// 2019 share offering; MLS NEXT Pro Cup Nov 2026 — chattanoogafc.com / ussoccer.com).  No count of US supporters'
+// groups exists in any source (ISC publishes none), so "at every level", not a number (James 12/03 "site how many").
+//
+// Usage: node scripts/generate-supporters-started-small.js  →  frontend/images/posts/supporters-started-small-ad.png (1080×1350)
+const puppeteer = require('puppeteer');
+const fs = require('fs');
+const path = require('path');
+const OUT = path.resolve(__dirname, '..', 'frontend', 'images', 'posts');
+const CREST = 'data:image/png;base64,' +
+  fs.readFileSync(path.resolve(__dirname, '..', 'frontend', 'images', 'lighthouse-1893-crest.png')).toString('base64');
+
+const INK = '#14161c', NAVY = '#0b1f5c', PAPER = '#f6f2e8';
+
+const W = 1080, H = 1350;   // 4:5 — the words are the poster (draft 08 needs the room)
+const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;background:${PAPER};}
+  .page{box-sizing:border-box;width:${W}px;height:${H}px;padding:72px 92px 58px;color:${INK};
+        font-family:'Liberation Serif','Nimbus Roman',serif;display:flex;flex-direction:column;}
+  .slug{display:flex;justify-content:space-between;font-family:'Liberation Sans',Arial,sans-serif;
+        font-size:21px;font-weight:700;letter-spacing:3px;}
+  .rule{border-top:2px solid ${INK};margin:18px 0 0;}
+  h1{font-size:70px;line-height:1.06;margin:36px 0 28px;font-weight:700;letter-spacing:-0.5px;color:${NAVY};}
+  p{font-size:30.5px;line-height:1.34;margin:0 0 21px;}
+  .turn{font-weight:700;}
+  .cta{margin-top:auto;font-family:'Liberation Sans',Arial,sans-serif;font-size:23px;font-weight:700;
+       letter-spacing:2.5px;line-height:1.5;padding:20px 0 0;border-top:2px solid ${INK};
+       display:flex;gap:26px;align-items:center;}
+  .cta img{width:92px;height:92px;}
+  .cta .what{flex:1;}
+  .end{font-family:'Liberation Serif',serif;letter-spacing:6px;font-size:24px;}
+</style></head><body><div class="page">
+  <div class="slug"><span>SUPPORTERS’ GROUPS</span><span>PHILADELPHIA · DECEMBER 2026</span></div>
+  <div class="rule"></div>
+  <h1>It always starts<br>with a few people.</h1>
+  <p><span class="turn">Lincoln, Nebraska, 2007.</span> Two friends started the American Outlaws. About 50 fans took the first bus trip. Today they have more than 20,000 members.</p>
+  <p><span class="turn">Portland, 2001.</span> Eight fans started standing together in section 107. Today the Timbers Army fills the north end.</p>
+  <p><span class="turn">Philadelphia, 2007.</span> Three fans started the Sons of Ben before there was a team to support. A year later, Major League Soccer gave Philadelphia a club.</p>
+  <p><span class="turn">Kingston, New York, 2016.</span> The Dutch Guard formed before Kingston Stockade FC played a single game. Now they tailgate every home match and follow the team on the road.</p>
+  <p><span class="turn">Chattanooga, 2009.</span> A group of friends started an amateur club. Today more than 3,000 fans own it, and this year it won a professional title.</p>
+  <p>Supporters’ groups stand behind clubs at every level of American soccer. None of them waited for a crowd.</p>
+  <p class="turn">The next one starts in Kensington, at Lighthouse.</p>
+  <div class="cta"><img src="${CREST}" alt=""><span class="what">FIRST MEETING · SATURDAY, JANUARY 9 · 7 PM<br>THE BARN · LIGHTHOUSE FIELD · 199 E ERIE AVE</span><span class="end">###</span></div>
+</div></body></html>`;
+
+(async () => {
+  const browser = await puppeteer.launch({ args: ['--no-sandbox'] });
+  const p = await browser.newPage();
+  await p.setViewport({ width: W, height: H });
+  await p.setContent(html);
+  await p.screenshot({ path: path.join(OUT, 'supporters-started-small-ad.png') });
+  console.log('→ supporters-started-small-ad.png');
+  await browser.close();
+})();
