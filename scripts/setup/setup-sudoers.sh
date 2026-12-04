@@ -17,26 +17,27 @@ COMPOSE=$(command -v podman-compose || echo /usr/bin/podman-compose)
 FILE=/etc/sudoers.d/footballhome-deploy
 TMP=$(mktemp)
 cat > "$TMP" <<RULES
-# Football Home deploy user: rootful podman without a password
-# (written by scripts/setup/setup-sudoers.sh)
-$FH_USER ALL=(root) NOPASSWD: $PODMAN, $COMPOSE
+# Football Home deployers — group footballhome (setup-base: jbreslin, lbreslin): rootful podman
+# without a password (written by scripts/setup/setup-sudoers.sh)
+%footballhome ALL=(root) NOPASSWD: $PODMAN, $COMPOSE
 # The APSL scraper's VPN (scripts/scrape-vpn.sh) stages the root-only WireGuard conf into
 # ~/.cache/footballhome/wireguard for the container.  Was a hand-written rule until 12/04.
-$FH_USER ALL=(root) NOPASSWD: /usr/bin/test -r /etc/wireguard/scrape-vpn.conf, /usr/bin/cat /etc/wireguard/scrape-vpn.conf, /usr/bin/test /etc/wireguard/scrape-vpn.conf -nt *
+%footballhome ALL=(root) NOPASSWD: /usr/bin/test -r /etc/wireguard/scrape-vpn.conf, /usr/bin/cat /etc/wireguard/scrape-vpn.conf, /usr/bin/test /etc/wireguard/scrape-vpn.conf -nt *
 RULES
 if sudo visudo -cf "$TMP" > /dev/null; then
   sudo install -m 0440 -o root -g root "$TMP" "$FILE"
-  print_success "sudoers: $FH_USER may run podman/podman-compose without a password ($FILE)"
+  print_success "sudoers: group footballhome ($(getent group footballhome | cut -d: -f4)) may run podman/podman-compose without a password ($FILE)"
 else
   print_error "sudoers: rule failed visudo check — not installed"; rm -f "$TMP"; exit 1
 fi
 rm -f "$TMP"
 
-# The hand-written file this replaced (podman + "cat /etc/wireguard/*", a wildcard that reads any file):
-# once our rules are in, drop any OTHER sudoers.d file carrying that wildcard rule.
+# The hand-written files this replaced (footballhome-scrape, footballhome-scrape-lbreslin: podman +
+# "cat /etc/wireguard/*", a wildcard that reads any file as root): once our rules are in, drop any
+# OTHER sudoers.d file carrying that wildcard rule.
 # (the glob must expand as root — /etc/sudoers.d isn't readable by the deploy user)
 for f in $(sudo sh -c "grep -lF '/etc/wireguard/*' /etc/sudoers.d/* 2>/dev/null"); do
-  case "$(basename "$f")" in footballhome-*) continue ;; esac
+  [ "$f" = "$FILE" ] && continue
   print_status "sudoers: removing the old hand-written rule file $f (now in $FILE)"
   sudo cp -p "$f" "/root/$(basename "$f").sudoers-bak" && sudo rm -f "$f"
 done
