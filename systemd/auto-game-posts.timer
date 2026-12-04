@@ -1,0 +1,12 @@
+[Unit]
+Description=Football Home — game posts to Instagram on their own, every 10 minutes (mig 5352)
+Documentation=file:///srv/footballhome/scripts/auto-game-posts.js
+# No Requires= on the service (see casa-insta-scores.timer): enable --now must not fire a run.
+
+[Timer]
+OnCalendar=*-*-* *:00/10:00
+Unit=auto-game-posts.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target
