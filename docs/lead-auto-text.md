@@ -23,13 +23,16 @@ Owner, 2026-11-24: "wait can we just have the fh texter text the lead right away
 ## Who is not texted (state `skipped`, with the reason)
 
 A lead from before the feature (`lead_auto_text_policy.started_at`), one already contacted,
-no mobile, a STOPped number, a number already on someone in the club, a number texted in the
-last 30 days or shared with a lead already being texted, a form with no funnel
+no mobile, a STOPped number, a number already on someone in the club, a number shared with
+a lead whose text is still in flight (waiting / queued: a double submit is texted once), a form with no funnel
 (`lead_form_funnels`) or no program wording. Nothing is queued between `quiet_from` and
 `quiet_until` (9 PM – 9 AM Eastern, mig 1892): those wait for morning.
 
 The ad forms ask no preferred method of contact (name, email, phone, best time), so every
 lead with a mobile gets the text.
+
+A lead who signs up again after the first text went out is texted again (owner 12/04,
+mig 5376: "if they register for leads 2x then they are fair game"). No 30-day rule.
 
 ## The words
 
