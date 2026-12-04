@@ -36,23 +36,13 @@ const YEAR_ROUND_GEO = {
   location_types: ['home'],
 };
 
-// Lead form shared by the year-round ads: name/email/phone + best time.
+// Lead form shared by the year-round ads: name/email/phone.  No best-time question since 12/04 (mig 5349,
+// owner "we have auto text set lol" — every answer was a required extra tap nothing read).
 const YEAR_ROUND_FORM = {
   questions: [
     { type: 'FULL_NAME' },
     { type: 'EMAIL' },
     { type: 'PHONE' },
-    {
-      type: 'CUSTOM',
-      key: 'best_time',
-      label: 'Best time for a coach to reach you?',
-      options: [
-        { key: 'morning',   value: 'Morning (8am–12pm)' },
-        { key: 'afternoon', value: 'Afternoon (12pm–5pm)' },
-        { key: 'evening',   value: 'Evening (5pm–9pm)' },
-        { key: 'anytime',   value: 'Anytime' },
-      ],
-    },
   ],
   context_card:   { style: 'LIST_STYLE' },
   thank_you_page: { button_type: 'VIEW_WEBSITE' },
@@ -302,8 +292,8 @@ const ADS = {
   // programs starved (Men 11 leads / 0 sign-ups, Women 3).  Boys and Girls
   // stay together — the pooled youth ad signed families at ~$54 each vs
   // ~$78 Boys alone, ~$155 Girls alone.  Images:
-  // scripts/generate-year-round-cards.js.  Lead forms reuse the proven
-  // best_time question; the leads page files each form under an existing
+  // scripts/generate-year-round-cards.js.  Lead forms: name/email/phone
+  // (best_time dropped 12/04, mig 5349); the leads page files each form under an existing
   // funnel label (formLabel) so the close/register links resolve as before.
   // $3/day each (owner 2026-10-28: "270 a month i can handle") — shift money
   // between the three by results rather than raising the total.
