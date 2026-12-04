@@ -44,20 +44,28 @@ from naive to expert; the naive habits are concepts too.
 
 ## What is enforced
 
+> **Since 12/03 (slice 1, [game-brains.md §10c](game-brains.md)):** a behaviour is code, not a comment.
+
 A **behaviour** is a distinct football thing a player or the team reads or does. Each has:
 
 | | Where | Checked by |
 |---|---|---|
-| a tag `// [behaviour: <code>]` above it | the engine source | `game/scripts/check_behaviours.sh`, in the image build (fails the build) |
-| a line | `game/src/ai/behaviours.list` | the same script |
-| a row | `game_engine_behaviours` | `scripts/taxonomy/check_engine_sync.py`, first step of `make game-deploy` |
+| a row | `game_engine_behaviours` (by migration) | — |
+| its generated name | `tax::Beh::<code>` in `game/src/taxonomy/Taxonomy.gen.hpp`, written from the rows by `scripts/taxonomy/gen_taxonomy.py` | `gen_taxonomy.py --check` (via `check_engine_sync.py`), first step of `make game-deploy` |
+| a marker `FH_BEHAVIOUR(<code>);` where it happens | the engine source (`game/src/taxonomy/Behaviour.hpp`) | the compiler (no row → no name → no build) and `game/scripts/check_behaviours.sh` in the image build (a row with no marker fails) |
 
-So a new behaviour ships with all three or not at all, and a removed one takes its line and its
-row with it.
+So a new behaviour ships with its row or not at all, and a removed one takes its row with it. The same header names
+every coded taxonomy row (concepts, techniques, attributes, moments, roles, Laws, formations, styles, style axes) as
+compile-time `tax::<category>::<code>` refs, so engine code that names football breaks the build when the row goes.
+
+Each marker counts how often it runs. `GAME_HITS_OUT=<file> game/scripts/match.sh 2 90` writes the counts;
+`scripts/taxonomy/load_hits.py <file> --migration N --apply` stores the run (mig 5344 tables). The 🗺 Map's **built**
+for concept categories = the concept has engine code (`game_concept_engine.has_code`), its **fires** = that code ran
+in the latest run. Built but never firing = written, switched off or unreachable — worth a look.
 
 Each row has a **standing**:
 
-- `concept` — a catalogue concept names it (`concept_id`).
+- `concept` — a catalogue concept names it (`concept_id`, others in `other_concepts`).
 - `unnamed` — real football with no catalogue row yet (`suggested` = a name to consider).
 - `fudge` — a mechanical patch with no football meaning. A fudge is debt: fix the cause or
   give it a football reason.
@@ -66,22 +74,21 @@ Each row has a **standing**:
 
 ## Adding or changing a behaviour
 
-1. Write it, with `// [behaviour: your_code]` on the line above.
-2. Add `your_code` to `game/src/ai/behaviours.list`.
-3. Add its `game_engine_behaviours` row by migration: what it does, its standing, its concept.
-   No concept fits → first ask whether a catalogue concept should have been picked off the
-   shelf instead of inventing one; if it is genuinely new football, add the concept row too.
-4. Open ⚽ Football → 🧬 Taxonomy: it re-reads the code on load and shows the new behaviour, its
-   class and its source (the tag is the anchor), or says exactly what is out of step.
+1. Add its `game_engine_behaviours` row by migration: what it does, its standing, its concept. No concept fits →
+   first ask whether a catalogue concept should have been picked off the shelf instead of inventing one; if it is
+   genuinely new football, add the concept row too.
+2. `python3 scripts/taxonomy/gen_taxonomy.py` (commit the regenerated header).
+3. Write it, with `FH_BEHAVIOUR(your_code);` as the first line of the function or inside the branch that does it —
+   not above an `if` it may not take.
+4. Open ⚽ Football → 🧬 Taxonomy: it re-reads the code on load and shows the behaviour at its marker, its class
+   and its source, or says exactly what is out of step.
 
 ## Not done yet
 
-- **Tags are comments.** They prove a behaviour is declared, not that it runs. The next step is
+- **Done 12/03:** markers are code and count their runs (above). Still to come: the next step is
   behaviours as classes selected by code (the tactics board's `JobRule` / `RuleBook` in
   `shared/tactics/TacticGeometry.hpp` is the pattern): a `Concept` parent, a child per
   mechanism, a row per concept that says whether a side uses it and how often.
-- **21 behaviours in `DefendingBlock.cpp` are `pending`** in the list: the file was mid-trial
-  when the tags went in. Their rows exist; the tags are owed.
 - **The mappings are a first pass** from a full read of the code on 11/24. 85 behaviours are
   `unnamed` and wait for the owner's call.
 - **Recognition is not a layer yet.** The engine reads perfectly and instantly for everyone.
