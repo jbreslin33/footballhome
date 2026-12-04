@@ -72,8 +72,17 @@ fi
 NEEDS_DECRYPT=()
 for enc in "${ENCRYPTED[@]}"; do
   plain="${enc%.age}"
-  if [ -f "$plain" ] && [ "$plain" -nt "$enc" ]; then
-    print_success "$(basename "$plain") is up to date"
+  if [ -f "$plain" ]; then
+    # Never overwrite a decrypted file that is already here (owner 12/04: setup.sh must be safe to run at
+    # any time).  It used to re-decrypt whenever the .age was NEWER — and a git pull/checkout stamps the
+    # .age with "now", so a re-run could replace a live env holding unsealed edits with the older sealed
+    # copy.  To take the sealed copy on purpose: move the file aside and re-run this step.
+    if [ "$plain" -nt "$enc" ]; then
+      print_success "$(basename "$plain") present (newer than $(basename "$enc"))"
+    else
+      print_warning "$(basename "$plain") present but OLDER than $(basename "$enc") — kept as is."
+      print_warning "  To take the sealed copy: mv $(basename "$plain") $(basename "$plain").old && ./setup.sh --only age"
+    fi
   else
     NEEDS_DECRYPT+=("$enc")
   fi

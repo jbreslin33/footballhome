@@ -53,12 +53,20 @@ for i in $(seq 1 60); do
   run_podman exec footballhome_db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > /dev/null 2>&1 && break
   sleep 2
 done
-db_q() { run_podman exec -i footballhome_db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' 2>/dev/null; }
-PERSONS=$(echo "SELECT count(*) FROM persons" | db_q || echo 0)
-PERSONS=${PERSONS:-0}
+db_q() { run_podman exec -i footballhome_db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' 2>/dev/null; }
+# Restore ONLY when Postgres answered and the club has no people: either no persons table yet (fresh
+# volume) or zero rows.  A query that FAILED (DB not up yet, wrong role, …) must never read as "empty" —
+# that used to be `|| echo 0`, i.e. a re-run of setup.sh on a live box could restore last night's backup
+# over today's data (owner 12/04: setup.sh must be safe to run at any time).
+PERSONS=$(echo "SELECT CASE WHEN to_regclass('public.persons') IS NULL THEN 0 ELSE (SELECT count(*) FROM persons) END" | db_q) \
+  || PERSONS=""
 
 KEY="$FH_HOME/.config/footballhome/backup-age-key.txt"
-if [ "$PERSONS" -gt 0 ] 2>/dev/null; then
+if ! [[ "$PERSONS" =~ ^[0-9]+$ ]]; then
+  print_error "setup-stack: couldn't ask Postgres how many people it holds — NOT restoring anything."
+  print_error "  Check the db container, then re-run: ./setup.sh --only stack"
+  exit 1
+elif [ "$PERSONS" -gt 0 ]; then
   print_success "Database already has club data ($PERSONS persons) — not restoring"
 elif [ -s "$KEY" ]; then
   print_status "Empty database — restoring the newest off-site backup..."
