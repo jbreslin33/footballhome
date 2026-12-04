@@ -115,6 +115,7 @@ class App {
       publicOrg: new PublicOrgScreen(this.navigation, this.auth),
       publicProgramInfo: new PublicProgramInfoScreen(this.navigation, this.auth),
       gameCard: new GameCardScreen(this.navigation, this.auth),   // #card/<match>/<team>/<post> (mig 5353)
+      carouselCard: new CarouselCardScreen(this.navigation, this.auth),   // #carousel/<post>/<m.t,…> (mig 5366)
       playerCalendar: new PlayerCalendarScreen(this.navigation, this.auth),
       playerRoster: new PlayerRosterScreen(this.navigation, this.auth),
       playerTeamRules: new PlayerTeamRulesScreen(this.navigation, this.auth)
@@ -291,6 +292,7 @@ class App {
     this.screenManager.register('public-schedule', this.screens.publicSchedule);
     this.screenManager.register('public-program-info', this.screens.publicProgramInfo);
     this.screenManager.register('game-card', this.screens.gameCard);
+    this.screenManager.register('carousel-card', this.screens.carouselCard);
     this.screenManager.register('teams-directory', this.screens.publicTeamsList);
     this.screenManager.register('public-org', this.screens.publicOrg);
     this.screenManager.register('player-calendar', this.screens.playerCalendar);
@@ -325,6 +327,12 @@ class App {
       const cardMatch = hash.match(/^#card\/(\d+)\/(\d+)\/(game_day|starters_bench)$/);
       if (cardMatch) {
         this.screenManager.show('game-card', { matchId: cardMatch[1], teamId: cardMatch[2], type: cardMatch[3] });
+        return true;
+      }
+      // A weekend's games as one carousel: #carousel/<post>/<match.team>,<match.team>… (mig 5366).
+      const carMatch = hash.match(/^#carousel\/(game_day|starters_bench)\/(\d+\.\d+(?:,\d+\.\d+)*)$/);
+      if (carMatch) {
+        this.screenManager.show('carousel-card', { type: carMatch[1], games: carMatch[2] });
         return true;
       }
 

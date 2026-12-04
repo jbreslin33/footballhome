@@ -66,6 +66,7 @@ void SocialController::schedulerLoop() {
         try {
             checkScheduledPosts();
             checkScheduledMatchPosts();
+            checkScheduledCarousels();
         } catch (const std::exception& e) {
             std::cerr << "⏰ Scheduler error: " << e.what() << std::endl;
         }
@@ -164,6 +165,55 @@ void SocialController::checkScheduledMatchPosts() {
                        "WHERE id = " + postId + " AND status <> 'posted'");
             std::cerr << "⏰ ❌ Game post #" << postId << " failed: " << err << std::endl;
         }
+    }
+}
+
+static std::string postsMediaDir() { return "/app/images/posts"; }
+
+// A slide's beam clip (webm) → 1080×1350 mp4, letterboxed in the card's edge colour (pad = RRGGBB)
+// so the carousel never crops it.  The source is removed.  Upload handler + scheduler.
+bool SocialController::padCarouselClip(const std::string& src, const std::string& mp4Full, const std::string& padIn) {
+    static const std::regex hex(R"([0-9a-fA-F]{6})");
+    const std::string pad = std::regex_match(padIn, hex) ? padIn : "000000";
+    const std::string cmd = "ffmpeg -y -i " + src +
+        " -vf \"scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2:color=0x" + pad + ",setsar=1\"" +
+        kX264Args + " -an -movflags +faststart " + mp4Full + " > /dev/null 2>&1";
+    const int rc = system(cmd.c_str());
+    std::remove(src.c_str());
+    return rc == 0;
+}
+
+// Weekend carousels whose time has come (mig 5366 — scripts/auto-game-posts.js builds them from the
+// public #carousel page: slide stills already stored, each beam clip left as clip_src + clip_pad).
+// Clips are converted here, then the carousel publishes with the default collaborators.
+void SocialController::checkScheduledCarousels() {
+    pqxx::result due = db_->query(
+        "SELECT id FROM social_carousels WHERE status = 'scheduled' AND scheduled_at <= NOW() ORDER BY scheduled_at");
+    for (const auto& row : due) {
+        const std::string id = std::to_string(row["id"].as<int>());
+        pqxx::result clips = db_->query(
+            "SELECT position, clip_src, COALESCE(clip_pad, '') AS clip_pad FROM social_carousel_slides "
+            " WHERE carousel_id = $1::int AND clip_src IS NOT NULL ORDER BY position", {id});
+        const std::string dir = postsMediaDir();
+        for (const auto& c : clips) {
+            const std::string pos = c["position"].c_str();
+            const std::string src = dir + "/" + std::string(c["clip_src"].c_str());
+            const std::string mp4 = "carousel_" + id + "_" + pos + "_" +
+                std::to_string(std::chrono::duration_cast<std::chrono::seconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count()) + ".mp4";
+            // A clip that fails to convert leaves the slide's still — it posts without the moving beam.
+            if (padCarouselClip(src, dir + "/" + mp4, c["clip_pad"].c_str())) {
+                db_->query("UPDATE social_carousel_slides SET video_path = $3, video_url = $4, clip_src = NULL, clip_pad = NULL "
+                           " WHERE carousel_id = $1::int AND position = $2::smallint",
+                           {id, pos, mp4, "https://footballhome.org/images/posts/" + mp4});
+            } else {
+                std::cerr << "⏰ ⚠️ carousel " << id << " slide " << pos << ": clip conversion failed, posting the still" << std::endl;
+                db_->query("UPDATE social_carousel_slides SET clip_src = NULL, clip_pad = NULL "
+                           " WHERE carousel_id = $1::int AND position = $2::smallint", {id, pos});
+            }
+        }
+        std::cout << "⏰ Auto-publishing scheduled carousel #" << id << std::endl;
+        publishCarousel(id, "");   // sets posted / error itself
     }
 }
 
@@ -834,7 +884,6 @@ Response SocialController::handleReopenPost(const Request& request) {
 // Shared by the two raw-upload handlers below: the media directory and
 // this post's overlay path. Overlay lives beside the post's other files
 // so a failed composite leaves something inspectable on disk.
-static std::string postsMediaDir() { return "/app/images/posts"; }
 static std::string overlayPathFor(const std::string& postId) {
     return postsMediaDir() + "/post_" + postId + "_overlay.png";
 }
@@ -3314,12 +3363,8 @@ Response SocialController::handleUploadCarouselSlide(const Request& request) {
                 if (!vout.is_open()) return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Failed to write slide video"));
                 vout.write(bytes.data(), bytes.size());
             }
-            const std::string cmd = "ffmpeg -y -i " + src +
-                " -vf \"scale=1080:1350:force_original_aspect_ratio=decrease,pad=1080:1350:(ow-iw)/2:(oh-ih)/2:color=0x" + pad + ",setsar=1\"" +
-                kX264Args + " -an -movflags +faststart " + dir + "/" + mp4 + " > /dev/null 2>&1";
-            const int rc = system(cmd.c_str());
-            std::remove(src.c_str());
-            if (rc != 0) return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Video conversion failed"));
+            if (!padCarouselClip(src, dir + "/" + mp4, pad))
+                return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, "Video conversion failed"));
             if (!slide[0]["video_path"].is_null()) std::remove((dir + "/" + slide[0]["video_path"].c_str()).c_str());
             const std::string vurl = "https://footballhome.org/images/posts/" + mp4;
             db_->query("UPDATE social_carousel_slides SET video_path = $3, video_url = $4 "
@@ -3361,6 +3406,12 @@ Response SocialController::handlePublishCarousel(const Request& request) {
     if (id.empty()) {
         return Response(HttpStatus::BAD_REQUEST, createJSONResponse(false, "Missing carousel ID"));
     }
+    return publishCarousel(id, request.getBody());
+}
+
+// The carousel publish itself, request-free so the scheduler can run it (mig 5366: the weekend
+// carousels the auto-post job builds).  body = collaborator picks ("" → the default_on handles).
+Response SocialController::publishCarousel(const std::string& id, const std::string& body) {
     auto fail = [&](const std::string& msg, HttpStatus code = HttpStatus::INTERNAL_SERVER_ERROR) {
         db_->query("UPDATE social_carousels SET status = 'error', error_message = $2, updated_at = NOW() "
                    " WHERE id = $1::int", {id, msg});
@@ -3371,14 +3422,14 @@ Response SocialController::handlePublishCarousel(const Request& request) {
         // double tap can't post twice.
         pqxx::result claim = db_->query(
             "UPDATE social_carousels SET status = 'publishing', updated_at = NOW() "
-            " WHERE id = $1::int AND status IN ('draft', 'error') RETURNING caption",
+            " WHERE id = $1::int AND status IN ('draft', 'error', 'scheduled') RETURNING caption",
             {id});
         if (claim.empty()) {
             return Response(HttpStatus::CONFLICT, createJSONResponse(false, "Already posted or publishing"));
         }
         const std::string caption = claim[0]["caption"].is_null() ? "" : claim[0]["caption"].c_str();
         // Collaborators (mig 1183) go on the post's own container, never a slide.
-        const std::string collabParam = collaboratorsParam(request.getBody());
+        const std::string collabParam = collaboratorsParam(body);
         pqxx::result slides = db_->query(
             "SELECT position, image_url, video_url FROM social_carousel_slides WHERE carousel_id = $1::int ORDER BY position",
             {id});

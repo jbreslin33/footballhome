@@ -54,6 +54,9 @@ private:
     Response handleSaveCarousel(const Request& request);
     Response handleUploadCarouselSlide(const Request& request);
     Response handlePublishCarousel(const Request& request);
+    Response publishCarousel(const std::string& id, const std::string& body);   // request-free (scheduler)
+    bool padCarouselClip(const std::string& src, const std::string& mp4Full, const std::string& pad);
+    void checkScheduledCarousels();
     Response handleReopenCarousel(const Request& request);
 
     // Instagram collaborators (mig 1183)
