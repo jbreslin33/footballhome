@@ -223,7 +223,14 @@ json TacticPlans::taxonomy() {
                                          ORDER BY a.sort_order) FROM game_attributes a),
           'roles',      (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_roles),
           'measures',   (SELECT json_agg(json_build_object('code', code, 'title', title)) FROM game_measures),
-          'laws',       (SELECT json_agg(json_build_object('number', number, 'title', title, 'summary', summary) ORDER BY number) FROM game_ref_laws),
+          -- ⚖️ The Laws (mig 822) with their measures (mig 5370, what core::Pitch reads for Law 1) and judgements
+          'laws',       (SELECT json_agg(json_build_object('number', l.number, 'title', l.title, 'summary', l.summary, 'status', l.status,
+                                                           'measures', (SELECT json_agg(json_build_object('title', m.title, 'what', m.what, 'value', m.value, 'unit', m.unit,
+                                                                                                          'min', m.law_min, 'max', m.law_max, 'in_engine', m.in_engine) ORDER BY m.sort_order)
+                                                                          FROM game_law_measures m WHERE m.law_id = l.id),
+                                                           'judgements', (SELECT json_agg(json_build_object('title', j.title, 'cue_call', j.cue_call, 'made_by', j.made_by, 'status', j.status) ORDER BY j.sort_order)
+                                                                            FROM game_ref_judgements j WHERE j.law_id = l.id))
+                                         ORDER BY l.number) FROM game_ref_laws l),
           'engine',     (SELECT json_agg(json_build_object('kind', kind, 'code', code, 'title', title, 'note', note, 'definition', definition, 'wire', wire_index, 'parent', parent) ORDER BY kind, sort_order)
                            FROM game_engine_terms),
           'links',      (SELECT json_agg(json_build_object('from', concept_id, 'to', other_id, 'kind', kind)) FROM game_concept_links),
@@ -400,6 +407,8 @@ json TacticPlans::taxonomy() {
                                  'settings', (SELECT json_agg(json_build_object('dimension_id', ss.dimension_id, 'value', ss.value)) FROM game_model_style_settings ss WHERE ss.model_id = gm.id),
                                  'concepts', (SELECT count(*) FROM game_model_concepts gc WHERE gc.model_id = gm.id))
                                  ORDER BY gm.sort_order) FROM game_models gm),
+          -- 🗺 The map (mig 5265): every category of football, counted live (listed / built / measured)
+          'map',        game_taxonomy_map(),
           'commit',     (SELECT max(commit) FROM game_engine_sources),
           'sync',       (SELECT json_build_object('checked_at', extract(epoch FROM checked_at), 'changed_at', extract(epoch FROM changed_at),
                                                    'in_sync', in_sync, 'tagged', tagged, 'listed', listed, 'db_rows', db_rows, 'diff', diff,

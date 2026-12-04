@@ -183,7 +183,7 @@
 
     buildWorld(hello) {
       this.tickRate = hello.tickRate || 30;
-      this.hx = hello.pitchHalfX; this.hy = hello.pitchHalfY;
+      this.hx = hello.pitchHalfX; this.hy = hello.pitchHalfY; this.law1 = GameWire.law1Of(hello);
       const n = hello.slotCount || 22;
       this.halfN = Math.floor(n / 2);
       this.figures = [];
@@ -470,25 +470,29 @@
       c.lineWidth = Math.max(1.2, 0.12 * s);
       this.poly(c, [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]); c.stroke();
       this.poly(c, [[0, -hy], [0, hy]], true); c.stroke();
-      this.circle(c, 0, 0, 9.15); c.stroke();
+      const L = this.law1 || GameWire.law1Of(null);   // Law 1's markings, from the engine (HELLO 2.4)
+      const bw = L.goalHalfWidth + L.penaltyAreaDepth, gw = L.goalHalfWidth + L.goalAreaDepth;
+      this.circle(c, 0, 0, L.centreCircleRadius); c.stroke();
       this.dot(c, 0, 0, 0.25);
       for (const e of [-1, 1]) {
         const gx = e * hx;
-        // penalty area 16.5 x 40.32, goal area 5.5 x 18.32, the spot at 11, the D
-        this.poly(c, [[gx, -20.16], [gx - e * 16.5, -20.16], [gx - e * 16.5, 20.16], [gx, 20.16]], true); c.stroke();
-        this.poly(c, [[gx, -9.16], [gx - e * 5.5, -9.16], [gx - e * 5.5, 9.16], [gx, 9.16]], true); c.stroke();
-        this.dot(c, gx - e * 11, 0, 0.22);
-        const t = Math.acos(5.5 / 9.15);
-        this.arc(c, gx - e * 11, 0, 9.15, e > 0 ? Math.PI - t : -t, e > 0 ? Math.PI + t : t); c.stroke();
+        // the penalty area, the goal area (both measured from the posts), the mark, the arc outside the area
+        const pd = L.penaltyAreaDepth, gd = L.goalAreaDepth, pm = L.penaltyMark, pr = L.penaltyArcRadius;
+        this.poly(c, [[gx, -bw], [gx - e * pd, -bw], [gx - e * pd, bw], [gx, bw]], true); c.stroke();
+        this.poly(c, [[gx, -gw], [gx - e * gd, -gw], [gx - e * gd, gw], [gx, gw]], true); c.stroke();
+        this.dot(c, gx - e * pm, 0, 0.22);
+        const t = Math.acos((pd - pm) / pr);
+        this.arc(c, gx - e * pm, 0, pr, e > 0 ? Math.PI - t : -t, e > 0 ? Math.PI + t : t); c.stroke();
         for (const sy of [-1, 1]) {   // corner arcs, 1 m: the quarter facing into the pitch
           const tc = Math.atan2(-sy, -e);
-          this.arc(c, gx, sy * hy, 1, tc - Math.PI / 4, tc + Math.PI / 4); c.stroke();
+          this.arc(c, gx, sy * hy, L.cornerArcRadius, tc - Math.PI / 4, tc + Math.PI / 4); c.stroke();
         }
-        // the goal: 7.32 wide, 2 m deep net behind the line
-        this.poly(c, [[gx, -3.66], [gx + e * 2, -3.66], [gx + e * 2, 3.66], [gx, 3.66]]);
+        // the goal (Law 1), a 2 m deep net behind the line
+        const gh = L.goalHalfWidth;
+        this.poly(c, [[gx, -gh], [gx + e * 2, -gh], [gx + e * 2, gh], [gx, gh]]);
         c.fillStyle = 'rgba(255,255,255,0.22)'; c.fill();
         c.save(); c.lineWidth = Math.max(2, 0.2 * s); c.strokeStyle = '#fff';
-        this.poly(c, [[gx, -3.66], [gx + e * 2, -3.66], [gx + e * 2, 3.66], [gx, 3.66]], true); c.stroke();
+        this.poly(c, [[gx, -gh], [gx + e * 2, -gh], [gx + e * 2, gh], [gx, gh]], true); c.stroke();
         c.restore();
       }
     }

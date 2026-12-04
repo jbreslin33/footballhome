@@ -99,7 +99,7 @@
   // lines): real pitches are paint on grass, and separate line geometry
   // lost depth fights with the turf at range. Canvas spans the pitch plus
   // a 2 m apron; ~19 px per metre.
-  function pitchTexture(hx, hy) {
+  function pitchTexture(hx, hy, L) {   // L: Law 1's markings (GameWire.law1Of)
     const PW = hx * 2 + 4, PH = hy * 2 + 4;
     const W = 2048, H = Math.round(2048 * PH / PW);
     const k = W / PW;
@@ -128,20 +128,21 @@
     const spot = (x, z) => { g.beginPath(); g.arc(X(x), Y(z), 0.15 * k, 0, Math.PI * 2); g.fill(); };
     rect(-hx, -hy, hx, hy);
     g.beginPath(); g.moveTo(X(0), Y(-hy)); g.lineTo(X(0), Y(hy)); g.stroke();
-    arc(0, 0, 9.15, 0, Math.PI * 2);
+    arc(0, 0, L.centreCircleRadius, 0, Math.PI * 2);
     spot(0, 0);
-    const a = Math.acos(5.5 / 9.15);
+    const bw = L.goalHalfWidth + L.penaltyAreaDepth, gw = L.goalHalfWidth + L.goalAreaDepth;   // the areas run from the posts
+    const a = Math.acos((L.penaltyAreaDepth - L.penaltyMark) / L.penaltyArcRadius);   // the arc outside the area
     for (const s of [-1, 1]) {
       const gx = s * hx;
-      rect(Math.min(gx, gx - s * 16.5), -20.16, Math.max(gx, gx - s * 16.5), 20.16);
-      rect(Math.min(gx, gx - s * 5.5), -9.16, Math.max(gx, gx - s * 5.5), 9.16);
-      const sp = gx - s * 11;
+      rect(Math.min(gx, gx - s * L.penaltyAreaDepth), -bw, Math.max(gx, gx - s * L.penaltyAreaDepth), bw);
+      rect(Math.min(gx, gx - s * L.goalAreaDepth), -gw, Math.max(gx, gx - s * L.goalAreaDepth), gw);
+      const sp = gx - s * L.penaltyMark;
       spot(sp, 0);
-      if (s > 0) arc(sp, 0, 9.15, Math.PI - a, Math.PI + a);
-      else arc(sp, 0, 9.15, -a, a);
+      if (s > 0) arc(sp, 0, L.penaltyArcRadius, Math.PI - a, Math.PI + a);
+      else arc(sp, 0, L.penaltyArcRadius, -a, a);
       for (const cz of [-1, 1]) {
         const a0 = s > 0 ? (cz > 0 ? Math.PI : Math.PI / 2) : (cz > 0 ? -Math.PI / 2 : 0);
-        arc(gx, cz * hy, 1, a0, a0 + Math.PI / 2);
+        arc(gx, cz * hy, L.cornerArcRadius, a0, a0 + Math.PI / 2);
       }
     }
     return new THREE.CanvasTexture(c);
@@ -233,14 +234,14 @@
     // Build pitch + players once HELLO tells us the dimensions.
     buildWorld(hello) {
       this.tickRate = hello.tickRate || 30;
-      const hx = hello.pitchHalfX, hy = hello.pitchHalfY;
-      this.hx = hx; this.hy = hy;
+      const hx = hello.pitchHalfX, hy = hello.pitchHalfY, L = GameWire.law1Of(hello);
+      this.hx = hx; this.hy = hy; this.law1 = L;
 
       // Grass (sim x → three x, sim y → three z): one canvas texture with
       // mowing stripes + blade noise, receiving real shadows.
       const pitch = new THREE.Mesh(
         new THREE.PlaneGeometry(hx * 2 + 4, hy * 2 + 4),
-        new THREE.MeshStandardMaterial({ map: pitchTexture(hx, hy), roughness: 1 }));
+        new THREE.MeshStandardMaterial({ map: pitchTexture(hx, hy, L), roughness: 1 }));
       pitch.material.map.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       pitch.rotation.x = -Math.PI / 2;
       // At y 0, where the players' feet and the ball's underside are: at 0.05
@@ -257,30 +258,30 @@
       this.pitchParts = [pitch];
       this.field = LighthouseField.build(this.scene, hx, hy);
 
-      // Goal frames + nets (7.32 x 2.44 m, 2 m deep).
+      // Goal frames + nets (Law 1: 7.32 x 2.44 m; 2 m deep).
       const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
       const netMat = new THREE.MeshBasicMaterial({
         color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 });
       for (const sign of [-1, 1]) {
         const gx = sign * hx;
-        for (const gy of [-3.66, 3.66]) {
+        for (const gy of [-L.goalHalfWidth, L.goalHalfWidth]) {
           const post = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.06, 0.06, 2.44, 8), postMat);
-          post.position.set(gx, 1.22, gy);
+            new THREE.CylinderGeometry(0.06, 0.06, L.goalHeight, 8), postMat);
+          post.position.set(gx, L.goalHeight / 2, gy);
           post.castShadow = true;
           this.scene.add(post);
           this.pitchParts.push(post);
         }
         const bar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.06, 0.06, 7.44, 8), postMat);
+          new THREE.CylinderGeometry(0.06, 0.06, 2 * L.goalHalfWidth + 0.12, 8), postMat);
         bar.rotation.x = Math.PI / 2;
-        bar.position.set(gx, 2.44, 0);
+        bar.position.set(gx, L.goalHeight, 0);
         bar.castShadow = true;
         this.scene.add(bar);
         this.pitchParts.push(bar);
         const net = new THREE.Mesh(
-          new THREE.BoxGeometry(2, 2.44, 7.32, 4, 6, 14), netMat);
-        net.position.set(gx + sign * 1, 1.22, 0);
+          new THREE.BoxGeometry(2, L.goalHeight, 2 * L.goalHalfWidth, 4, 6, 14), netMat);
+        net.position.set(gx + sign * 1, L.goalHeight / 2, 0);
         this.scene.add(net);
         this.pitchParts.push(net);
       }

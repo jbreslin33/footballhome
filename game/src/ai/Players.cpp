@@ -50,7 +50,7 @@ bool keeperClaims(std::uint8_t slot, const PlayerCtx& c) {
     if (!fr.live || slot >= fr.tick.size() || fr.tick[slot] < 0) return false;
     const math::Vec2 at = fr.at[slot];
     const Fixed64 sg = c.team.team == 0 ? Fixed64::one() : -Fixed64::one();   // +1 attacks +x: our goal at -x
-    if ((at.x * sg) > -(w.pitchHalfX() - Fixed64::fromFraction(33, 2)) || math::fx_abs(at.y) > Fixed64::fromFraction(2016, 100)) return false;
+    if ((at.x * sg) > -(w.pitchHalfX() - w.pitch().penaltyAreaDepth()) || math::fx_abs(at.y) > w.pitch().penaltyAreaHalfWidth()) return false;
     const int theirs = fr.first[c.team.team ^ 1];
     return theirs < 0 || fr.tick[theirs] < 0 || fr.tick[slot] <= fr.tick[theirs] + P.keeper_claim_margin;
 }

@@ -33,6 +33,9 @@ struct HelloFrame {
     std::uint8_t  slot_count = 0;
     math::Fixed64 pitch_half_x{};     // pitch half-extents, metres
     math::Fixed64 pitch_half_y{};
+    // 2.4 (mig 5370): Law 1's markings, so the client draws the pitch the engine plays on.
+    math::Fixed64 goal_half_width{}, goal_height{}, goal_area_depth{}, penalty_area_depth{},
+                  penalty_mark{}, penalty_arc_radius{}, centre_circle_radius{}, corner_arc_radius{};
 };
 
 struct GoodbyeFrame {

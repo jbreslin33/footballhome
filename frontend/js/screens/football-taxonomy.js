@@ -50,7 +50,7 @@ class FootballTaxonomyScreen extends Screen {
     super(navigation, auth);
     this.data = null;
     this.error = false;
-    this.tab = 'principles';
+    this.tab = 'map';   // 12/03: the map is the front page (mig 5265)
     this.moment = '';       // '' = every moment
     this.reach = 'all';     // all | played | placed | job | named
     this.kind = '';         // '' | behaviour | style | call (game_concepts.kind, mig 5026/5029)
@@ -217,6 +217,8 @@ class FootballTaxonomyScreen extends Screen {
         .tx-list ul { padding-left: 18px; }
         .tx-dim { opacity:0.7; }
         .tx-card { cursor:pointer; }
+        .tx-map { display:grid; gap:5px; max-width:980px; }
+        .tx-maprow { padding:7px 10px; }
         .tx-grid-compact { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap:4px; }
         .tx-pcard { padding:5px 9px; font-size:0.86rem; line-height:1.3; }
         .tx-pcard .tx-title { font-weight:600; }
@@ -428,12 +430,12 @@ class FootballTaxonomyScreen extends Screen {
     // the others, each to be played by the engine): one flat row, no groups. Defending lives in Concepts (out of possession).
     if (this.tab === 'defending') { this.tab = 'concepts'; this.moment = 'out_of_possession'; if (this.defView === 'concepts') this.defView = 'catalogue'; }
     if (this.tab === 'more') this.tab = 'roles';
-    const entities = ['sources', 'principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
+    const entities = ['map', 'sources', 'principles', 'concepts', 'styles', 'models', 'formations', 'roles', 'laws', 'techniques', 'ratings', 'learning',
                       'clubs', 'managers', 'players', 'machines', 'classes', 'engine', 'measures'];
     const unsynced = d.sync && d.sync.checked_at && !d.sync.in_sync;
     // how many of each entity there are (owner 11/30: "every pill should show number of things in there")
     const P = d.people || {};
-    const count = { sources: (d.all_sources || []).length, principles: (d.play_principles || []).length, concepts: (d.concepts || []).length, styles: (d.styles || []).length,
+    const count = { map: (d.map || []).length, sources: (d.all_sources || []).length, principles: (d.play_principles || []).length, concepts: (d.concepts || []).length, styles: (d.styles || []).length,
                     models: (d.game_models || []).length, formations: (d.formation_families || []).length, roles: (d.roles || []).length,
                     laws: (d.laws || []).length, techniques: (d.techniques || []).filter(t => t.node === 'technique').length,
                     ratings: (d.attributes || []).length, learning: (() => { let n = 0; while (n < 40 && this._t(`lm_s${n + 1}_h`)) n++; return n || null; })(), clubs: (P.clubs || []).length, managers: (P.spells || []).length,
@@ -441,7 +443,8 @@ class FootballTaxonomyScreen extends Screen {
                     engine: (d.behaviours || []).length, measures: (d.measures || []).length };
     const tabs = `<div class="tx-pills">${entities.map(k => `<button type="button" class="tx-pill ${this.tab === k ? 'on' : ''}" data-tx="tab" data-v="${k}">${esc(this._t('tab_' + k) + (k === 'engine' && unsynced ? ' ⚠' : ''))}${count[k] != null ? `<span class="n">${count[k]}</span>` : ''}</button>`).join('')}</div>`;
     let body = '';
-    if (this.tab === 'principles') body = this._principlesHtml(esc);
+    if (this.tab === 'map') body = this._mapHtml(esc);
+    else if (this.tab === 'principles') body = this._principlesHtml(esc);
     else if (this.tab === 'formations') body = this._formationsHtml(esc);
     else if (this.tab === 'styles') body = this._stylesHtml(esc);
     else if (this.tab === 'models') body = this._modelsHtml(esc);
@@ -1264,6 +1267,20 @@ class FootballTaxonomyScreen extends Screen {
   // "list the most popular principles sorted by pop" · "decide based on popularity or we can over ride".
   // Every source's principle in its own words → the common ground it is (same / part of / overlaps) →
   // popularity = sources that name it, schools = lineage roots. Sorted by popularity (the server's order).
+  // 🗺 The map (mig 5265, owner 12/03: "make the map in db. then i can view on fh page" · "then we can debate the live map"):
+  // every category of football, one row each, counted live by game_taxonomy_map() — listed / built in the engine / measured.
+  _mapHtml(esc) {
+    const M = this.data.map || [];
+    const num = (v, tier) => v == null ? '' : `<span class="tx-chip">${esc(String(v))} ${esc(this._t(tier))}</span>`;
+    return `<div class="tx-dim" style="font-size:0.82rem; margin:8px 0; max-width:75ch;">${esc(this._t('map_intro'))}</div><div class="tx-map">`
+      + M.map((c, i) => `<div class="tx-card tx-maprow" data-reach="${c.built ? 'played' : c.listed ? 'job' : 'named'}"${c.tab ? ` data-tx="tab" data-v="${esc(c.tab)}"` : ''}>
+          <div><span class="tx-title">${i + 1}. ${esc(c.title)}</span> ${num(c.listed, 'map_listed')} ${num(c.built, 'map_built')} ${num(c.measured, 'map_measured')}</div>
+          <div style="font-size:0.82rem; margin-top:2px;">${esc(c.definition)}${c.examples ? ` <span class="tx-dim">${esc(this._t('map_examples'))} ${esc(c.examples)}</span>` : ''}</div>
+          <div class="tx-dim" style="font-size:0.78rem; margin-top:2px;">${esc(this._t('map_holds'))}: ${esc(c.holds)}${c.built_means ? ` · ${esc(this._t('map_built'))} = ${esc(c.built_means)}` : ''}</div>
+          ${c.gap ? `<div style="font-size:0.78rem; margin-top:2px; color:#f59e0b;">${esc(this._t('map_gap'))}: ${esc(c.gap)}</div>` : ''}</div>`).join('')
+      + `</div>`;
+  }
+
   _principlesHtml(esc) {
     const d = this.data, all = d.play_principles || [];
     const levels = ['all', 'general', 'operational', 'fundamental', 'sub'];
@@ -1617,9 +1634,25 @@ class FootballTaxonomyScreen extends Screen {
   }
 
   // ── 📏 Roles · measures · Laws · placement rules ──────────────────────
+  // ⚖️ Each Law: its status in the engine, the numbers it sets (game_law_measures, mig 5370 — Law 1 is what core::Pitch
+  // reads) and the judgements inside it (cue → call, who makes it).
   _lawsHtml(esc) {
-    const list = (rows, f) => `<ul class="tx-list">${(rows || []).map(r => `<li>${f(r)}</li>`).join('')}</ul>`;
-    return list(this.data.laws, r => `<strong>${esc(r.number)}</strong> ${esc(r.title)}${r.summary ? ` <span class="tx-dim">— ${esc(r.summary)}</span>` : ''}`);
+    const badge = (on, txt) => `<span class="df-badge ${on === true ? 'on' : on === false ? 'none' : 'off'}">${esc(txt)}</span>`;
+    const st = { wired: true, partial: null, teaching: false };
+    const num = (v) => (+v).toString();
+    return `<ul class="tx-list">${(this.data.laws || []).map(l => {
+      const M = l.measures || [], J = l.judgements || [];
+      return `<li><strong>${esc(l.number)}</strong> ${esc(l.title)} ${badge(st[l.status], this._t('law_status_' + l.status))}`
+        + (l.summary ? ` <span class="tx-dim">— ${esc(l.summary)}</span>` : '')
+        + (M.length ? `<div class="tx-h" style="margin-top:6px;">${esc(this._t('law_measures'))}</div><ul class="tx-list">${M.map(m =>
+            `<li><strong>${esc(m.title)}</strong> ${esc(num(m.value))} ${esc(m.unit)} ${badge(m.in_engine, this._t(m.in_engine ? 'law_in_engine' : 'law_dictionary'))}`
+            + (m.min != null || m.max != null ? ` <span class="tx-dim">${esc(this._t('law_range'))} ${esc(m.min != null ? num(m.min) : '…')}–${esc(m.max != null ? num(m.max) : '…')} ${esc(m.unit)}</span>` : '')
+            + `<div class="tx-dim" style="font-size:0.8rem;">${esc(m.what)}</div></li>`).join('')}</ul>` : '')
+        + (J.length ? `<div class="tx-h" style="margin-top:6px;">${esc(this._t('law_judgements'))}</div><ul class="tx-list">${J.map(j =>
+            `<li><strong>${esc(j.title)}</strong> ${badge(j.status === 'wired', this._t('law_status_' + (j.status === 'wired' ? 'wired' : 'teaching')))}`
+            + ` <span class="tx-dim">— ${esc(this._t('law_by_' + j.made_by))}</span><div class="tx-dim" style="font-size:0.8rem;">${esc(j.cue_call)}</div></li>`).join('')}</ul>` : '')
+        + `</li>`;
+    }).join('')}</ul>`;
   }
   _rolesHtml(esc) {
     const d = this.data, list = (rows, f) => `<ul class="tx-list">${(rows || []).map(r => `<li>${f(r)}</li>`).join('')}</ul>`;

@@ -67,8 +67,20 @@
     return frames;
   }
 
-  function decodeHello(view, at) {
+  // Law 1's markings (metres): the engine sends its own on HELLO 2.4 (core::Pitch, game_law_measures, mig 5370);
+  // these are the Law's numbers, for an older server or a page drawn with no match.
+  const LAW1 = { goalHalfWidth: 3.66, goalHeight: 2.44, goalAreaDepth: 5.5, penaltyAreaDepth: 16.5,
+                 penaltyMark: 11, penaltyArcRadius: 9.15, centreCircleRadius: 9.15, cornerArcRadius: 1 };
+  function law1Of(hello) { return (hello && hello.law1) || LAW1; }
+
+  function decodeHello(view, at, len) {
+    const law1 = len >= 94 ? {
+      goalHalfWidth: fx(view, at + 30), goalHeight: fx(view, at + 38), goalAreaDepth: fx(view, at + 46),
+      penaltyAreaDepth: fx(view, at + 54), penaltyMark: fx(view, at + 62), penaltyArcRadius: fx(view, at + 70),
+      centreCircleRadius: fx(view, at + 78), cornerArcRadius: fx(view, at + 86),
+    } : LAW1;
     return {
+      law1,
       major: view.getUint8(at),
       minor: view.getUint8(at + 1),
       patch: view.getUint8(at + 2),
@@ -407,6 +419,7 @@
     encodeBrainWatch,
     decodeFrame,
     decodeHello,
+    law1Of,
     decodeSnapshot,
     decodeEvent,
     encodeClaim,

@@ -140,7 +140,6 @@ void Brain::setModelParams(const core::ModelParams& p) {
     restart_play_.drop_law_m = p.fixed("physics.restart.drop_law_m", 4000);   // Law 8
     contest_full_ = p.fixed("physics.block.contest_full_pace", 1000).raw > 0;   // §8.256
     contest_brake_ = p.fixed("physics.block.contest_brake", 1000).raw > 0;   // §8.258
-    restart_play_.penalty_arc_m = p.fixed("physics.restart.penalty_arc_m", 9150);
     arrive_decel_ = p.fixed("physics.body.arrive_decel_mps2", 4500);
     arrive_through_ = p.fixed("physics.body.arrive_through_mps", 3000);
     track_ball_m_ = p.fixed("physics.receive.track_m", 3000);   // G5.58: 0 = off
@@ -757,8 +756,8 @@ void Brain::penaltyPlaces(SlotIndex slot, const World& world, Orders& o) const {
     }
     if (team == world.restartTeam() && restartTaker(world, team) == slot) return;
     const auto& me = world.player(slot);
-    // Outside the area and the arc: the mark (11 m) + the arc's radius + a stride.
-    const Fixed64 line = half_x_ - (Fixed64::fromInt(11) + restart_play_.penalty_arc_m + Fixed64::fromFraction(17, 20));
+    // Outside the area and the arc (Law 14): the mark + the arc's radius (Law 1) + a stride.
+    const Fixed64 line = half_x_ - (world.pitch().penaltyMarkDistance() + world.pitch().penaltyArcRadius() + Fixed64::fromFraction(17, 20));
     const bool aimed = o.target.x.raw != 0 || o.target.y.raw != 0;
     Vec2 t = aimed ? o.target : Vec2{me.pos.x, me.pos.y};
     if (t.x * end > line) t.x = line * end;
@@ -799,8 +798,8 @@ bool Brain::fkIntoBox(const World& world) const {
     const Vec3& sp = world.restartSpot();
     const Fixed64 end = team == 0 ? Fixed64::one() : -Fixed64::one();
     const Fixed64 d = half_x_ - sp.x * end;
-    const int a = d < Fixed64::fromInt(25) ? 0 : d < Fixed64::fromInt(35) ? 1 : d < Fixed64::fromFraction(105, 2) ? 2 : 3;
-    const int w = math::fx_abs(sp.y) >= Fixed64::fromFraction(2016, 100) ? 1 : 0;
+    const int a = d < Fixed64::fromInt(25) ? 0 : d < Fixed64::fromInt(35) ? 1 : d < half_x_ ? 2 : 3;   // 35 m to halfway
+    const int w = math::fx_abs(sp.y) >= world.pitch().penaltyAreaHalfWidth() ? 1 : 0;
     const std::uint64_t key = static_cast<std::uint64_t>(sp.x.raw) * 0x9E3779B97F4A7C15ull ^ static_cast<std::uint64_t>(sp.y.raw);
     const Fixed64 u = (core::detNoise(match_seed_, key, team, 41) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
     return u < restart_play_.fk_box[a][w];
@@ -826,8 +825,8 @@ bool Brain::setPieceShape(SlotIndex slot, const World& world, Orders& out) const
     const Fixed64 end = rt == 0 ? Fixed64::one() : -Fixed64::one();
     const Fixed64 d = half_x_ - sp.x * end;
     const bool fk = (k == core::MatchEventType::FreeKick || k == core::MatchEventType::Offside) && d >= Fixed64::fromInt(18) &&
-                    d < Fixed64::fromFraction(105, 2) &&
-                    (fkIntoBox(world) || (d < Fixed64::fromInt(25) && math::fx_abs(sp.y) < Fixed64::fromFraction(2016, 100)));   // G5.184: central within 25 m, a shot or a ball in — the wall and the box line are set
+                    d < half_x_ &&
+                    (fkIntoBox(world) || (d < Fixed64::fromInt(25) && math::fx_abs(sp.y) < world.pitch().penaltyAreaHalfWidth()));   // G5.184: central within 25 m, a shot or a ball in — the wall and the box line are set
     if (!corner && !fk) return false;
     if (taker < 0) taker = restartTaker(world, rt);
     if (static_cast<int>(slot) == taker) return false;
@@ -900,7 +899,7 @@ void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, b
 bool Brain::boxDelivery(SlotIndex slot, const World& world, Orders& out, Fixed64 end, Vec2 sp) const {
     const auto& me = world.player(slot);
     const std::uint8_t team = setup_.team_of_slot[slot];
-    Vec2 at{end * (half_x_ - Fixed64::fromInt(11)), Fixed64::zero()};
+    Vec2 at{end * (half_x_ - world.pitch().penaltyMarkDistance()), Fixed64::zero()};
     int best = -1;
     Fixed64 bf{};
     for (SlotIndex i = 0; i < world.playerCount(); ++i) {
@@ -968,8 +967,8 @@ void Brain::outOfTheirBox(SlotIndex slot, const World& world, Orders& o) const {
     const auto& ball = world.ball();
     const auto& me = world.player(slot);
     const Fixed64 end = ball.pos.x.raw < 0 ? -Fixed64::one() : Fixed64::one();   // the kicker's goal
-    const Fixed64 line = half_x_ - Fixed64::fromFraction(35, 2);                 // 16.5 m + a metre
-    const Fixed64 box_y = Fixed64::fromFraction(2116, 100);                      // 20.16 m + a metre
+    const Fixed64 line = half_x_ - (world.pitch().penaltyAreaDepth() + Fixed64::one());   // the penalty area (Law 1) + a metre
+    const Fixed64 box_y = world.pitch().penaltyAreaHalfWidth() + Fixed64::one();
     auto inside = [&](const Vec2& p) { return p.x * end > line && math::fx_abs(p.y) < box_y; };
     const bool aimed = o.target.x.raw != 0 || o.target.y.raw != 0;
     Vec2 t = aimed ? o.target : Vec2{me.pos.x, me.pos.y};

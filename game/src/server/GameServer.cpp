@@ -27,10 +27,9 @@ GameServer::GameServer(Config cfg, INetworkTransport& transport)
     : cfg_{cfg},
       transport_{transport},
       world_{cfg.slot_count, Fixed64::fromInt(cfg.max_speed_mps),
-             Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg.pitch_half_y),
-             cfg.half_length_ticks},
+             core::Pitch{cfg.model_params}, cfg.half_length_ticks},   // Law 1 from the DB rows (mig 5370)
       brain_{ai::TeamSetup::splitHalves(cfg.slot_count),
-             Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg.pitch_half_y),
+             world_.pitchHalfX(), world_.pitchHalfY(),
              cfg.formation_home, cfg.formation_away} {
     transport_.setOnConnect(
         [this](ClientId id, const auth::JwtClaims& c) { onConnect(id, c); });
@@ -235,10 +234,9 @@ void GameServer::startMatch() {
     applyPieces(brain_params);   // mig 5125: the pieces each man does not hold (none = everyone holds everything)
     applyTechniqueEffects(brain_params);   // R3 (11/30): each passer's risk from his technique ratings (no effect rows = ×1)
     world_ = core::World{cfg_.slot_count, Fixed64::fromInt(cfg_.max_speed_mps),
-                         Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
-                         cfg_.half_length_ticks};
+                         core::Pitch{cfg_.model_params}, cfg_.half_length_ticks};   // Law 1 (mig 5370)
     brain_ = ai::Brain{ai::TeamSetup::splitHalves(cfg_.slot_count),
-                       Fixed64::fromFraction(105, 2), Fixed64::fromInt(cfg_.pitch_half_y),
+                       world_.pitchHalfX(), world_.pitchHalfY(),
                        form_home, form_away};
     world_.setLocomotion(core::Locomotion(cfg_.model_params));   // G4.51
     world_.setFootsteps(core::Footsteps(cfg_.model_params));     // G5.77
@@ -376,8 +374,13 @@ void GameServer::onConnect(ClientId id, const auth::JwtClaims& claims) {
     hello.capabilities = kCapPlayer | kCapSpectator |
                          (admin ? kCapAdmin : 0);
     hello.slot_count = cfg_.slot_count;
-    hello.pitch_half_x = Fixed64::fromFraction(105, 2);  // 52.5 m
-    hello.pitch_half_y = Fixed64::fromInt(cfg_.pitch_half_y);
+    hello.pitch_half_x = world_.pitchHalfX();   // Law 1 (mig 5370)
+    hello.pitch_half_y = world_.pitchHalfY();
+    {   const core::Pitch& pc = world_.pitch();   // 2.4: Law 1's markings
+        hello.goal_half_width = pc.goalHalfWidth(); hello.goal_height = pc.goalHeight();
+        hello.goal_area_depth = pc.goalAreaDepth(); hello.penalty_area_depth = pc.penaltyAreaDepth();
+        hello.penalty_mark = pc.penaltyMarkDistance(); hello.penalty_arc_radius = pc.penaltyArcRadius();
+        hello.centre_circle_radius = pc.centreCircleRadius(); hello.corner_arc_radius = pc.cornerArcRadius(); }
 
     const Bytes frame = encodeFrame(FrameType::Hello, encodeHello(hello));
     transport_.send(id, frame);
@@ -866,7 +869,7 @@ void GameServer::applyOrders(std::uint8_t slot, const ai::Orders& o) {
 // shape and plays it. Silent: nothing goes to clients until the room is shown.
 void GameServer::practiceStart() {
     const std::uint8_t team = cfg_.goal_kick_team & 1;
-    const Fixed64 gx = world_.pitchHalfX() - Fixed64::fromFraction(11, 2);   // the goal area's front edge
+    const Fixed64 gx = world_.pitchHalfX() - world_.pitch().goalAreaDepth();   // the goal area's front edge (Law 1)
     world_.setDeadBall(core::MatchEventType::GoalKick, team, math::Vec3{team == 0 ? -gx : gx, Fixed64::zero(), Fixed64::zero()});
     last_orders_.assign(cfg_.slot_count, ai::Orders{});
     for (std::uint32_t t = 0; t < cfg_.practice_preroll_ticks; ++t) {

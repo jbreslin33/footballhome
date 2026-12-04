@@ -38,7 +38,7 @@ Fixed64 runToward(const World& world, SlotIndex slot, const Vec2& at, Fixed64 t)
 Fixed64 chanceQuality(const World& world, const std::vector<std::uint8_t>& team_of_slot,
                       SlotIndex shooter, const Vec2& goal) {
     FH_BEHAVIOUR(read_chance_quality);
-    const Fixed64 half_w = Fixed64::fromFraction(732, 200);
+    const Fixed64 half_w = world.pitch().goalHalfWidth();
     const auto& me = world.player(shooter);
     const Vec2 s{me.pos.x, me.pos.y};
     const Vec2 p1{goal.x, -half_w}, p2{goal.x, half_w};
@@ -153,8 +153,8 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
                              Fixed64::fromInt(world.skillOf(i).perception_delay_ticks) * core::kTickDt;
         react[i] = full > since ? full - since : Fixed64::zero();
     }
-    const Fixed64 box_x = half_x_ - Fixed64::fromFraction(33, 2);   // 16.5 m
-    const Fixed64 box_y = Fixed64::fromFraction(2016, 100);          // 20.16 m
+    const Fixed64 box_x = half_x_ - world.pitch().penaltyAreaDepth();   // Law 1: the penalty area
+    const Fixed64 box_y = world.pitch().penaltyAreaHalfWidth();
     const std::uint32_t flagged = rb.offside ? world.offsideMask() : 0u;
     const std::uint8_t flag_team = rb.offside ? world.offsideTeam() : std::uint8_t{0xFF};
     Vec3 pos = rb.pos, vel = rb.vel;

@@ -70,7 +70,6 @@ constexpr int kLoneNearDm[3][PossessionParams::kYBins] = {
 constexpr int kLoneFarDm[3][PossessionParams::kYBins] = {
     {-67, -50, -52, -71, -48, -37, -48, -47}, {-96, -86, -80, -53, -63, -54, -62, -51}, {-59, -57, -43, -44, -35, -31, -40, -31}};
 const char* const kRoleKey[kRoleCount] = {"cb", "fb", "dm", "am", "wide", "st"};
-const Fixed64 kGoalHalfW = Fixed64::fromFraction(366, 100);   // Law 1: 7.32 m
 
 // G5.37 (§8.135): where real unblocked shots crossed the goal line, by distance
 // band (0-12 / 12-18 / 18-25 / 25+ m): permille per cell, lateral metres from the
@@ -91,11 +90,11 @@ const Fixed64 kSoftPass = Fixed64::fromInt(14);                // ShortPass insi
 Vec2 v2(const Vec3& p) { return Vec2{p.x, p.y}; }
 
 // The pass policy's zones: metres from THEIR line in 0-18 / 18-35 / 35-52 /
-// 52-70 / 70+ × centre (|y| < 20.16, the box's width) or wide.
-int zoneOf(Fixed64 hx, const Vec2& p, Fixed64 sg) {
-    const Fixed64 d = hx - p.x * sg;
+// 52-70 / 70+ × centre (inside the penalty area's width, Law 1) or wide.
+int zoneOf(const core::Pitch& pitch, const Vec2& p, Fixed64 sg) {
+    const Fixed64 d = pitch.halfX() - p.x * sg;
     const int b = d < Fixed64::fromInt(18) ? 0 : d < Fixed64::fromInt(35) ? 1 : d < Fixed64::fromInt(52) ? 2 : d < Fixed64::fromInt(70) ? 3 : 4;
-    return b * 2 + (math::fx_abs(p.y) < Fixed64::fromFraction(2016, 100) ? 0 : 1);
+    return b * 2 + (math::fx_abs(p.y) < pitch.penaltyAreaHalfWidth() ? 0 : 1);
 }
 
 int theirKeeper(const PlayerCtx& c, std::uint8_t team) {
@@ -155,7 +154,7 @@ Vec2 carryDir(const PlayerView& v, const PlayerCtx& c, const Vec2& sp, const Vec
     FH_BEHAVIOUR(poss_carry_pressed_line);
     bool pressed_line = P.line_press_m.raw > 0 && near >= 0 && nd < P.line_press_m * P.line_press_m;
     bool cone = near >= 0 && nd < Fixed64::fromInt(9);
-    int zl = zoneOf(w.pitchHalfX(), sp, v.sg);
+    int zl = zoneOf(w.pitch(), sp, v.sg);
     if (P.line_latch) {   // G5.132 (§8.233): as at his spell's first call
         FH_BEHAVIOUR(poss_carry_line_latch);
         auto& L = c.poss.lineLatch(v.slot);
@@ -256,8 +255,8 @@ public:
             const int db = dgoal < Fixed64::fromInt(12) ? 0 : dgoal < Fixed64::fromInt(18) ? 1
                          : dgoal < Fixed64::fromInt(25) ? 2 : dgoal < Fixed64::fromInt(35) ? 3 : -1;
             if (db >= 0) {
-                const Fixed64 a1 = math::fx_atan2(-kGoalHalfW - sp.y, goal.x - sp.x);
-                const Fixed64 a2 = math::fx_atan2(kGoalHalfW - sp.y, goal.x - sp.x);
+                const Fixed64 a1 = math::fx_atan2(-w.pitch().goalHalfWidth() - sp.y, goal.x - sp.x);
+                const Fixed64 a2 = math::fx_atan2(w.pitch().goalHalfWidth() - sp.y, goal.x - sp.x);
                 const Fixed64 ang = math::fx_abs(a2 - a1);
                 const int ab = ang < Fixed64::fromFraction(1, 4) ? 0 : ang < Fixed64::fromFraction(1, 2) ? 1 : 2;
                 const Fixed64 u = (core::detNoise(v.match_seed, w.ownedAtTick(), v.slot, 40) + Fixed64::one()) *
@@ -344,7 +343,7 @@ public:
         if (!v.keeper && P.clear_on) {
             FH_BEHAVIOUR(poss_clear_danger);
             const Fixed64 ay = math::fx_abs(sp.y);
-            const int cz = own_end < Fixed64::fromFraction(165, 10) && ay < Fixed64::fromFraction(2016, 100) ? 0
+            const int cz = own_end < w.pitch().penaltyAreaDepth() && ay < w.pitch().penaltyAreaHalfWidth() ? 0
                          : own_end < Fixed64::fromInt(35) ? 1 : own_end < Fixed64::fromInt(70) ? 2 : 3;
             Fixed64 nd2 = Fixed64::fromInt(10000);
             int crowd[2] = {0, 0};   // their outfielders on each side of the middle
@@ -371,12 +370,12 @@ public:
                 if (P.clear_out) {   // G5.188 (§8.294): out at the real share by his spot — behind his own line wide of the post, or over his touchline
                     FH_BEHAVIOUR(poss_clear_out_of_play);
                     const int a = own_end < Fixed64::fromInt(6) ? 0 : own_end < Fixed64::fromInt(18) ? 1 : own_end < Fixed64::fromInt(35) ? 2 : 3;
-                    const int wd = ay < Fixed64::fromFraction(2016, 100) ? 0 : 1;
+                    const int wd = ay < w.pitch().penaltyAreaHalfWidth() ? 0 : 1;
                     const Fixed64 uo = (core::detNoise(v.match_seed, w.ownedAtTick(), v.slot, 91) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
                     const Fixed64 u2 = (core::detNoise(v.match_seed, w.ownedAtTick(), v.slot, 92) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
                     const Fixed64 side = sp.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();
                     if (uo < P.clear_out_corner[a][wd])
-                        o.target = Vec2{-v.sg * (hx + Fixed64::fromInt(2)), side * (Fixed64::fromFraction(366, 100) + Fixed64::one() + Fixed64::fromInt(12) * u2)};
+                        o.target = Vec2{-v.sg * (hx + Fixed64::fromInt(2)), side * (w.pitch().goalHalfWidth() + Fixed64::one() + Fixed64::fromInt(12) * u2)};
                     else if (uo < P.clear_out_corner[a][wd] + P.clear_out_throw[a][wd])
                         o.target = Vec2{(sp.x * v.sg + Fixed64::fromInt(5) + Fixed64::fromInt(20) * u2) * v.sg, side * (hy + Fixed64::fromInt(3))};
                     else
@@ -396,7 +395,7 @@ public:
         // split among the mates standing there; only passes the race read says
         // we win (ground, else lofted) stay in; one roll for the spell picks.
         FH_BEHAVIOUR(poss_pass_zone_policy);
-        const int oz = zoneOf(hx, sp, v.sg);
+        const int oz = zoneOf(w.pitch(), sp, v.sg);
         const bool diag_mid = depth >= P.diag_lo && depth < P.diag_hi;   // §8.284 diag (G5.210: band by param, default 35-70)
         int in_zone[10] = {};
         // G5.74 (§8.175): a zone's share is split among the mates standing there by e^(-d/lambda),
@@ -426,7 +425,7 @@ public:
         for (std::uint8_t j = 0; j < w.playerCount() && j < 32; ++j)
             if (j != v.slot && c.team_of_slot[j] == v.team && !(gk_own && w.isKeeper(j))) {
                 const Vec2 to = v2(w.player(j).pos);
-                const int ez = zoneOf(hx, to, v.sg);
+                const int ez = zoneOf(w.pitch(), to, v.sg);
                 ++in_zone[ez];
                 pick[j] = lam.raw > 0 ? math::fx_exp_neg(math::length(Vec2{to.x - sp.x, to.y - sp.y}) / lam) : Fixed64::one();
                 pick_hi[j] = pick[j];
@@ -492,7 +491,7 @@ public:
             const Vec2 to = v2(m.pos);
             const Fixed64 d = math::length(Vec2{to.x - sp.x, to.y - sp.y});
             if (d < P.pass_min_m) { FH_BEHAVIOUR(poss_pass_min_length); continue; }
-            const int ez = zoneOf(hx, to, v.sg), wi = wingIx(ez, to);
+            const int ez = zoneOf(w.pitch(), to, v.sg), wi = wingIx(ez, to);
             Fixed64 w0 = is_gk ? (P.gk_share[gkb].raw > 0 ? Fixed64::one() : Fixed64{})
                              : zsum[wi].raw > 0 && j < 32 ? P.pass_to[oz][ez] * P.pass_kappa[oz][ez] * wingShare(ez, wi) * pick[j] / zsum[wi] : Fixed64{};
             if (w0.raw <= 0) continue;
@@ -577,7 +576,7 @@ public:
                     if (own_end < Fixed64::fromInt(35) && d >= Fixed64::fromInt(30)) {
                         FH_BEHAVIOUR(poss_long_ball_own_side);
                         const Fixed64 ay0 = math::fx_abs(sp.y), ye = sp.y.raw >= 0 ? lf.at.y : -lf.at.y;
-                        const Fixed64 wl = Fixed64::fromFraction(2016, 100), cl = Fixed64::fromInt(7);
+                        const Fixed64 wl = w.pitch().penaltyAreaHalfWidth(), cl = Fixed64::fromInt(7);
                         const int kb = ay0 < Fixed64::fromInt(10) ? 0 : ay0 < wl ? 1 : 2;
                         const int ln = ye >= wl ? 0 : ye >= cl ? 1 : ye > -cl ? 2 : ye > -wl ? 3 : 4;
                         hw = hw * P.long_lane[kb][ln];
@@ -707,7 +706,7 @@ public:
                     const Fixed64 yd = Fixed64::fromFraction(9144, 10000);   // StatsBomb units are yards
                     const Fixed64 depth = (Fixed64::fromInt(3 * cd) + Fixed64::fromInt(3) * u01(8)) * yd;
                     // across, + toward his side: near 3.66-15 yd, middle -3.66..3.66, far -15..-3.66 (the box's half-width ~20)
-                    const Fixed64 lo = cq == 0 ? Fixed64::fromFraction(366, 100) : cq == 1 ? -Fixed64::fromFraction(366, 100) : -Fixed64::fromInt(15);
+                    const Fixed64 lo = cq == 0 ? Fixed64::fromFraction(366, 100) : cq == 1 ? -Fixed64::fromFraction(366, 100) : -Fixed64::fromInt(15);   // StatsBomb bin edges (yd), not Law 1
                     const Fixed64 wd = cq == 1 ? Fixed64::fromFraction(732, 100) : Fixed64::fromFraction(1134, 100);
                     const Fixed64 lat = (lo + wd * u01(9)) * yd;
                     at = Vec2{(hx - depth) * v.sg, side * lat};
@@ -733,7 +732,7 @@ public:
                         if (j == v.slot || c.team_of_slot[j] != v.team || w.isKeeper(j)) continue;
                         const auto& mj = w.player(j);
                         const Vec2 pr{mj.pos.x + mj.vel.x * P.space_lead_s, mj.pos.y + mj.vel.y * P.space_lead_s};
-                        if (zoneOf(hx, pr, v.sg) != ez || (pr.x - sp.x) * v.sg < Fixed64::fromInt(3)) continue;
+                        if (zoneOf(w.pitch(), pr, v.sg) != ez || (pr.x - sp.x) * v.sg < Fixed64::fromInt(3)) continue;
                         if (math::fx_abs(pr.y) > w.pitchHalfY() - Fixed64::fromInt(2) || hx - pr.x * v.sg < Fixed64::fromInt(2)) continue;
                         const int mg = margin(pr);
                         if (mg > bm) { bm = mg; at = pr; }
@@ -839,10 +838,10 @@ public:
             if (diag_mid) {   // §8.284 diag: the band chosen (to feet), or another kind
                 auto& pd = c.poss.passDiagMut(); ++pd.dec;
                 for (int z = 0; z < 10; ++z) { if (in_zone[z]) ++pd.zhas[z]; pd.zreal[z] += P.pass_to[oz][z].raw >> 8; }   // §8.300
-                if (ch.j >= 0) ++pd.zch[zoneOf(hx, v2(w.player(static_cast<std::uint8_t>(ch.j)).pos), v.sg)];
+                if (ch.j >= 0) ++pd.zch[zoneOf(w.pitch(), v2(w.player(static_cast<std::uint8_t>(ch.j)).pos), v.sg)];
                 ++pd.od_dec[oz];   // §8.354
                 for (int z = 0; z < 10; ++z) { pd.od_has[oz][z] += in_zone[z] > 0; pd.od_tab[oz][z] += P.pass_to[oz][z].raw >> 8; if (in_zone[z] > 0) pd.od_tk[oz][z] += (P.pass_to[oz][z] * P.pass_kappa[oz][z]).raw >> 8; }
-                if (ch.j >= 0 && !ch.behind && !ch.space) ++pd.od_ch[oz][zoneOf(hx, v2(w.player(static_cast<std::uint8_t>(ch.j)).pos), v.sg)];
+                if (ch.j >= 0 && !ch.behind && !ch.space) ++pd.od_ch[oz][zoneOf(w.pitch(), v2(w.player(static_cast<std::uint8_t>(ch.j)).pos), v.sg)];
                 if (!ch.behind && !ch.space && ch.j >= 0) { const Fixed64 dl = math::length(Vec2{w.player(static_cast<std::uint8_t>(ch.j)).pos.x - sp.x, w.player(static_cast<std::uint8_t>(ch.j)).pos.y - sp.y});
                     ++pd.chosen[std::min(5, static_cast<int>(dl.raw >> Fixed64::FRAC_BITS) / 10)]; } else ++pd.other;
             }
@@ -862,7 +861,7 @@ public:
                 o.move.move = carryDir(v, c, sp, goal);   // he carries it until the release
                 return true;
             }
-            const int ez = zoneOf(hx, v2(m.pos), v.sg);
+            const int ez = zoneOf(w.pitch(), v2(m.pos), v.sg);
             // A ball into the box from wide goes in the air at the real cross share;
             // any other pass lofted at the zone's real loft share, if the loft is safe.
             FH_BEHAVIOUR(poss_cross_to_man);
@@ -885,7 +884,7 @@ public:
             if (air) {
                 o.target = lf.at; o.carry_m = lf.carry_m; o.action = Action::LoftedKick;
                 o.pass_to = static_cast<std::uint8_t>(ch.j);
-                o.why = (crossed || (into_box && math::fx_abs(sp.y) >= Fixed64::fromFraction(2016, 100))) ? Why::Cross : Why::Pass;
+                o.why = (crossed || (into_box && math::fx_abs(sp.y) >= w.pitch().penaltyAreaHalfWidth())) ? Why::Cross : Why::Pass;
             } else {
                 o.target = v2(m.pos);
                 const Fixed64 d = math::length(Vec2{o.target.x - sp.x, o.target.y - sp.y});
@@ -1082,7 +1081,7 @@ public:
             const Fixed64 t = (me.pos.x - ball.pos.x) / ball.vel.x;
             if (t > Fixed64::zero() && t < Fixed64::fromFraction(6, 5)) {
                 const Vec2 p{me.pos.x, ball.pos.y + ball.vel.y * t};
-                if (math::fx_abs(p.y) < kGoalHalfW + Fixed64::fromInt(1)) {
+                if (math::fx_abs(p.y) < w.pitch().goalHalfWidth() + Fixed64::fromInt(1)) {
                     const Fixed64 gap = math::length(Vec2{p.x - me.pos.x, p.y - me.pos.y});
                     if (gap > runToward(w, v.slot, p, t) + w.keeperShotReach()) {
                         o.move.move = math::normalized(Vec2{p.x - me.pos.x, p.y - me.pos.y});
@@ -1215,7 +1214,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
     const Fixed64 tl = world.pitchHalfX() - at.x * sg;   // ball (or its man) metres off their line
     if (tl >= Fixed64::fromInt(52)) { clear(); return; }
     const int z = (tl < Fixed64::fromInt(18) ? 0 : tl < Fixed64::fromInt(35) ? 1 : 2) * 2 +
-                  (math::fx_abs(at.y) < Fixed64::fromFraction(2016, 100) ? 0 : 1);
+                  (math::fx_abs(at.y) < world.pitch().penaltyAreaHalfWidth() ? 0 : 1);
     const std::uint64_t now = world.tickCount();
     // G5.53 (§8.154): whether their line has dropped inside line_deep_m — real box
     // presence goes by it (ball 18-35 centre: 2.71 men with it, 0.15 without).
@@ -1249,7 +1248,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
             if (!((keep >> j) & 1u)) continue;
             const auto& q = world.player(j);
-            if (world.pitchHalfX() - q.pos.x * sg < Fixed64::fromInt(18) && math::fx_abs(q.pos.y) < Fixed64::fromFraction(2016, 100)) ++there;
+            if (world.pitchHalfX() - q.pos.x * sg < Fixed64::fromInt(18) && math::fx_abs(q.pos.y) < world.pitch().penaltyAreaHalfWidth()) ++there;
         }
         if (there > n) n = std::min(there, 4);
     }
@@ -2012,7 +2011,7 @@ Vec2 Possession::spot(const PlayerView& v, const core::World& world, const std::
     // 24.2 m off the centre line and 57.5 m off their line (DFL, benchmarks_tracking_deepwide.py): the target of the long
     // ball down the side (StatsBomb: aimed at a striker 52%). One roll a striker a spell. physics.drift.deep_st_p 0 = off.
     if (params_.drift_on && params_.drift_deep_p.raw > 0 && v.role_ours == Role::ST && off_their >= Fixed64::fromInt(70)
-        && math::fx_abs(world.ball().pos.y) >= Fixed64::fromFraction(2016, 100)) {
+        && math::fx_abs(world.ball().pos.y) >= world.pitch().penaltyAreaHalfWidth()) {
         FH_BEHAVIOUR(poss_striker_pulls_wide_deep_ball);
         const Fixed64 u = (core::detNoise(v.match_seed, won_[v.team & 1], v.slot, 83) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
         if (u < params_.drift_deep_p) {
@@ -2024,7 +2023,7 @@ Vec2 Possession::spot(const PlayerView& v, const core::World& world, const std::
     if (params_.drift_on && (v.role_ours == Role::ST || v.role_ours == Role::AM)) {
         FH_BEHAVIOUR(poss_st_am_channel_drift);
         const Fixed64 by = world.ball().pos.y;
-        const bool wide = math::fx_abs(by) >= Fixed64::fromFraction(2016, 100);
+        const bool wide = math::fx_abs(by) >= world.pitch().penaltyAreaHalfWidth();
         const int z = off_their >= Fixed64::fromInt(35) && off_their < Fixed64::fromInt(52) ? (wide ? 1 : 0)
                     : (off_their >= Fixed64::fromInt(52) && off_their < Fixed64::fromInt(70) && wide) ? 2 : -1;
         if (z >= 0) {
@@ -2044,7 +2043,7 @@ Vec2 Possession::spot(const PlayerView& v, const core::World& world, const std::
         // G5.125 (§8.226): the ball wide 18-35 / 35-52 m out — the one man of his role on its side may go to support
         // the man on it, at his role's real spot from the ball (it moves with the ball). One roll a man a spell a zone.
         const auto& bp = world.ball().pos;
-        const bool wide = math::fx_abs(bp.y) >= Fixed64::fromFraction(2016, 100);
+        const bool wide = math::fx_abs(bp.y) >= world.pitch().penaltyAreaHalfWidth();
         const int z = !wide ? -1 : off_their < Fixed64::fromInt(18) ? -1 : off_their < Fixed64::fromInt(35) ? 0 : off_their < Fixed64::fromInt(52) ? 1 : -1;
         const int r = static_cast<int>(v.role_ours);
         if (z >= 0 && params_.wing_p[z][r].raw > 0) {

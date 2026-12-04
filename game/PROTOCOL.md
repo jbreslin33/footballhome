@@ -37,6 +37,15 @@
   i64 pitch_half_x (Fixed64 raw, m) | i64 pitch_half_y (Fixed64 raw, m)
   ```
 
+  2.4 (mig 5370) appends Law 1's markings, so the client draws the pitch the
+  engine plays on (core::Pitch, from game_law_measures):
+
+  ```
+  i64 goal_half_width | i64 goal_height | i64 goal_area_depth |
+  i64 penalty_area_depth | i64 penalty_mark | i64 penalty_arc_radius |
+  i64 centre_circle_radius | i64 corner_arc_radius   (Fixed64 raw, m)
+  ```
+
   Team manifest and sim-speed fields are appended by later minor versions
   (decoders already ignore trailing bytes, §9).
 

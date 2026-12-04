@@ -9,19 +9,8 @@ using math::Fixed64;
 using math::Vec2;
 using math::Vec3;
 
-namespace {
-
-// Goal mouth: 7.32 m wide, 2.44 m high (laws of the game).
-const Fixed64 kGoalHalfWidth = Fixed64::fromFraction(732, 200);  // 3.66
-const Fixed64 kGoalHeight    = Fixed64::fromFraction(244, 100);  // 2.44
-const Fixed64 kPenaltyDepth     = Fixed64::fromFraction(33, 2);     // 16.5 (Law 1)
-const Fixed64 kPenaltyHalfWidth = Fixed64::fromFraction(2016, 100); // 20.16
-
-}  // namespace
-
 World::World(SlotIndex player_count, Fixed64 max_speed,
-             Fixed64 pitch_half_x, Fixed64 pitch_half_y,
-             std::uint32_t half_length_ticks)
+             const Pitch& pitch, std::uint32_t half_length_ticks)
     : players_(player_count),
       intents_(player_count),
       actions_(player_count, Action::None),
@@ -36,14 +25,15 @@ World::World(SlotIndex player_count, Fixed64 max_speed,
       bodies_(player_count),
       feet_(player_count),
       keeper_(player_count, false),
-      half_x_{pitch_half_x},
-      half_y_{pitch_half_y},
+      pitch_{pitch},
+      half_x_{pitch.halfX()},
+      half_y_{pitch.halfY()},
       half_length_ticks_{half_length_ticks} {
     for (auto& p : players_) p.max_speed = max_speed;
     skill_.assign(player_count, PlayerSkill::perfect());   // the server sets the real numbers
     for (int i = 0; i < kOfficialCount; ++i)
         officials_.setOfficial(static_cast<OfficialRole>(i), OfficialRatings{}, Body{}, max_speed);
-    officials_.place(pitch_half_x, pitch_half_y);
+    officials_.place(half_x_, half_y_);
     // The opening kickoff belongs to home; the ball starts dead on the
     // spot so an away player can't poach it before "the whistle".
     restart_team_ = 0;
@@ -363,7 +353,7 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
         {
             const Fixed64 own = (ball_.pos.x * (tackler.team == 0 ? Fixed64::one() : -Fixed64::one())) + half_x_;
             const int third = own < Fixed64::fromInt(35) ? 0 : own < Fixed64::fromInt(70) ? 1 : 2;
-            const bool own_box = own < Fixed64::fromFraction(165, 10) && math::fx_abs(ball_.pos.y) < Fixed64::fromFraction(2016, 100);
+            const bool own_box = own < pitch_.penaltyAreaDepth() && math::fx_abs(ball_.pos.y) < pitch_.penaltyAreaHalfWidth();
             const Fixed64 f = (detNoise(match_seed_, clock_.tick(), i, 15) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
             const Fixed64 fp = own_box ? foul_p_area_ : foul_p_[third];
             if (fp.raw > 0 && f < fp) {
@@ -376,7 +366,7 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
                     const std::uint8_t fouled = players_[*ball_.owner].team;
                     if (own_box) {   // the mark: 11 m out from the fouler's goal line
                         const Fixed64 gx = tackler.team == 0 ? -half_x_ : half_x_;
-                        const Fixed64 mark = tackler.team == 0 ? gx + Fixed64::fromInt(11) : gx - Fixed64::fromInt(11);
+                        const Fixed64 mark = tackler.team == 0 ? gx + pitch_.penaltyMarkDistance() : gx - pitch_.penaltyMarkDistance();
                         awardRestart(MatchEventType::Penalty, fouled, Vec3{mark, Fixed64::zero(), Fixed64::zero()}, events);
                     } else {
                         awardRestart(MatchEventType::FreeKick, fouled, Vec3{ball_.pos.x, ball_.pos.y, Fixed64::zero()}, events);
@@ -1115,8 +1105,8 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // G5.11 (§8.108): their ball in our box, a defender sticks a leg out.
         const bool box_def = box_reach_m_.raw > 0 && !gk && ball_.last_kicker < players_.size() &&
                              players_[ball_.last_kicker].team != players_[i].team &&
-                             (players_[i].team == 0 ? ball_.pos.x <= -half_x_ + kPenaltyDepth : ball_.pos.x >= half_x_ - kPenaltyDepth) &&
-                             math::fx_abs(ball_.pos.y) <= kPenaltyHalfWidth;
+                             (players_[i].team == 0 ? ball_.pos.x <= -half_x_ + pitch_.penaltyAreaDepth() : ball_.pos.x >= half_x_ - pitch_.penaltyAreaDepth()) &&
+                             math::fx_abs(ball_.pos.y) <= pitch_.penaltyAreaHalfWidth();
         // G5.37: against their ball at shot speed a keeper takes it only this
         // close (his body behind it) — the fit to the real save share; any
         // other ball (a back pass, a loose one, a cross) at his full reach.
@@ -1161,8 +1151,8 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // cut_share) is the share there; team 0 defends -x.
         Fixed64 share = cut_share_;
         if (cut_share_box_.raw > 0 &&
-            (players_[i].team == 0 ? ball_.pos.x <= -half_x_ + kPenaltyDepth : ball_.pos.x >= half_x_ - kPenaltyDepth) &&
-            math::fx_abs(ball_.pos.y) <= kPenaltyHalfWidth)
+            (players_[i].team == 0 ? ball_.pos.x <= -half_x_ + pitch_.penaltyAreaDepth() : ball_.pos.x >= half_x_ - pitch_.penaltyAreaDepth()) &&
+            math::fx_abs(ball_.pos.y) <= pitch_.penaltyAreaHalfWidth())
             share = cut_share_box_;
         if (share.raw > 0 && share < Fixed64::one() && !gk && ball_.last_kicker != 0xFF && ball_.last_kicker < players_.size() &&
             players_[ball_.last_kicker].team != players_[i].team &&
@@ -1261,7 +1251,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         const Fixed64 gx = players_[best].team == 0 ? -half_x_ : half_x_;   // his own goal line
         const Fixed64 side = ball_.pos.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();
         const Fixed64 u = (detNoise(match_seed_, clock_.tick(), best, 96) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
-        const Vec2 at{gx + (players_[best].team == 0 ? -Fixed64::fromInt(2) : Fixed64::fromInt(2)), side * (Fixed64::fromFraction(366, 100) + Fixed64::one() + Fixed64::fromInt(6) * u)};
+        const Vec2 at{gx + (players_[best].team == 0 ? -Fixed64::fromInt(2) : Fixed64::fromInt(2)), side * (pitch_.goalHalfWidth() + Fixed64::one() + Fixed64::fromInt(6) * u)};
         const Vec2 dir = math::normalized(Vec2{at.x - ball_.pos.x, at.y - ball_.pos.y});
         const Fixed64 sp = math::fx_sqrt(planar_speed_sq) * kBobbleKeep;
         ball_.spin = false;
@@ -1422,7 +1412,7 @@ bool World::crossedLine(std::vector<MatchEvent>& events) {
     const Fixed64 gx = half_x_ + kBallRadius, gy = half_y_ + kBallRadius;
     if (math::fx_abs(ball_.pos.x) > gx) {
         const std::uint8_t scorer = ball_.pos.x.raw > 0 ? 0 : 1;
-        if (math::fx_abs(ball_.pos.y) <= kGoalHalfWidth && ball_.pos.z <= kGoalHeight) {
+        if (math::fx_abs(ball_.pos.y) <= pitch_.goalHalfWidth() && ball_.pos.z <= pitch_.goalHeight()) {
             ++score_[scorer];
             events.push_back({MatchEventType::Goal, scorer});
             awardKickoff(scorer ^ 1, events);  // conceders restart
@@ -1523,7 +1513,7 @@ void World::recordTouch(SlotIndex slot, bool ok) {
         if (ball_.vel.x.raw != 0 && (gx - ball_.pos.x).raw * ball_.vel.x.raw > 0) {
             const Fixed64 t = (gx - ball_.pos.x) / ball_.vel.x;
             const Fixed64 y = ball_.pos.y + ball_.vel.y * t, z = ball_.pos.z + ball_.vel.z * t;
-            r.on_target = math::fx_abs(y) < Fixed64::fromFraction(366, 100) && z < Fixed64::fromFraction(244, 100);
+            r.on_target = math::fx_abs(y) < pitch_.goalHalfWidth() && z < pitch_.goalHeight();
         }
     }
     else if (pass && ours) r.done = Done::Receive;
@@ -1882,8 +1872,8 @@ void World::headIt(SlotIndex slot, bool duel) {
     // the most room (to 8 m), nearest 14 m (real median 12-15), forward first (real 72-88% forward). No mate → as before.
     if (!headRangeOfGoal(p.team)) {
         const Fixed64 own = half_x_ + ball_.pos.x * sg;
-        const int a = own < Fixed64::fromInt(6) ? 0 : own < Fixed64::fromInt(18) ? 1 : own < Fixed64::fromInt(35) ? 2 : own < Fixed64::fromFraction(105, 2) ? 3 : 4;
-        const int wd = math::fx_abs(ball_.pos.y) < Fixed64::fromFraction(2016, 100) ? 0 : 1;
+        const int a = own < Fixed64::fromInt(6) ? 0 : own < Fixed64::fromInt(18) ? 1 : own < Fixed64::fromInt(35) ? 2 : own < half_x_ ? 3 : 4;
+        const int wd = math::fx_abs(ball_.pos.y) < pitch_.penaltyAreaHalfWidth() ? 0 : 1;
         const Fixed64 u = (detNoise(match_seed_, clock_.tick(), slot, 25) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
         if (u < aerial_pass_share_[a][wd]) {
             Fixed64 best = Fixed64::fromInt(-1000);
@@ -1926,12 +1916,12 @@ void World::headIt(SlotIndex slot, bool duel) {
         if (aerial_clear_up_.raw > 0) dir = math::normalized(Vec2{dir.x * (Fixed64::one() - aerial_clear_up_) + sg * aerial_clear_up_, dir.y * (Fixed64::one() - aerial_clear_up_)});
         const Fixed64 own = half_x_ + ball_.pos.x * sg;
         if (own < Fixed64::fromInt(18)) {
-            const int a = own < Fixed64::fromInt(6) ? 0 : 1, wd = math::fx_abs(ball_.pos.y) < Fixed64::fromFraction(2016, 100) ? 0 : 1;
+            const int a = own < Fixed64::fromInt(6) ? 0 : 1, wd = math::fx_abs(ball_.pos.y) < pitch_.penaltyAreaHalfWidth() ? 0 : 1;
             const Fixed64 u = (detNoise(match_seed_, clock_.tick(), slot, 23) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
             if (u < aerial_clear_behind_[a][wd]) {
                 const Fixed64 u2 = (detNoise(match_seed_, clock_.tick(), slot, 24) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
                 const Fixed64 side = ball_.pos.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();
-                const Vec2 at{-sg * half_x_ - sg * Fixed64::one(), side * (Fixed64::fromFraction(366, 100) + Fixed64::one() + Fixed64::fromInt(12) * u2)};
+                const Vec2 at{-sg * half_x_ - sg * Fixed64::one(), side * (pitch_.goalHalfWidth() + Fixed64::one() + Fixed64::fromInt(12) * u2)};
                 dir = math::normalized(Vec2{at.x - ball_.pos.x, at.y - ball_.pos.y});
                 glance = true;
             }

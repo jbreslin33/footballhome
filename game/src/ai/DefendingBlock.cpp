@@ -100,7 +100,7 @@ public:
         // p75 2.9 / 5.3 / 8.8 m) and stands off it in the middle (4.9 / 8.9 / 13.5), DFL benchmarks_tracking_deepwide.py;
         // the one row for the band (3.7 / 8.0 / 13.3) was the two blended. Rows physics.press.stand_off_deep_{c,w}_*; none = the band's.
         FH_BEHAVIOUR(press_tight_wide_loose_central);
-        const int dw = band == 4 ? (math::fx_abs(flight ? crp.y : ball.pos.y) >= Fixed64::fromFraction(2016, 100) ? 1 : 0) : -1;
+        const int dw = band == 4 ? (math::fx_abs(flight ? crp.y : ball.pos.y) >= c.world.pitch().penaltyAreaHalfWidth() ? 1 : 0) : -1;
         const auto& q = dw >= 0 && c.block.params().stand_off_deep[dw][1].raw > 0 ? c.block.params().stand_off_deep[dw] : c.block.params().stand_off[band];
         const Fixed64 u = (core::detNoise(v.match_seed, c.world.ownedAtTick(), v.slot, 30) + Fixed64::one()) *
                           Fixed64::fromFraction(1, 2);   // [0, 1): p25 … p75
@@ -428,7 +428,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         their_had_[team & 1] = theirs;
         // G5.221 (§8.327): since when their ball has been deep (70 m+ off our line) and by a touchline (20.16 m+)
         const Fixed64 sgd = team == 0 ? Fixed64::one() : -Fixed64::one();
-        const bool dw = theirs && world.pitchHalfX() + ball.pos.x * sgd >= Fixed64::fromInt(70) && math::fx_abs(ball.pos.y) >= Fixed64::fromFraction(2016, 100);
+        const bool dw = theirs && world.pitchHalfX() + ball.pos.x * sgd >= Fixed64::fromInt(70) && math::fx_abs(ball.pos.y) >= world.pitch().penaltyAreaHalfWidth();
         if (!dw) dw_since_[team & 1] = 0; else if (dw_since_[team & 1] == 0) dw_since_[team & 1] = world.tickCount() ? world.tickCount() : 1;
     }
     // The nearest outfielder to the ball, held until another is switch_m nearer.
@@ -635,7 +635,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
         const Fixed64 from_own = cp.x * csg + world.pitchHalfX();                      // metres from HIS goal line
         const int r = static_cast<int>(role_of_slot[static_cast<std::size_t>(car)]);
         const int z = from_own < Fixed64::fromInt(35) ? 0 : from_own < Fixed64::fromInt(70) ? 1 : 2;
-        const int l = math::fx_abs(cp.y) > Fixed64::fromFraction(2016, 100) ? 1 : 0;
+        const int l = math::fx_abs(cp.y) > world.pitch().penaltyAreaHalfWidth() ? 1 : 0;
         const int m = now - their_won_at_[t] <= 150 ? 1 : 0;
         const int sit = ((r * 3 + z) * 2 + l) * 2 + m;
         dp_owner_sit_[t] = sit;

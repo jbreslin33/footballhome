@@ -37,7 +37,7 @@
         const T = GameWire.FrameType;
         for (const f of GameWire.decodeFrame(ev.data)) {
           if (f.type === T.HELLO) {
-            this.handlers.onHello(GameWire.decodeHello(view, f.payloadAt));
+            this.handlers.onHello(GameWire.decodeHello(view, f.payloadAt, f.payloadLen));
           } else if (f.type === T.SNAPSHOT) {
             this.handlers.onSnapshot(GameWire.decodeSnapshot(view, f.payloadAt));
           } else if (f.type === T.ROSTER) {

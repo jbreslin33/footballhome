@@ -13,6 +13,7 @@
 #include "core/Footsteps.hpp"
 #include "core/Locomotion.hpp"
 #include "core/Officials.hpp"
+#include "core/Pitch.hpp"
 #include "core/PlayerSkill.hpp"
 #include "core/Clock.hpp"
 #include "core/Intent.hpp"
@@ -114,8 +115,12 @@ public:
     // extents bound the lines and the goal mouths. half_length_ticks = 0
     // means an untimed sandbox (no halves, score still kept).
     World(SlotIndex player_count, math::Fixed64 max_speed,
+          const Pitch& pitch, std::uint32_t half_length_ticks = 0);
+    // The Law 1 markings on a pitch of this size (unit tests).
+    World(SlotIndex player_count, math::Fixed64 max_speed,
           math::Fixed64 pitch_half_x, math::Fixed64 pitch_half_y,
-          std::uint32_t half_length_ticks = 0);
+          std::uint32_t half_length_ticks = 0)
+        : World(player_count, max_speed, Pitch{}.resized(pitch_half_x, pitch_half_y), half_length_ticks) {}
 
     // Record the latest intent for a slot. Last write before tick() wins —
     // movement is sampled; a non-None action LATCHES until consumed by the
@@ -330,6 +335,8 @@ public:
     // Which team touched the ball last — a ball in flight still "belongs"
     // to its kicker's team for possession accounting (G4.1 metric gap).
     std::uint8_t lastTouchTeam() const noexcept { return last_touch_team_; }
+    // Law 1: the pitch and its markings (mig 5370).
+    const Pitch& pitch() const noexcept { return pitch_; }
     math::Fixed64 pitchHalfX() const noexcept { return half_x_; }
     math::Fixed64 pitchHalfY() const noexcept { return half_y_; }
 
@@ -400,7 +407,8 @@ private:
     math::Fixed64 react_body_m_{};   // G5.200 (§8.306): the body's reach to a kick inside his reaction (0 = kPlayerRadius)
     int aerial_duels_ = 0, aerial_lone_ = 0, headers_at_goal_[2] = {}, headers_clear_[2] = {}, headers_pass_[2] = {}, body_blocks_[2] = {};
     BallState ball_;
-    math::Fixed64 half_x_{}, half_y_{};
+    Pitch pitch_;
+    math::Fixed64 half_x_{}, half_y_{};   // pitch_.halfX() / halfY(), held for the hot paths
     Clock clock_;
 
     // Match structure (G3.3). match_clock_ resets at full time (perpetual

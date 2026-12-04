@@ -517,6 +517,21 @@ core::ModelParams loadModelParams(const DbConfig& cfg) {
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: game_model_params load failed (class defaults): %s\n", e.what());
     }
+    // The Laws' measures (mig 5370, Law 1 the pitch): "law.<number>.<code>", read by core::Pitch.
+    try {
+        const std::string conn_str =
+            "host=" + cfg.host + " dbname=" + cfg.dbname +
+            " user=" + cfg.user + " password=" + cfg.password +
+            " connect_timeout=5";
+        pqxx::connection conn{conn_str};
+        pqxx::work tx{conn};
+        for (const auto& r : tx.exec(
+                 "SELECT 'law.' || l.number || '.' || m.code, round(m.value * 1000)::bigint "
+                 "FROM game_law_measures m JOIN game_ref_laws l ON l.id = m.law_id"))
+            out.setMilli(r[0].as<std::string>(), r[1].as<std::int64_t>());
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: game_law_measures load failed (the Laws' own numbers): %s\n", e.what());
+    }
     return out;
 }
 

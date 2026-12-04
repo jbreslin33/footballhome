@@ -180,7 +180,6 @@ private:
                       throw_free_m = math::Fixed64::fromInt(3), throw_gain = math::Fixed64::fromFraction(3, 10),
                       keeper_long_m = math::Fixed64::fromInt(55), throw_law_m = math::Fixed64::fromInt(2),
                       kick_law_m = math::Fixed64::fromFraction(915, 100),
-                      penalty_arc_m = math::Fixed64::fromFraction(915, 100),
                       drop_law_m = math::Fixed64::fromInt(4);   // §8.250 Law 8
         math::Fixed64 fk_box[4][2]{};   // G5.182 (§8.288): a free kick's share delivered into their box [0-25 / 25-35 / 35-52 / 52+ m off their line][inside / wide]
         bool set_shape = true;   // G5.183 (§8.289): physics.restart.set_shape (0 = off)

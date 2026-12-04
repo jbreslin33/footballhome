@@ -45,6 +45,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
     if (!init_) { got_from_.fill(-1); passed_to_.fill(-1); init_ = true; }
     const auto& team = b.teamOfSlot();
     const double hx = w.pitchHalfX().toDouble(), hy = w.pitchHalfY().toDouble();
+    const double box_d = w.pitch().penaltyAreaDepth().toDouble(), box_w = w.pitch().penaltyAreaHalfWidth().toDouble();   // Law 1
     const auto& ball = w.ball();
     const V bp = v2(ball.pos), bv = v2(ball.vel);
     const int owner = ball.owner ? static_cast<int>(*ball.owner) : -1;
@@ -305,7 +306,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             std::uint8_t st = kAsleep;
             if (!our_ball && owner >= 0 && team[owner] != t && !keeper && bp.x * sg < -(hx - 35) && std::fabs(bp.y) > 18) {
                 if (presser == si) st = gen::box_defence::Crosser;
-                else if (me.x * sg < -(hx - 16.5) && std::fabs(me.y) < 20.16) st = gen::box_defence::Crosses;
+                else if (me.x * sg < -(hx - box_d) && std::fabs(me.y) < box_w) st = gen::box_defence::Crosses;
             }
             set(s, gen::BoxDefence, st, -1, tick);
         }
@@ -397,7 +398,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     // [50] where on the pitch: thirds from our goal (35 m), wide = outside the width of the penalty box
                     {
                         const double from_ours = bp.x * sg + hx;
-                        const bool wide = std::fabs(bp.y) > 20.16;
+                        const bool wide = std::fabs(bp.y) > box_w;
                         if (from_ours < 35) sz = wide ? gen::sees_zone::OurThirdWide : gen::sees_zone::OurThirdCentral;
                         else if (from_ours < 70) sz = wide ? gen::sees_zone::MiddleWide : gen::sees_zone::MiddleCentral;
                         else sz = wide ? gen::sees_zone::TheirThirdWide : gen::sees_zone::TheirThirdCentral;
@@ -461,8 +462,8 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             if (rt != 0xFF && !keeper) {
                 const auto k = w.restartKind();
                 const V spot = v2(w.restartSpot());
-                const bool in_box_att = me.x * sg > hx - 16.5 && std::fabs(me.y) < 20.16;
-                const bool in_box_def = me.x * sg < -(hx - 16.5) && std::fabs(me.y) < 20.16;
+                const bool in_box_att = me.x * sg > hx - box_d && std::fabs(me.y) < box_w;
+                const bool in_box_def = me.x * sg < -(hx - box_d) && std::fabs(me.y) < box_w;
                 if (rt == t) {
                     if (k == core::MatchEventType::Corner) so = in_box_att ? gen::set_ours::CornerTarget : gen::set_ours::Short;
                     else if (k == core::MatchEventType::FreeKick) so = gen::set_ours::FreeKick;

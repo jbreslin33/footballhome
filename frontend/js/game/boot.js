@@ -18,8 +18,8 @@ window.GAME_VIEW = view;
 document.body.classList.add('view-' + view);
 
 const COMMON_HEAD = [
-  'js/game/wire.js?v=20261110feet1',
-  'js/game/net.js?v=20261203take',
+  'js/game/wire.js?v=20261204law1',
+  'js/game/net.js?v=20261204law1',
   'js/game/input.js?v=20261203take',   // taking over a player (12/03), off until you do
 ];
 const SCRIPTS_3D = [
@@ -27,11 +27,11 @@ const SCRIPTS_3D = [
   'js/game/bodies.js?v=20261113runup',
   'js/game/field.js?v=20261107ground',   // with no Lighthouse site data loaded it builds nothing: a plain pitch
   'js/game/camera.js?v=20261116circ',
-  'js/game/renderer.js?v=20261129gap',
+  'js/game/renderer.js?v=20261204law1',
   'js/game/view-menu.js?v=20261124pure',
 ];
 const SCRIPTS_2D = [
-  'js/game/renderer2d.js?v=20261129gap',
+  'js/game/renderer2d.js?v=20261204law1',
   'js/game/view-menu.js?v=20261124pure',   // ☰ Menu holds every control in 2D too (James 11/17)
 ];
 const CLIENT = 'js/game/client.js?v=20261203read';

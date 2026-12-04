@@ -77,6 +77,33 @@ FH_TEST(hello_ignores_trailing_bytes) {
     FH_EXPECT(decodeHello(p).has_value());
 }
 
+FH_TEST(hello_law1_markings_round_trip) {
+    // 2.4 (mig 5370): Law 1's markings ride on HELLO so the client draws the engine's pitch.
+    HelloFrame h;
+    h.goal_half_width = Fixed64::fromFraction(366, 100);
+    h.goal_height = Fixed64::fromFraction(244, 100);
+    h.goal_area_depth = Fixed64::fromFraction(11, 2);
+    h.penalty_area_depth = Fixed64::fromFraction(33, 2);
+    h.penalty_mark = Fixed64::fromInt(11);
+    h.penalty_arc_radius = Fixed64::fromFraction(915, 100);
+    h.centre_circle_radius = Fixed64::fromFraction(915, 100);
+    h.corner_arc_radius = Fixed64::one();
+    auto d = decodeHello(encodeHello(h));
+    FH_EXPECT(d.has_value());
+    FH_EXPECT_EQ(d->goal_half_width.raw, h.goal_half_width.raw);
+    FH_EXPECT_EQ(d->penalty_area_depth.raw, h.penalty_area_depth.raw);
+    FH_EXPECT_EQ(d->penalty_mark.raw, h.penalty_mark.raw);
+    FH_EXPECT_EQ(d->corner_arc_radius.raw, h.corner_arc_radius.raw);
+}
+
+FH_TEST(hello_from_2_3_server_has_no_markings) {
+    Bytes p = encodeHello(HelloFrame{});
+    p.resize(30);   // a 2.3 HELLO ends at pitch_half_y
+    auto d = decodeHello(p);
+    FH_EXPECT(d.has_value());
+    FH_EXPECT_EQ(d->penalty_area_depth.raw, 0);
+}
+
 FH_TEST(hello_truncated_fails) {
     Bytes p = encodeHello(HelloFrame{});
     p.resize(p.size() - 1);
