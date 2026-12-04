@@ -4206,7 +4206,7 @@ class GameCenterScreen extends EventScreen {
     // not going red, alternates powder blue"); ineligible keeps the gold.
     // ids ride along while editing: a name is a tap → the move sheet (owner 11/18 graphic-first).
     const outRow = (list, tier, fb, color) => { const l = [...list].sort(this._byLastName);
-      return { label: `${this._ecCopy(tier, fb)} (${list.length})`, color, names: l.map(p => p.name), ids: editing ? l.map(p => p.id) : null,
+      return { label: `${this._ecCopy(tier, fb)} (${list.length})`, color, names: l.map(p => p.name), lastNames: l.map(p => p.lastName || ''), ids: editing ? l.map(p => p.id) : null,
                pids: l.map(p => this._cardTapPerson(p.id)) }; };
     // Order (owner 11/18): substitutes, not placed yet (+ ineligible), no response, not going, alternates.
     // ⬇ Call-downs in the squad, per cap (mig 1527, owner 11/19 "show me a
@@ -4218,7 +4218,7 @@ class GameCenterScreen extends EventScreen {
       const ppl = t.ids.map(id => this.roster.find(r => Number(r.id) === Number(id))).filter(Boolean).sort(this._byLastName);
       return { label: over ? ((window.MessageCopy && MessageCopy.block('event_center', 'card_calldowns_over', tk)) || `⚠ ${tk.team} call-downs ${tk.n}/${tk.max} — league max is ${tk.max}`)
                            : ((window.MessageCopy && MessageCopy.block('event_center', 'card_calldowns', tk)) || `⬇ ${tk.team} call-downs ${tk.n}/${tk.max}`),
-               color: over ? '#f87171' : '#f5d442', names: ppl.map(p => p.name), ids: editing ? ppl.map(p => p.id) : null, pids: ppl.map(p => this._cardTapPerson(p.id)) };
+               color: over ? '#f87171' : '#f5d442', names: ppl.map(p => p.name), lastNames: ppl.map(p => p.lastName || ''), ids: editing ? ppl.map(p => p.id) : null, pids: ppl.map(p => this._cardTapPerson(p.id)) };
     }) : [];
     const rsvpOut = out ? [...calldownRows,
                            outRow(out.unplaced || [], 'sec_unplaced', '⚠️ Going · Not placed yet', '#facc15'),

@@ -2041,6 +2041,8 @@ class SocialPostCard {
     };
     (rd.players || []).forEach(p => add(p.name || `${p.firstName || ''} ${p.lastName || ''}`, p.lastName));
     (rd.pitch || []).forEach(r => (r || []).forEach(t => t && add(t.name, t.lastName)));
+    // + No response / Not going / … under the card (owner 12/04 "do the no response and not going lists too")
+    (rd.rsvpOut || []).forEach(r => (r.names || []).forEach((n, i) => add(n, r.lastNames && r.lastNames[i])));
     this._peersFor = rd; this._peers = [...seen.values()];
     return this._peers;
   }
@@ -2071,8 +2073,8 @@ class SocialPostCard {
       <div style="margin-top:8px;width:100%;padding-right:76px;box-sizing:border-box;">
         <span style="font-size:13px;letter-spacing:3px;color:${c};font-weight:700;text-transform:uppercase;">${this.escapeHtml(r.label)}</span>
         <div style="font-size:14px;font-weight:600;line-height:1.3;color:${c};margin-top:2px;">${r.names.map((n, i) => rd.editing && r.ids && r.ids[i] != null
-          ? `<span data-lineup-remove-bench="${this.escapeHtml(String(r.ids[i]))}" title="Move ${this.escapeHtml(n)}" style="cursor:pointer;">${this.escapeHtml(n)}</span>`
-          : r.pids && r.pids[i] ? `<span ${this._tapAttr(r.pids[i])}>${this.escapeHtml(n)}</span>` : this.escapeHtml(n)).join(', ')}</div>
+          ? `<span data-lineup-remove-bench="${this.escapeHtml(String(r.ids[i]))}" title="Move ${this.escapeHtml(n)}" style="cursor:pointer;">${this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))}</span>`
+          : r.pids && r.pids[i] ? `<span ${this._tapAttr(r.pids[i])}>${this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))}</span>` : this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))).join(', ')}</div>
       </div>`; }).join('');
   }
 
