@@ -173,6 +173,11 @@ class EventCenterScreen extends Screen {
     this._restoreScroll = this._openedEvent ? this._savedScroll : null;
     this._openedEvent = false;
     this._autoScroll = this._restoreScroll == null;
+    // Browser Back: the router is putting the page where it was — no jump to NOW.
+    if (this.navigation && this.navigation.restoringScroll && this.navigation.restoringScroll()) {
+      this._restoreScroll = null;
+      this._autoScroll = false;
+    }
     this.error = null;
     this._render();
     // The DB copy (not-posted, now line) — cached across screens.

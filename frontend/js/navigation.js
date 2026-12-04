@@ -28,6 +28,16 @@ class NavigationStateMachine {
     this._pendingBack = null;
     this._pendingBackTimer = null;
 
+    // Back lands where you were (owner 12/03: "the back button in browser
+    // should take you right back to where you were"): every goTo() first
+    // writes the page being left — its scroll and, when it has one, its
+    // resumeState() view (filters, pill, open folds) — onto its own history
+    // entry, and walking back puts both back.  The browser's own scroll
+    // restore is off: it fires before the rebuilt screen has loaded, so it
+    // always landed at the top.
+    this._scrollRestore = null;
+    try { if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual'; } catch (_) {}
+
     // Global context - persists across navigation
     this.context = {
       user: null,   // Set on login
@@ -47,13 +57,18 @@ class NavigationStateMachine {
     window.addEventListener('popstate', (event) => {
       const pending = this._pendingBack;
       this._clearPendingBack();
-      if (event.state && event.state.screen) {
-        this.handleBrowserNavigation(event.state);
-      } else if (pending) {
-        // The entry behind us carried no state (a hash set by hand, the
-        // very first page load) — render what the in-app stack said was
-        // there instead of leaving the screen untouched.
-        this._showEntry(pending);
+      this._inPopstate = true;
+      try {
+        if (event.state && event.state.screen) {
+          this.handleBrowserNavigation(event.state);
+        } else if (pending) {
+          // The entry behind us carried no state (a hash set by hand, the
+          // very first page load) — render what the in-app stack said was
+          // there instead of leaving the screen untouched.
+          this._showEntry(pending);
+        }
+      } finally {
+        this._inPopstate = false;
       }
     });
   }
@@ -88,16 +103,76 @@ class NavigationStateMachine {
   _stackSnapshot() {
     const keep = 40;
     const from = Math.max(0, this.history.length - keep);
-    return this.history.slice(from).map((e) => ({ screen: e.screen, params: e.params || {} }));
+    return this.history.slice(from).map((e) => ({ screen: e.screen, params: e.params || {}, scrollY: e.scrollY || 0 }));
   }
 
-  _historyState(state, params) {
-    return {
+  _historyState(state, params, scrollY) {
+    const out = {
       screen: state,
       context: { ...this.context },
       params: params,
       stack: this._stackSnapshot(),
     };
+    if (scrollY) out.scrollY = scrollY;
+    return out;
+  }
+
+  // The page being left, as it is right now: its params with the screen's
+  // resumeState() view folded in as params.resume (the same hand-over a
+  // phone reload uses — rememberForReturn), and the window's scroll.
+  // Written onto the current browser entry, so Back returns to exactly this.
+  _snapshotOutgoing() {
+    const params = Object.assign({}, this.currentParams || {});
+    const scrollY = Math.round(window.scrollY || window.pageYOffset || 0);
+    try {
+      const screen = this.screenManager.screens[this.currentState];
+      const view = screen && screen.isMounted && typeof screen.resumeState === 'function' ? screen.resumeState() : null;
+      if (view) params.resume = view;
+    } catch (e) { /* a view that won't read: scroll alone */ }
+    try {
+      window.history.replaceState(this._historyState(this.currentState, params, scrollY), '', window.location.hash || this._hashFor(this.currentState, params));
+    } catch (e) {
+      // A view that won't clone: keep the entry as it was, scroll only.
+      try { window.history.replaceState(this._historyState(this.currentState, this.currentParams || {}, scrollY), '', window.location.hash); } catch (_) {}
+      return { params: this.currentParams || {}, scrollY };
+    }
+    return { params, scrollY };
+  }
+
+  // Put the window back at y once the rebuilt screen is tall enough —
+  // screens fill in from fetches, so keep setting it as the page grows
+  // (up to ~10 s), and stop the moment the reader scrolls, taps or types,
+  // or goes somewhere else.
+  _restoreScrollTo(y) {
+    this._cancelScrollRestore();
+    if (!y || y < 2) { window.scrollTo(0, 0); return; }
+    const job = { y, timer: null, stop: null };
+    const stopEvents = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+    job.stop = () => {
+      if (job.timer) clearTimeout(job.timer);
+      stopEvents.forEach((ev) => window.removeEventListener(ev, job.stop, true));
+      if (this._scrollRestore === job) this._scrollRestore = null;
+    };
+    stopEvents.forEach((ev) => window.addEventListener(ev, job.stop, { capture: true, passive: true }));
+    this._scrollRestore = job;
+    let tries = 40;
+    const put = () => {
+      if (this._scrollRestore !== job) return;
+      window.scrollTo(0, y);
+      if (Math.abs((window.scrollY || 0) - y) <= 2 || --tries <= 0) { job.stop(); return; }
+      job.timer = setTimeout(put, 250);
+    };
+    requestAnimationFrame(put);
+  }
+
+  _cancelScrollRestore() {
+    if (this._scrollRestore) this._scrollRestore.stop();
+  }
+
+  // For screens that place the scroll themselves on entry (the Calendar's
+  // jump to the NOW line): true while Back is putting it where it was.
+  restoringScroll() {
+    return !!this._scrollRestore;
   }
 
   _hashFor(state, params) {
@@ -138,8 +213,12 @@ class NavigationStateMachine {
     if (window.BootLog) BootLog.begin(state);
     // Store current state in history — every time, same screen or not,
     // because the browser gets an entry every time (see constructor).
+    this._cancelScrollRestore();
     if (this.currentState) {
-      this.history.push({ screen: this.currentState, params: this.currentParams || {} });
+      // Inside a popstate the browser already sits on the entry walked to —
+      // writing the page being left onto it would overwrite that entry.
+      const left = this._inPopstate ? { params: this.currentParams || {}, scrollY: 0 } : this._snapshotOutgoing();
+      this.history.push({ screen: this.currentState, params: left.params, scrollY: left.scrollY });
       if (this.history.length > 200) this.history.shift();
     }
 
@@ -176,6 +255,7 @@ class NavigationStateMachine {
     // Tell screen manager to show the screen
     if (window.SyncStatus) SyncStatus.begin(state);   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
     this.screenManager.show(state, params);
+    window.scrollTo(0, 0);   // a new page starts at its top (the browser no longer does it)
 
     console.log(`Navigation: ${state}`, { context: this.context, history: this.history });
   }
@@ -326,6 +406,7 @@ class NavigationStateMachine {
       window.history.replaceState(this._historyState(entry.screen, params), '', this._hashFor(entry.screen, params));
     } catch (_) { /* nothing to do — the screen still shows */ }
     if (window.SyncStatus) SyncStatus.begin(entry.screen);   // 🟢🟡🔴 sync line starts again (components/sync-status.js)
+    this._restoreScrollTo(entry.scrollY || 0);   // set before show, so the screen sees restoringScroll()
     this.screenManager.show(entry.screen, params);
   }
 
@@ -354,7 +435,7 @@ class NavigationStateMachine {
     this.currentState = state.screen;
     this.currentParams = state.params || {};
     this.history = Array.isArray(state.stack)
-      ? state.stack.map((e) => ({ screen: e.screen, params: e.params || {} }))
+      ? state.stack.map((e) => ({ screen: e.screen, params: e.params || {}, scrollY: e.scrollY || 0 }))
       : [];
 
     // Update context header
@@ -363,6 +444,7 @@ class NavigationStateMachine {
     // Back / Forward within one screen (the pyramid's picks, owner 12/03): a screen with onSameScreen(params) changes in
     // place instead of being rebuilt.
     const cur = this.screenManager.currentScreen;
+    this._restoreScrollTo(state.scrollY || 0);   // where you were on that page
     if (cur && cur === this.screenManager.screens[state.screen] && typeof cur.onSameScreen === 'function'
         && cur.onSameScreen(this.currentParams)) return;
 
@@ -385,6 +467,7 @@ class NavigationStateMachine {
     this.currentState = null;
     this.currentParams = {};
     this._clearPendingBack();
+    this._cancelScrollRestore();
   }
 }
 
