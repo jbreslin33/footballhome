@@ -75,6 +75,10 @@
     }
 
     brainWatch(on) { this.send(GameWire.encodeBrainWatch(on)); }
+    // Taking over a player (12/03): claim a slot, drive it, give it back (PROTOCOL.md §4, 0x30).
+    claim(slot) { this.send(GameWire.encodeClaim(slot, true)); }
+    release(slot) { this.send(GameWire.encodeClaim(slot, false)); }
+    intent(slot, x, y, action) { this.send(GameWire.encodeIntent(slot, x, y, action)); }
     setSpeed(pct) { this.send(GameWire.encodeSpeed(pct)); }
     newMatch(home, away) { this.send(GameWire.encodeNewMatch(home, away)); }
   }

@@ -2,7 +2,8 @@
 //
 // The match page: connect → HELLO builds the scene → watch. A pure sim of the 2015/16
 // Premier League (James 11/24: "it should be minimal options in the game its a sim right
-// and should just play") — nobody drives a player, edits a lineup or coaches from here.
+// and should just play") — nobody edits a lineup or coaches from here. It just plays; the
+// one opt-in is 🎮 TAKE OVER (12/03): drive one man yourself, Esc gives him back (input.js).
 // What is left are ways to WATCH: camera, 2D / 3D, the brain overlay, speed, replay, and
 // which two sides play. The teaching room is its own page (teach.html).
 // All state shown is server snapshots; this file owns no game logic.
@@ -837,8 +838,10 @@
         renderer.buildWorld(h);
         renderer.built = true;
       }
-      // Admin capability (bit 3) shows the level pickers.
+      // Admin capability (bit 3) shows the level pickers; player (bit 0) may take a man over.
       isAdmin = !!(h.capabilities & 8);
+      canPlay = !!(h.capabilities & 1);
+      paintTake();
       paintSpeedBar();
       paintMatchBar();
       paintReplayBar();
@@ -928,15 +931,19 @@
     onClose() {
       // Come back by ourselves (phones sleep, wifi blips).
       statusEl.textContent = 'connection lost — reconnecting…';
+      giveBack(true);   // claims die with the socket
       scheduleReconnect();
     },
   });
 
   // A tap on a man does one thing: while WATCH is picking, the camera takes him.
+  // While 🎮 TAKE OVER is picking, the tap takes him instead.
   function pickAt(x, y) {
-    if (!hello || !watchPicking) return;
+    if (!hello || !(watchPicking || takePicking)) return;
     const slot = renderer.pickSlot(x, y);
-    if (slot !== null) setWatch(slot);
+    if (slot === null) return;
+    if (takePicking) takeOver(slot);
+    else setWatch(slot);
   }
 
   // A click/tap picks — unless it turned into a camera drag.
@@ -1058,12 +1065,136 @@
     watchTap.style.background = watchPicking ? '#00e5ff' : 'rgba(10,14,20,.55)';
     watchTap.style.color = watchPicking ? '#0b1c3d' : '#fff';
   }
+
+  // ── Take over a player (James 12/03: "at least option to take them over" · "the human part is
+  // not a priority it just needs to be able to be done"). Off by default: the match still just
+  // plays. 🎮 TAKE OVER takes the man you're watching, or lets you tap one; his decisions are then
+  // yours (the server's claim, PROTOCOL.md 0x30), his ratings and body stay his. Esc or 🤖 GIVE
+  // BACK hands him back to his brain. One player at a time. Words: message_templates kind game_play.
+  const playCopy = new Map();
+  const say = (tier) => playCopy.get(tier) || tier;
+  fetch('/api/messages/templates/copy', { headers: authHeaders() })
+    .then((r) => r.json())
+    .then((j) => {
+      for (const t of ((j.data || {}).templates || [])) if (t.kind === 'game_play') playCopy.set(t.tier, t.body || '');
+      paintTake();
+      paintControls();
+    })
+    .catch(() => {});
+  const input = new GameInput(document.getElementById('joystick'), document.getElementById('joystick-knob'));
+  let canPlay = false;        // HELLO's player capability
+  let mySlot = null;          // the one man you hold
+  let takePicking = false;    // the next tap on a man takes him
+  let intentTimer = null;
+  input.onRelease = () => giveBack();
+
+  const takeBtn = document.createElement('button');
+  takeBtn.type = 'button';
+  takeBtn.style.cssText = 'height:30px;border:0;border-radius:10px;cursor:pointer;display:none;' +
+    'font:700 10px system-ui,sans-serif;background:rgba(10,14,20,.55);color:#fff;';
+  watchBar.appendChild(takeBtn);
+  takeBtn.addEventListener('click', () => {
+    if (mySlot !== null) { giveBack(); return; }
+    if (renderer.watchSlot !== null && renderer.watchSlot !== undefined) { takeOver(renderer.watchSlot); return; }
+    takePicking = !takePicking;
+    if (takePicking && watchPicking) { watchPicking = false; paintWatchTap(); }
+    paintTake();
+  });
+  function paintTake() {
+    takeBtn.style.display = canPlay ? '' : 'none';
+    takeBtn.textContent = mySlot !== null ? say('btn_give_back') : takePicking ? say('btn_take_pick') : say('btn_take');
+    takeBtn.style.background = mySlot !== null ? '#ffcc00' : takePicking ? '#00e5ff' : 'rgba(10,14,20,.55)';
+    takeBtn.style.color = mySlot !== null || takePicking ? '#0b1c3d' : '#fff';
+  }
+
+  // The controls card (hideable; this device remembers) and the touch action buttons.
+  const isTouch = 'ontouchstart' in window;
+  const ctl = document.createElement('div');
+  ctl.className = 'game-only';
+  ctl.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);z-index:25;display:none;' +   // bottom centre: the brain panels own the corners
+    
+    'background:rgba(11,28,61,.88);color:#f4f6fb;border:1px solid rgba(255,204,0,.45);border-radius:10px;padding:8px 10px;' +
+    'font:12px system-ui,sans-serif;max-width:min(260px, calc(100vw - 24px));';
+  document.body.appendChild(ctl);
+  const btnCol = document.createElement('div');
+  btnCol.className = 'game-only';
+  btnCol.style.cssText = 'position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom, 0px) + 12px);z-index:25;' +
+    'display:none;flex-direction:column;gap:8px;';
+  document.body.appendChild(btnCol);
+  let ctlHidden = false;
+  try { ctlHidden = localStorage.getItem('fh.game.controlsHidden') === '1'; } catch (e) { /* this visit only */ }
+  const KEY_NAME = { ' ': 'Space' };
+  function paintControls() {
+    const on = mySlot !== null;
+    const name = on ? slotName(mySlot) : '';
+    if (!on) { ctl.style.display = 'none'; btnCol.style.display = 'none'; return; }
+    ctl.style.display = '';
+    const row = (k, v) => `<div style="display:flex;gap:8px;margin:2px 0;"><b style="flex:0 0 74px;color:#ffcc00;">${esc(k)}</b><span>${esc(v)}</span></div>`;
+    const head = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">` +
+      `<b>${esc(say('card_title').replace('{name}', name))}</b>` +
+      `<button type="button" data-ctl="toggle" style="all:unset;cursor:pointer;color:#ffcc00;font-weight:700;">${esc(ctlHidden ? say('card_show') : say('card_hide'))}</button></div>`;
+    ctl.innerHTML = head + (ctlHidden ? '' :
+      row(say('key_move'), say('do_move')) +
+      GameInput.ACTIONS.map((a) => row(KEY_NAME[a.key] || a.key.toUpperCase(), say(a.tier))).join('') +
+      row('Esc', say('do_give_back')) +
+      `<div style="opacity:.7;margin-top:4px;">${esc(say(isTouch ? 'card_note_touch' : 'card_note'))}</div>`);
+    ctl.querySelector('[data-ctl="toggle"]').onclick = () => {
+      ctlHidden = !ctlHidden;
+      try { localStorage.setItem('fh.game.controlsHidden', ctlHidden ? '1' : '0'); } catch (e) { /* fine */ }
+      paintControls();
+    };
+    if (!isTouch) return;
+    btnCol.style.display = 'flex';
+    btnCol.innerHTML = GameInput.ACTIONS.map((a) =>
+      `<button type="button" data-act="${a.id}" style="width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.4);` +
+      `background:rgba(255,255,255,.12);color:#f4f6fb;font:700 11px system-ui,sans-serif;touch-action:none;">${esc(say(a.tier))}</button>`).join('');
+    btnCol.querySelectorAll('[data-act]').forEach((b) => {
+      const fire = (e) => { e.preventDefault(); e.stopPropagation(); input.fire(Number(b.dataset.act)); };
+      b.addEventListener('touchstart', fire);
+      b.addEventListener('click', fire);
+    });
+  }
+
+  function takeOver(slot) {
+    if (!canPlay || slot === null) return;
+    if (mySlot !== null && mySlot !== slot) net.release(mySlot);
+    mySlot = slot;
+    takePicking = false;
+    net.claim(slot);
+    renderer.setMySlots(new Set([slot]), slot);   // the gold ring
+    setWatch(slot);                               // the camera rides with him
+    input.setEnabled(true);
+    if (intentTimer) clearInterval(intentTimer);
+    // At tick rate: the server takes the last intent before each tick. [QUAKE]
+    intentTimer = setInterval(() => {
+      if (mySlot === null) return;
+      const v = renderer.screenToPitch(input.vector());   // "up" = away from the camera
+      net.intent(mySlot, v.x, v.y, input.consumeAction());
+    }, 1000 / ((hello && hello.tickRate) || 30));
+    paintTake();
+    paintControls();
+  }
+  // Back to his brain (the server's AI takes him the next tick). `quiet` = the socket is gone.
+  function giveBack(quiet) {
+    if (intentTimer) { clearInterval(intentTimer); intentTimer = null; }
+    if (mySlot !== null && !quiet) { net.intent(mySlot, 0, 0, 0); net.release(mySlot); }
+    mySlot = null;
+    takePicking = false;
+    input.setEnabled(false);
+    renderer.setMySlots(new Set(), null);
+    paintTake();
+    paintControls();
+  }
   watchSel.addEventListener('change', () => {
     setWatch(watchSel.value === '' ? null : Number(watchSel.value));
     if (watchSel.value !== '') setStatesSlot(Number(watchSel.value));
     watchSel.blur();   // or WASD and the digit keys go to the list
   });
-  watchTap.addEventListener('click', () => { watchPicking = !watchPicking; paintWatchTap(); });
+  watchTap.addEventListener('click', () => {
+    watchPicking = !watchPicking;
+    if (watchPicking && takePicking) { takePicking = false; paintTake(); }
+    paintWatchTap();
+  });
   window.addEventListener('keydown', (e) => {
     if (e.key !== '[' && e.key !== ']') return;
     const n = (hello && hello.slotCount) || roster.length || 22;
@@ -1136,6 +1267,6 @@
 
   // Debug handle for automated testing and console poking — reads state,
   // never owns it (the server stays authoritative regardless).
-  window.__game = { renderer, net, pickAt,
+  window.__game = { renderer, net, pickAt, input, takeOver, giveBack,
                     get hello() { return hello; } };
 })();

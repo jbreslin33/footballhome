@@ -19,7 +19,8 @@ document.body.classList.add('view-' + view);
 
 const COMMON_HEAD = [
   'js/game/wire.js?v=20261110feet1',
-  'js/game/net.js?v=20261128states',
+  'js/game/net.js?v=20261203take',
+  'js/game/input.js?v=20261203take',   // taking over a player (12/03), off until you do
 ];
 const SCRIPTS_3D = [
   'js/game/players.js?v=20261113runup',
@@ -33,7 +34,7 @@ const SCRIPTS_2D = [
   'js/game/renderer2d.js?v=20261129gap',
   'js/game/view-menu.js?v=20261124pure',   // ☰ Menu holds every control in 2D too (James 11/17)
 ];
-const CLIENT = 'js/game/client.js?v=20261129gap2';
+const CLIENT = 'js/game/client.js?v=20261203take2';
 
 if (view === '3d') {
   const T = await import('three');

@@ -421,6 +421,50 @@ as the per-situation layer on top.
 
 ---
 
+## 10c. The taxonomy map into the engine (plan, 12/03)
+
+> "lets assume the map is correct … we now need to make this synced with the game engine. and turn the taxonomy in db
+> into c++ and state machines etc and have it live in game" · "its player brain that is deterministic right? outside
+> forces can only influence right?" · "the human part is not a priority it just needs to be able to be done. open
+> enough design" (owner)
+
+The 🗺 Map (mig 5265, `game_taxonomy_map()`) lists every category with listed / built / measured counts. Built is
+hand-set (`status = 'wired'`) and the machines label rather than decide. The plan closes both, inside the four layers of
+§1: **only the 22 player brains decide; the game model, the coach, teammates and calls only change their inputs.**
+
+| Category | Becomes, in the engine |
+|---|---|
+| Laws, pitch, physics | football itself (World, Laws code) — the same for everyone |
+| Moments | each player's **own** read of the phase (delayed, can be wrong) — never a shared team state |
+| Brain / machines | his situation machines, read through his perception profile (§5.1) |
+| Decisions | pieces: situation (as he sees it) → action |
+| Team and group tactics | pieces held by single players that name teammates ("9 presses their CB → I screen the 6"); a trap happens only if enough men hold their parts. No team code |
+| Formations, roles | the reference spot and job each man holds |
+| Styles, game models | which pieces each player is taught, and their settings (influence) |
+| Coach, calls | heard and heeded or not (influence, §4) |
+| Techniques, ratings | execution: his body, his ratings |
+
+**The seam (open for humans).** Every piece ends in the same `core::Intent` a human sends (PROTOCOL.md §4). A human
+holding a slot replaces only *decide*: perception and recognition still run on him (so the HUD can show Situation / Model
+says / You did), technique and body stay his ratings. Rules this gives every piece: it outputs an Intent, never a
+position; it reads only what its player perceives and calls he heard, never another brain's state (an AI teammate cannot
+know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (input.js, mig 5343).
+
+**Slices** (each keeps the goldens until a change is meant, judged on the full scorecard, old code deleted when wrapped):
+
+1. **Registry.** `gen_machines.py` → `gen_taxonomy.py`: generated ids for every category; C++ classes register against
+   them (a renamed row breaks the compile); the binary dumps its registry into `game_engine_registry`, and the Map's
+   built counts read it. The checker adds the two seam rules above. Clears the `pending` tags, `unnamed` and `fudge` rows.
+2. **His perception.** The situation machines computed per player through his profile (all men the defaults first:
+   game unchanged). `Recognize` from true positions stays only as the Really column.
+3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
+   any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
+4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
+5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
+6. **Attack, set pieces, calls** in the same pattern.
+7. **Humans** beyond the first cut: Situation / Model says / You did on the HUD, calls as buttons, client-side
+   prediction, 11 humans v AI, a player-camera view that matches his perception.
+
 ## 11. Open questions for the owner
 
 1. Rest defence and Join on the attacking side: states of their own, or part of Balance / Stretch?

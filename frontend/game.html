@@ -32,6 +32,13 @@
     /* Until view-menu.js has applied this device's choices, the page shows no floating controls. */
     body.mode-game:not(.hud-ready) [data-hud] { display: none !important; }
     body.view-2d { background: #2f6b2a; }
+    /* Taking over a player (12/03): the stick input.js anchors where you touch, the action
+       buttons and the controls card. Shown only while you hold a player. */
+    #joystick { display: none; position: fixed; width: 120px; height: 120px; z-index: 30;
+                border-radius: 50%; border: 2px solid rgba(255,255,255,.35);
+                background: rgba(255,255,255,.08); pointer-events: none; }
+    #joystick-knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px;
+                     border-radius: 50%; background: rgba(255,204,0,.75); }
   </style>
 </head>
 <body class="mode-game"><!-- view-menu.js hides the HUD until the ☰ Menu choices load -->
@@ -64,6 +71,7 @@
   { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
                  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
   </script>
-  <script type="module" src="js/game/boot.js?v=20261128glow2"></script>
+  <div id="joystick"><div id="joystick-knob"></div></div>
+  <script type="module" src="js/game/boot.js?v=20261203take2"></script>
 </body>
 </html>
