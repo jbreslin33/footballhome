@@ -819,6 +819,16 @@ class SocialPostCard {
       }
     }
     const venueStr = this.buildVenueString(m);
+    // The forecast at the game's field (owner 12/04 "put weather on the
+    // graphic for games"): EventWeather's line under when / where, on the
+    // live card and the post alike; none on the result card.  Never holds
+    // the card up — 4 s at most, then it draws without.
+    let wxHtml = '';
+    if (window.EventWeather && m.fh_event_id && this.postTypeName !== 'post_game') {
+      const copy = window.MessageCopy && this.auth ? Promise.resolve(MessageCopy.load(this.auth)).catch(() => {}) : null;
+      await Promise.race([Promise.all([EventWeather.load(), copy]), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
+      wxHtml = EventWeather.cardHtml(m.fh_event_id, this.postTypeName === 'game_day' ? 17 : 14);
+    }
     // League detection (2026-08-22, owner: "apsl should be apsl delaware
     // river... unless we need a league: var in desc for gcal which i
     // think we do lol. that would inform a lot of things!") — m.league_tag
@@ -1049,6 +1059,8 @@ class SocialPostCard {
         ${leagueBadgeHtml}
 
         ${middleHtml}
+
+        ${wxHtml}
 
         ${grow && this.rosterData && Array.isArray(this.rosterData.info) && this.rosterData.info.length
           ? `<div style="margin:2px 0 8px;font-size:13px;font-weight:700;line-height:1.4;color:#fde68a;">${this.rosterData.info.map(t => `<div>${this.escapeHtml(t)}</div>`).join('')}</div>`

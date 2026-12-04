@@ -108,7 +108,7 @@ const EventWeather = {
     (root || document).querySelectorAll('[data-wx-event]:not([data-wx-done])').forEach((el) => {
       el.setAttribute('data-wx-done', '1');
       const h = this._byEvent.get(Number(el.dataset.wxEvent));
-      if (h) el.innerHTML = this.chipHtml(h);
+      if (h) el.innerHTML = el.hasAttribute('data-wx-card') ? this.cardHtml(el.dataset.wxEvent, el.dataset.wxCard) : this.chipHtml(h);
     });
     (root || document).querySelectorAll('[data-wx-day]:not([data-wx-done])').forEach((el) => {
       el.setAttribute('data-wx-done', '1');
@@ -129,6 +129,15 @@ const EventWeather = {
     return `<span class="wx-day"><span class="wx-time">${this._esc(time)}</span>${this.chipHtml(h)}</span>`;
   },
 
+  // The forecast line on a graphic — the game card (SocialPostCard) and the
+  // practice card (EventScreen._teamCardHtml); owner 12/04 "put weather on the
+  // graphic for games and practices".  The chip at the card's own size
+  // (.wx-card); '' when the event has no forecast (past, > 7 days, no place).
+  cardHtml(fhEventId, px = 15) {
+    const h = this._byEvent && this._byEvent.get(Number(fhEventId));
+    return h ? `<div class="wx-card" style="display:flex; justify-content:center; font-size:${Number(px) || 15}px; color:#fff; margin:0 0 8px;">${this.chipHtml(h)}</div>` : '';
+  },
+
   start() {
     if (this._started) return;
     this._started = true;
@@ -140,7 +149,9 @@ const EventWeather = {
       [data-wx-event]:empty { display:none; }
       .wx-day { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
       [data-wx-day]:has(.wx-day) { opacity:1 !important; color:var(--text-primary, #e5e7eb) !important; text-align:left; padding:4px 2px; }
-      .wx-time { font-size:0.7rem; font-weight:800; opacity:0.7; }`;
+      .wx-time { font-size:0.7rem; font-weight:800; opacity:0.7; }
+      .wx-card .wx-chip { font-size:inherit; justify-content:center; gap:2px 8px; text-align:center; }
+      .wx-card .wx-badge { font-size:0.8em; }`;
     document.head.appendChild(css);
     let queued = false;
     const run = () => {

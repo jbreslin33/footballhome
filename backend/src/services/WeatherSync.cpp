@@ -92,13 +92,19 @@ std::map<std::time_t, std::string> spreadWeather(const json& props) {
 double cToF(double c) { return c * 9.0 / 5.0 + 32.0; }
 double r1(double x) { return std::round(x * 10.0) / 10.0; }
 
-void stampFailure(const std::string& facility, const std::string& note) {
+// Where a read lands: one of our facilities, or (mig 5372) a game's own
+// field — an event_places row — kept in place_weather*.
+struct Target { bool place; };
+const Target kFacility{false}, kPlace{true};
+
+void stampFailure(const std::string& facility, const std::string& note, Target to = kFacility) {
     try {
-        Database::getInstance()->query("UPDATE facility_weather SET last_fetched_at = now(), last_fetch_note = $2 WHERE facility_id = $1::int", {facility, note});
+        if (to.place) Database::getInstance()->query("SELECT fh_place_weather_stamp($1::int, $2)", {facility, note});
+        else Database::getInstance()->query("UPDATE facility_weather SET last_fetched_at = now(), last_fetch_note = $2 WHERE facility_id = $1::int", {facility, note});
     } catch (const std::exception&) { /* logged by the caller */ }
 }
 
-void refreshOne(const std::string& facility, double lat, double lon, std::string gridUrl) {
+void refreshOne(const std::string& facility, double lat, double lon, std::string gridUrl, Target to = kFacility) {
     auto* db = Database::getInstance();
     HttpClient http;
     http.setTotalTimeoutSec(20);
@@ -110,11 +116,11 @@ void refreshOne(const std::string& facility, double lat, double lon, std::string
         json body = resp.ok() ? json::parse(resp.body, nullptr, false) : json(json::value_t::discarded);
         if (body.is_object() && body.contains("properties") && body["properties"].contains("forecastGridData") && body["properties"]["forecastGridData"].is_string())
             gridUrl = body["properties"]["forecastGridData"].get<std::string>();
-        if (gridUrl.rfind("https://api.weather.gov/gridpoints/", 0) != 0) { stampFailure(facility, "no grid for this point (HTTP " + std::to_string(resp.status) + ")"); return; }
+        if (gridUrl.rfind("https://api.weather.gov/gridpoints/", 0) != 0) { stampFailure(facility, "no grid for this point (HTTP " + std::to_string(resp.status) + ")", to); return; }
     }
     auto resp = http.get(gridUrl, headers);
     json body = resp.ok() ? json::parse(resp.body, nullptr, false) : json(json::value_t::discarded);
-    if (!body.is_object() || !body.contains("properties")) { stampFailure(facility, "no forecast (HTTP " + std::to_string(resp.status) + ")"); return; }
+    if (!body.is_object() || !body.contains("properties")) { stampFailure(facility, "no forecast (HTTP " + std::to_string(resp.status) + ")", to); return; }
     const json& p = body["properties"];
 
     const Series temp = spread(p, "temperature"), feels = spread(p, "apparentTemperature"), chill = spread(p, "windChill"),
@@ -148,9 +154,10 @@ void refreshOne(const std::string& facility, double lat, double lon, std::string
         if (w != words.end()) h["weather"] = w->second;
         hours.push_back(h);
     }
-    if (hours.empty()) { stampFailure(facility, "the forecast held no hours"); return; }
-    auto n = db->query("SELECT fh_weather_load($1::int, $2, $3::jsonb)", {facility, gridUrl, hours.dump()});
-    std::cerr << "[weather] facility " << facility << ": " << (n.empty() ? 0 : n[0][0].as<int>()) << " hours" << std::endl;
+    if (hours.empty()) { stampFailure(facility, "the forecast held no hours", to); return; }
+    auto n = db->query(to.place ? "SELECT fh_place_weather_load($1::int, $2, $3::jsonb)" : "SELECT fh_weather_load($1::int, $2, $3::jsonb)",
+                       {facility, gridUrl, hours.dump()});
+    std::cerr << "[weather] " << (to.place ? "place " : "facility ") << facility << ": " << (n.empty() ? 0 : n[0][0].as<int>()) << " hours" << std::endl;
 }
 
 } // namespace
@@ -173,3 +180,17 @@ void WeatherSync::refreshIfStale(bool force) {
         std::cerr << "[weather] " << e.what() << std::endl;
     }
 }
+    // A game's own field (mig 5372): every geocoded place a game in the next
+    // 8 days is played at, due by place_weather.refresh_minutes.  Forecast
+    // only — the station's past is for our wet-unplayable spots.
+    try {
+        auto due = Database::getInstance()->query("SELECT place_id, latitude, longitude, grid_url FROM fh_place_weather_due($1::boolean)",
+                                                  {force ? "true" : "false"});
+        for (const auto& r : due) {
+            const std::string id = std::to_string(r["place_id"].as<int>());
+            try { refreshOne(id, r["latitude"].as<double>(), r["longitude"].as<double>(), r["grid_url"].c_str(), kPlace); }
+            catch (const std::exception& e) { std::cerr << "[weather] place " << id << ": " << e.what() << std::endl; stampFailure(id, e.what(), kPlace); }
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[weather] places: " << e.what() << std::endl;
+    }

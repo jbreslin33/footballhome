@@ -75,3 +75,22 @@ Response WeatherController::handleGet(const Request&) {
         return jsonOut(HttpStatus::INTERNAL_SERVER_ERROR, {{"error", e.what()}});
     }
 }
+        // A game, played at no facility of ours (mig 5372): the forecast at its
+        // own field — its calendar location, geocoded (event_places) — the same
+        // shape, keyed by place_id, so the game card and every chip read it.
+        try {
+            json games = built(
+                "SELECT COALESCE(json_agg(json_build_object('fh_event_id', x.id, 'place_id', x.place_id, 'kind', x.kind, "
+                "  'at', to_char(x.s AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), " + cols + ", "
+                "  'max_precip_pct', x.max_pop, 'max_thunder_pct', x.max_thunder, 'snow_in_total', x.snow, 'min_temp_f', x.min_temp, 'span_level', x.span_level) ORDER BY x.s), '[]'::json)::text "
+                "  FROM (SELECT e.id, wp.place_id, e.kind, t.s, t.en, sp.* "
+                "          FROM fh_event_weather_places wp JOIN fh_events e ON e.id = wp.fh_event_id "
+                "          JOIN gcal_events g ON g.id = e.gcal_event_id "
+                "         CROSS JOIN LATERAL (SELECT COALESCE(e.start_at, g.starts_at) AS s, COALESCE(e.end_at, g.ends_at, COALESCE(e.start_at, g.starts_at) + interval '90 minutes') AS en) t "
+                "         CROSS JOIN LATERAL (SELECT max(z.precip_pct) AS max_pop, max(z.thunder_pct) AS max_thunder, sum(z.snow_in) AS snow, min(z.temp_f) AS min_temp, "
+                "                                    (SELECT l.code FROM weather_alert_levels l WHERE l.code = ANY(array_agg(z.level)) ORDER BY l.rank DESC LIMIT 1) AS span_level "
+                "                               FROM place_weather_zoned z "
+                "                              WHERE z.place_id = wp.place_id AND z.hour_at >= date_trunc('hour', t.s) AND z.hour_at < t.en) sp) x "
+                "  JOIN place_weather_zoned h ON h.place_id = x.place_id AND h.hour_at = date_trunc('hour', x.s)");
+            for (auto& g : games) out["events"].push_back(g);
+        } catch (const std::exception& e) { std::cerr << "[weather] games: " << e.what() << std::endl; }

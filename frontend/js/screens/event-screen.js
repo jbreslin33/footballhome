@@ -223,7 +223,7 @@ class EventScreen extends Screen {
                  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
         <div style="font-size:12px; text-transform:uppercase; letter-spacing:5px; font-weight:700; margin-bottom:8px;">${esc(cp('card_title', 'LIGHTHOUSE · {kind}', { kind: this._cardKindWord() }))}</div>
         <div style="font-size:15px; font-weight:600; line-height:1.3; color:rgba(255,255,255,0.95); margin-bottom:6px;">${esc(when)}${ev.location ? ` · ${esc(ev.location)}` : ''}${this._cardSetting() ? ` · ${esc(cp(indoor ? 'card_indoor' : 'card_outdoor', indoor ? 'Indoor' : 'Outdoor'))}` : ''}</div>
-        <div data-wx-event="${ev.fh_event_id}" style="margin-bottom:6px; color:#fff;"></div>
+        <div data-wx-event="${ev.fh_event_id}" data-wx-card="15"></div>
         ${this._availOnGraphic() ? `<div style="margin:4px 0 8px;">${this._myAvailBlockHtml()}</div>` : ''}
         ${this._contactPillHtml()}
         ${pitch}
