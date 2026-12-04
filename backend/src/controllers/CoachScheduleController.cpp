@@ -61,6 +61,8 @@ void CoachScheduleController::registerRoutes(Router& router, const std::string& 
     router.post(prefix + "/cover/:id/take",    [this](const Request& r) { return handleCoverAction(r); });
     router.post(prefix + "/cover/:id/withdraw",[this](const Request& r) { return handleCoverAction(r); });
     router.post(prefix + "/cover/:id/text",    [this](const Request& r) { return handleCoverAction(r); });
+    router.get (prefix + "/coaches",           [this](const Request& r) { return handleCoaches(r); });
+    router.post(prefix + "/clearance",         [this](const Request& r) { return handleClearance(r); });
 }
 
 // Club admins and active coaches; 403 (not 401) keeps a signed-in player's session.
@@ -448,5 +450,143 @@ Response CoachScheduleController::handleCoverAction(const Request& request) {
     } catch (const std::exception& e) {
         std::cerr << "CoachScheduleController::handleCoverAction: " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not update the cover");
+    }
+}
+
+// ── 👥 Coaches (mig 4401) ────────────────────────────────────────────────
+// One document per active coach: contact, teams by section, pay (rate,
+// basis, hours + labor pay invoiced since the budget year began Aug 1) and paperwork
+// with a status per kind.  Admin only: pay and clearances are the owner's.
+namespace {
+const char* kCoachesSql = R"SQL(
+    WITH yr AS (
+        SELECT make_date(CASE WHEN extract(month FROM d) >= 8 THEN extract(year FROM d)::int
+                              ELSE extract(year FROM d)::int - 1 END, 8, 1) AS start
+          FROM (SELECT (now() AT TIME ZONE 'America/New_York')::date AS d) x
+    ), staff AS (
+        SELECT c.id AS coach_id, p.id AS person_id, p.first_name, p.last_name,
+               BTRIM(COALESCE(p.first_name, '') || ' ' || COALESCE(p.last_name, '')) AS name,
+               EXISTS (SELECT 1 FROM team_coaches tc JOIN teams t ON t.id = tc.team_id AND t.is_active
+                         JOIN club_sections cs ON cs.id = t.club_section_id AND cs.code IN ('B', 'G')
+                        WHERE tc.coach_id = c.id AND tc.ended_at IS NULL) AS youth
+          FROM coaches c JOIN persons p ON p.id = c.person_id
+         WHERE EXISTS (SELECT 1 FROM team_coaches tc JOIN teams t ON t.id = tc.team_id AND t.is_active
+                        WHERE tc.coach_id = c.id AND tc.ended_at IS NULL)
+    ), kinds AS (
+        SELECT * FROM coach_clearance_kinds WHERE is_active
+    )
+    SELECT json_build_object(
+      'year_start', (SELECT to_char(start, 'YYYY-MM-DD') FROM yr),
+      'kinds', (SELECT COALESCE(json_agg(json_build_object(
+                    'code', k.code, 'label', k.label, 'icon', k.icon, 'required_for', k.required_for,
+                    'renew_months', k.renew_months, 'has_level', k.has_level, 'link_url', k.link_url)
+                    ORDER BY k.sort_order, k.code), '[]') FROM kinds k),
+      'coaches', (SELECT COALESCE(json_agg(json_build_object(
+          'coach_id', st.coach_id, 'person_id', st.person_id, 'name', st.name,
+          'first', st.first_name, 'last', st.last_name, 'youth', st.youth,
+          'phone', fh_recipient_phone(st.person_id, st.person_id),
+          'email', fh_recipient_email(st.person_id, st.person_id),
+          'sections', (SELECT COALESCE(json_agg(json_build_object('code', z.code, 'n', z.n, 'teams', z.teams) ORDER BY z.ord), '[]')
+                         FROM (SELECT cs.code, count(*) AS n, string_agg(t.name, ', ' ORDER BY t.name) AS teams,
+                                      min(CASE cs.code WHEN 'M' THEN 1 WHEN 'W' THEN 2 WHEN 'B' THEN 3 ELSE 4 END) AS ord
+                                 FROM team_coaches tc JOIN teams t ON t.id = tc.team_id AND t.is_active
+                                 JOIN club_sections cs ON cs.id = t.club_section_id
+                                WHERE tc.coach_id = st.coach_id AND tc.ended_at IS NULL
+                                GROUP BY cs.code) z),
+          'pay', (SELECT json_build_object(
+                     'rate', ii.hourly_rate, 'basis', ii.pay_basis,
+                     'hours', (SELECT COALESCE(round(SUM(COALESCE(s.hours, EXTRACT(EPOCH FROM (s.end_at - s.start_at)) / 3600.0, 0))::numeric, 1), 0)
+                                 FROM invoices i JOIN invoice_work_shifts s ON s.invoice_id = i.id, yr
+                                WHERE i.issuer_id = ii.id AND s.work_date >= yr.start),
+                     -- pay = labor lines only (an invoice also carries expenses, refs, dues)
+                     'paid', (SELECT COALESCE(SUM(l.amount), 0)
+                                FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id AND l.category = 'labor', yr
+                               WHERE i.issuer_id = ii.id AND i.invoice_date >= yr.start))
+                    FROM invoice_issuers ii WHERE ii.person_id = st.person_id AND ii.is_active),
+          'clearances', (SELECT COALESCE(json_object_agg(k.code, json_build_object(
+                'completed_on', to_char(cc.completed_on, 'YYYY-MM-DD'),
+                'expires_on', to_char(cc.expires_on, 'YYYY-MM-DD'),
+                'level', cc.level, 'note', cc.note,
+                'required', (k.required_for = 'all' OR (k.required_for = 'youth' AND st.youth)),
+                'status', CASE
+                    WHEN cc.id IS NULL THEN CASE WHEN k.required_for = 'all' OR (k.required_for = 'youth' AND st.youth)
+                                                 THEN 'missing' ELSE 'none' END
+                    WHEN cc.expires_on IS NULL THEN 'ok'
+                    WHEN cc.expires_on < CURRENT_DATE THEN 'expired'
+                    WHEN cc.expires_on < CURRENT_DATE + k.warn_days THEN 'soon'
+                    ELSE 'ok' END)), '{}')
+                FROM kinds k LEFT JOIN coach_clearances cc ON cc.coach_id = st.coach_id AND cc.kind_code = k.code))
+          ORDER BY st.name), '[]') FROM staff st)
+    )::text AS doc)SQL";
+}  // namespace
+
+Response CoachScheduleController::handleCoaches(const Request& request) {
+    Caller me;
+    Response denied(HttpStatus::FORBIDDEN, "");
+    if (!gate(request, &me, &denied)) return denied;
+    if (!me.admin) return jsonError(HttpStatus::FORBIDDEN, "The coach directory is for club admins.");
+    try {
+        auto r = Database::getInstance()->query(kCoachesSql);
+        return jsonOut(HttpStatus::OK, json::parse(r[0]["doc"].c_str()));
+    } catch (const std::exception& e) {
+        std::cerr << "CoachScheduleController::handleCoaches: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not load the coaches");
+    }
+}
+
+// Save (or remove) one coach's paperwork row.  A blank expiry follows the
+// kind's renew_months from the completed date; answers that coach's whole
+// card so the screen swaps it in.
+Response CoachScheduleController::handleClearance(const Request& request) {
+    Caller me;
+    Response denied(HttpStatus::FORBIDDEN, "");
+    if (!gate(request, &me, &denied)) return denied;
+    if (!me.admin) return jsonError(HttpStatus::FORBIDDEN, "Only club admins update coach paperwork.");
+    long long coachId = 0;
+    std::string kind, completed, expires, level, note;
+    bool remove = false;
+    try {
+        const json b = parseBody(request);
+        coachId = b.value("coach_id", 0LL);
+        kind = b.value("kind", std::string());
+        auto s = [&](const char* k) { return b.contains(k) && b[k].is_string() ? b[k].get<std::string>() : std::string(); };
+        completed = s("completed_on"); expires = s("expires_on"); level = s("level"); note = s("note");
+        remove = b.value("remove", false);
+    } catch (const std::exception&) {
+        return jsonError(HttpStatus::BAD_REQUEST, "coach_id and kind are required");
+    }
+    static const std::regex ymd(R"(\d{4}-\d{2}-\d{2})");
+    if (coachId <= 0 || kind.empty()) return jsonError(HttpStatus::BAD_REQUEST, "coach_id and kind are required");
+    if ((!completed.empty() && !std::regex_match(completed, ymd)) || (!expires.empty() && !std::regex_match(expires, ymd)))
+        return jsonError(HttpStatus::BAD_REQUEST, "Dates are YYYY-MM-DD");
+    try {
+        auto db = Database::getInstance();
+        if (remove) {
+            db->query("DELETE FROM coach_clearances WHERE coach_id = $1::int AND kind_code = $2", {str(coachId), kind});
+        } else {
+            if (completed.empty() && expires.empty() && level.empty())
+                return jsonError(HttpStatus::BAD_REQUEST, "Give a completed date, an expiry or a level");
+            auto r = db->query(R"SQL(
+                INSERT INTO coach_clearances (coach_id, kind_code, completed_on, expires_on, level, note, updated_by, updated_at)
+                SELECT $1::int, k.code, NULLIF($3, '')::date,
+                       COALESCE(NULLIF($4, '')::date,
+                                (NULLIF($3, '')::date + make_interval(months => k.renew_months))::date),
+                       NULLIF(BTRIM($5), ''), NULLIF(BTRIM($6), ''), $7::int, now()
+                  FROM coach_clearance_kinds k
+                 WHERE k.code = $2 AND EXISTS (SELECT 1 FROM coaches WHERE id = $1::int)
+                ON CONFLICT (coach_id, kind_code) DO UPDATE
+                   SET completed_on = EXCLUDED.completed_on, expires_on = EXCLUDED.expires_on,
+                       level = EXCLUDED.level, note = EXCLUDED.note,
+                       updated_by = EXCLUDED.updated_by, updated_at = now()
+                RETURNING id)SQL", {str(coachId), kind, completed, expires, level, note, str(me.userId)});
+            if (r.empty()) return jsonError(HttpStatus::NOT_FOUND, "No such coach or paperwork kind");
+        }
+        json doc = json::parse(db->query(kCoachesSql)[0]["doc"].c_str());
+        for (const auto& c : doc["coaches"])
+            if (c.value("coach_id", 0LL) == coachId) return jsonOut(HttpStatus::OK, c);
+        return jsonOut(HttpStatus::OK, json::object());
+    } catch (const std::exception& e) {
+        std::cerr << "CoachScheduleController::handleClearance: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not save the paperwork");
     }
 }

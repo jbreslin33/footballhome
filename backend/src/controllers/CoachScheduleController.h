@@ -17,6 +17,8 @@
 //   POST /api/coach-schedule/cover/<id>/take      the caller covers it (admin: { coach_id })
 //   POST /api/coach-schedule/cover/<id>/withdraw  the asker or an admin
 //   POST /api/coach-schedule/cover/<id>/text      { coach_id } → { sms_href }: their own sign-in link (mig 1640)
+//   GET  /api/coach-schedule/coaches          { kinds, year_start, coaches: [contact, sections, pay, clearances] }  admin (mig 4401)
+//   POST /api/coach-schedule/clearance        { coach_id, kind, completed_on, expires_on, level, note, remove }    admin (mig 4401)
 //
 // #coach-schedule is the owner's screen (menu: admin); coaches use the
 // event / cover endpoints from their calendar.  Only admins change sessions.  A coach asks cover for themself; an admin for anyone.
@@ -34,4 +36,6 @@ private:
     Response handlePlan(const Request& request);
     Response handleCoverCreate(const Request& request);
     Response handleCoverAction(const Request& request);
+    Response handleCoaches(const Request& request);
+    Response handleClearance(const Request& request);
 };

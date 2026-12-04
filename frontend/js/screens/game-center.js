@@ -4209,19 +4209,12 @@ class GameCenterScreen extends EventScreen {
       return { label: `${this._ecCopy(tier, fb)} (${list.length})`, color, names: l.map(p => p.name), lastNames: l.map(p => p.lastName || ''), ids: editing ? l.map(p => p.id) : null,
                pids: l.map(p => this._cardTapPerson(p.id)) }; };
     // Order (owner 11/18): substitutes, not placed yet (+ ineligible), no response, not going, alternates.
-    // ⬇ Call-downs in the squad, per cap (mig 1527, owner 11/19 "show me a
-    // tally of how many bench and starters i have like that" + "warn if 3
-    // of more"): gold under the cap, red over it.  Coaches only.
-    const calldownRows = out && this.isCoach ? this._callDownTally().filter(t => t.ids.length).map(t => {
-      const over = t.ids.length > Number(t.cap.max);
-      const tk = { n: t.ids.length, max: t.cap.max, team: t.cap.from_team || 'APSL' };
-      const ppl = t.ids.map(id => this.roster.find(r => Number(r.id) === Number(id))).filter(Boolean).sort(this._byLastName);
-      return { label: over ? ((window.MessageCopy && MessageCopy.block('event_center', 'card_calldowns_over', tk)) || `⚠ ${tk.team} call-downs ${tk.n}/${tk.max} — league max is ${tk.max}`)
-                           : ((window.MessageCopy && MessageCopy.block('event_center', 'card_calldowns', tk)) || `⬇ ${tk.team} call-downs ${tk.n}/${tk.max}`),
-               color: over ? '#f87171' : '#f5d442', names: ppl.map(p => p.name), lastNames: ppl.map(p => p.lastName || ''), ids: editing ? ppl.map(p => p.id) : null, pids: ppl.map(p => this._cardTapPerson(p.id)) };
-    }) : [];
-    const rsvpOut = out ? [...calldownRows,
-                           outRow(out.unplaced || [], 'sec_unplaced', '⚠️ Going · Not placed yet', '#facc15'),
+    // No ⬇ call-downs list under the card (owner 12/04 "what are we still
+    // showing call downs as sep list. we said to just put label and flash
+    // them if more than 2 on liga 1"): the call-down is only the ⬇ flag
+    // under his name (_callDownFlag), blinking red on every one once
+    // starters + bench pass the cap row's max (mig 616/617).
+    const rsvpOut = out ? [outRow(out.unplaced || [], 'sec_unplaced', '⚠️ Going · Not placed yet', '#facc15'),
                            outRow(out.ineligible || [], 'sec_ineligible', '⛔ Said going · Ineligible (dues)', '#f5d442'),
                            outRow(out.noResponse, 'sec_noresp', '– No response', '#facc15'),
                            outRow(out.notGoing, 'sec_notgoing', '✗ Not going', '#f87171'),
