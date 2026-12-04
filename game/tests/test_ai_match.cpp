@@ -464,3 +464,71 @@ FH_TEST(pass_to_own_keeper_share) {
 }
 
 FH_TEST_MAIN()
+
+// Slice 3 (ai/Pieces.hpp, docs/game-brains.md §10b): everyone starts holding today's engine — Press, DoubleTeam, Marking in
+// that order — and a man who does not hold Marking never marks: out of possession he holds his block spot instead, while
+// the men who hold it still mark.
+FH_TEST(pieces_marking_held_or_not) {
+    const ai::PieceBook d = ai::PieceBook::engineDefault();
+    FH_EXPECT_EQ(d.size(), 3);
+    FH_EXPECT(d.at(0).piece == ai::pieces::press());
+    FH_EXPECT(d.at(1).piece == ai::pieces::doubleTeam());
+    FH_EXPECT(d.at(2).piece == ai::pieces::marking());
+    Rig base{22};
+    for (std::uint8_t s = 0; s < 22; ++s) FH_EXPECT(base.brain.piecesOf(s).holds(ai::pieces::marking()));
+    // Which outfielder marks most in a plain run: he is the one we coach it out of.
+    int marks[22] = {};
+    for (int t = 0; t < 1500; ++t) {
+        base.run(1);
+        for (std::uint8_t s = 0; s < 22; ++s) marks[s] += base.brain.stateOf(s) == ai::DefendingBlock::markMan();
+    }
+    std::uint8_t k = 0;
+    for (std::uint8_t s = 1; s < 22; ++s) if (marks[s] > marks[k]) k = s;
+    FH_EXPECT(marks[k] > 0);
+    Rig r{22};
+    ai::PieceBook b = ai::PieceBook::engineDefault();
+    FH_EXPECT(b.drop(ai::pieces::marking()));
+    FH_EXPECT(!b.holds(ai::pieces::marking()));
+    r.brain.setPieces(k, b);
+    int his = 0, others = 0;
+    for (int t = 0; t < 1500; ++t) {
+        r.run(1);
+        for (std::uint8_t s = 0; s < 22; ++s) {
+            const bool m = r.brain.stateOf(s) == ai::DefendingBlock::markMan();
+            (s == k ? his : others) += m;
+        }
+    }
+    FH_EXPECT_EQ(his, 0);
+    FH_EXPECT(others > 0);
+}
+
+// Slice 3's test of the seam (docs/game-brains.md §10c): any one slot driven by recorded orders — his brain's decisions
+// played back as plain Intents, his brain not asked — and the other 21 still play the same match, bit-exact. No brain may
+// read another brain's decision state; a human holding the slot is the same case.
+FH_TEST(seam_one_slot_from_recorded_intents_replays_bit_exact) {
+    constexpr int kTicks = 1500;
+    for (std::uint8_t k : {std::uint8_t{3}, std::uint8_t{16}}) {
+        Rig a{22};
+        std::vector<ai::Orders> rec;
+        rec.reserve(kTicks);
+        for (int t = 0; t < kTicks; ++t) {
+            for (std::uint8_t s = 0; s < 22; ++s) {
+                const ai::Orders o = a.brain.ordersFor(s, a.world);
+                if (s == k) rec.push_back(o);
+                a.world.setIntent(s, o.move);
+                if (o.action != core::Action::None) a.world.setAction(s, o.action, o.carry_m);
+            }
+            a.world.tick();
+        }
+        Rig b{22};
+        for (int t = 0; t < kTicks; ++t) {
+            for (std::uint8_t s = 0; s < 22; ++s) {
+                const ai::Orders o = s == k ? rec[static_cast<std::size_t>(t)] : b.brain.ordersFor(s, b.world);
+                b.world.setIntent(s, o.move);
+                if (o.action != core::Action::None) b.world.setAction(s, o.action, o.carry_m);
+            }
+            b.world.tick();
+        }
+        FH_EXPECT_EQ(core::canonicalHash(a.world), core::canonicalHash(b.world));
+    }
+}

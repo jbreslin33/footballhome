@@ -470,6 +470,16 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    and an ease inside the danger zone (2 s). Owed: marking men's sprints inside 40 m.
 3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
    any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
+   **12/04, started (mig 5363):** `game/src/ai/Pieces.hpp` — `Piece` (recognise → the state that executes it, its
+   behaviour code), `Holding` (piece + mastery), `PieceBook` (his ordered array, max 8). Out of possession Pick walks HIS
+   book (`piece_walk`): first that applies wins, none → instinct (block spot). Everyone starts on today's engine (Press,
+   DoubleTeam, Marking), goldens byte-identical. **Marking** is the first piece as its own class (`piece_marking`); Press and
+   DoubleTeam sit behind the same interface, to be wrapped next. Brain: `piecesOf` / `setPieces`. Tests
+   (test_ai_match): a man without Marking never marks while the rest still do; the seam — one slot played back from
+   recorded orders (his decide not asked), the other 21 replay bit-exact (slots 3 and 16, 1,500 ticks).
+   Still reading the team's job list: Marking applies when the block has assigned him a man (G5.72) — his own copy of his
+   job is CONCEPTS slice 3. Next: Press and DoubleTeam wrapped, books from rows (game model / player pieces), the
+   in-possession side (Support, runs) the same way.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
 5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
 6. **Attack, set pieces, calls** in the same pattern.

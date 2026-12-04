@@ -65,6 +65,7 @@ struct PlayerView {
 class DefendingBlock;
 class Possession;
 struct PlayerAgent;
+class PieceBook;   // ai/Pieces.hpp — slice 3: the pieces HE holds
 struct PlayerCtx {
     const core::World& world;
     const std::vector<std::uint8_t>& team_of_slot;
@@ -73,6 +74,7 @@ struct PlayerCtx {
     const Reads& reads;
     const TeamAgent& team;
     std::uint64_t tick;
+    const PieceBook* book = nullptr;   // his pieces out of possession (nullptr = today's engine)
 };
 using PlayerState = State<PlayerAgent, PlayerCtx>;
 

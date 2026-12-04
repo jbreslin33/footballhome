@@ -85,6 +85,7 @@ Brain::Brain(const Brain& o)
     spec_[0] = o.spec_[0]; spec_[1] = o.spec_[1];
     for (int i = 0; i < 2; ++i) teams_[i] = o.teams_[i];
     for (int i = 0; i < 32; ++i) { players_[i] = o.players_[i]; dbg_anchor_[i] = o.dbg_anchor_[i]; }
+    books_ = o.books_;
     reads_.bind(&setup_.team_of_slot);
 }
 
@@ -296,7 +297,7 @@ void Brain::think(const World& world) const {
         else stayUpEnd(s, world);
     }
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
-        const PlayerCtx c{world, setup_.team_of_slot, block_, poss_, reads_, teams_[setup_.team_of_slot[s] & 1], now};
+        const PlayerCtx c{world, setup_.team_of_slot, block_, poss_, reads_, teams_[setup_.team_of_slot[s] & 1], now, &books_[s]};
         players_[s].machine.update(players_[s], c);
     }
     // The concept machines (ai/concepts/Machines), after the job states: each player's

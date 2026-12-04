@@ -64,6 +64,7 @@ add_library(game_ai STATIC
   src/ai/Possession.cpp
   src/ai/TeamPhase.cpp
   src/ai/DefendingBlock.cpp
+  src/ai/Pieces.cpp
   src/ai/concepts/Marking.cpp
   src/ai/concepts/DirectOpponent.cpp
   src/ai/concepts/PressingDistance.cpp

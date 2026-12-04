@@ -20,6 +20,7 @@
 #pragma once
 
 #include "ai/DefendingBlock.hpp"
+#include "ai/Pieces.hpp"
 #include "ai/Formation.hpp"
 #include "ai/Orders.hpp"
 #include "ai/Players.hpp"
@@ -99,6 +100,9 @@ public:
     math::Fixed64 shadowBodyM() const { return block_.shadows().params().body_m; }
     // The concept machines (ai/concepts/Machines): one player's machine, for the MACHINES frame.
     const concepts::MachineState& machineOf(core::SlotIndex slot, concepts::MachineId m) const { return block_.machines().of(slot, m); }
+    // Slice 3 (ai/Pieces.hpp): the pieces a man holds out of possession — everyone starts with today's engine.
+    const PieceBook& piecesOf(core::SlotIndex slot) const { return books_[slot & 31]; }
+    void setPieces(core::SlotIndex slot, const PieceBook& b) { books_[slot & 31] = b; }
     const DefendingBlock& block() const { return block_; }   // harness probe: who chases / contests / presses (§8.257)
     int restartTaker(const core::World& world, std::uint8_t team) const;
     // Harness probe: the target his state gave him this tick.
@@ -141,6 +145,7 @@ private:
     // The machines and what they read.
     Reads reads_;
     mutable DefendingBlock block_{};
+    std::array<PieceBook, 32> books_ = [] { std::array<PieceBook, 32> a; for (auto& b : a) b = PieceBook::engineDefault(); return a; }();
     mutable Possession poss_{};
     std::vector<Role> role_of_slot_;
     std::vector<std::uint8_t> lone_of_slot_;   // G5.120: the only outfielder of his in-possession role in his side
