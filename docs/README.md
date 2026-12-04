@@ -8,6 +8,8 @@ or decision you are working on.
 - `../CONVENTIONS.md`: project-wide engineering rules and source-of-truth
   boundaries.
 - `../README.md`: product overview, quickstart, and common workflows.
+- `disaster-recovery.md`: THE rebuild doc — start the server on a new box
+  (clone → backup key → `./setup.sh` → `scripts/setup/check.sh`).
 - `../sim/README.md`: simulator entrypoint and context map.
 - `../sim/DESIGN.md`: simulator active design and roadmap.
 
