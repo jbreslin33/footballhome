@@ -44,15 +44,11 @@ bash scripts/restore-db.sh          # asks before overwriting; YES=1 to skip the
 make builder-up && make deploy
 make migrate
 
-# 6. Timers (DB backup, gcal sync, …) — systemd/*.service|timer
-sudo cp systemd/*.service systemd/*.timer systemd/*.path /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now backup-db.timer gcal-sync.timer casa-insta-scores.timer \
-  refresh-instagram-token.timer pyramid-chrome-sync.timer gcal-refresh.path
-mkdir -p ~/.config/systemd/user
-ln -sf /srv/footballhome/systemd/user/git-sync-push.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload && systemctl --user enable --now git-sync-push.timer
-loginctl enable-linger $USER
+# 6. Timers — EVERY systemd/*.timer (backup, IG token, CASA scores, auto game posts, …)
+#    + the git-sync-push user timer; gcal-* come from the gcal step
+./setup.sh --only gcal
+./setup.sh --only jobs
+bash scripts/setup/check-jobs.sh    # every repo timer enabled here? (prints ✗ for any that isn't)
 
 ```
 

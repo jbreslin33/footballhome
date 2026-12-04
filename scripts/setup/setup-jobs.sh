@@ -23,6 +23,9 @@
 #   * pyramid-chrome-sync    — #apsl browser-only pyramid tables, Mon/Tue 6am
 #   * proposal-pdf           — public proposal PDFs, every minute (was a
 #                              hand-added crontab line until 2026-12-01)
+#   * auto-game-posts       — 📸 game posts to Instagram on their own, every 10 min
+#                              (migs 5352/5356; renders the public card, no login)
+#   * …and any other systemd/*.timer added later (installed by glob below)
 #   * git-sync-push (USER timer, jbreslin, + linger) — pushes main to GitHub
 #                              every 10 min (was a by-hand install)
 #
@@ -57,7 +60,16 @@ if ! command -v systemctl &> /dev/null; then
 fi
 
 SRC="$REPO_ROOT/systemd"
-UNITS=(backup-db refresh-instagram-token casa-insta-scores pyramid-chrome-sync proposal-pdf)
+# EVERY timer in systemd/ (owner 12/04 "will this timer be added on server rebuild? … we added a lot of
+# one off stuff"): no hand list to forget — a new systemd/<name>.timer + .service is installed here on the
+# next rebuild just by being in git.  gcal-* are setup-gcal.sh's (they need its OAuth step first).
+# Check this server against the repo any time: scripts/setup/check-jobs.sh
+UNITS=()
+for t in "$SRC"/*.timer; do
+  u=$(basename "$t" .timer)
+  case "$u" in gcal-*) continue ;; esac
+  UNITS+=("$u")
+done
 for u in "${UNITS[@]}"; do for f in "$u.service" "$u.timer"; do
   if [ ! -f "$SRC/$f" ]; then
     print_error "setup-jobs: $f missing in $SRC"
