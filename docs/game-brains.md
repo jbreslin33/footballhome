@@ -459,7 +459,9 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    game unchanged). `Recognize` from true positions stays only as the Really column.
    **12/03, first part done (mig 5346):** his own copy of whose ball it is — he notices a turnover by field of view,
    nearness or a mate's call, fitted to DFL turn reaction (game/CONCEPTS.md brain slice 2). Next in this slice: his
-   situation machines read through what he has seen, not the truth; per-player profiles (the fast tail).
+   situation machines read through what he has seen, not the truth.
+   **12/04 (mig 5347):** the fast tail — his reaction drawn per turn and per man (DFL: mostly the moment, a third the
+   man); within 1 s near the ball 9 → 15 % (real 20). Past 10 m the floor is his pace after the read, not perception.
 3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
    any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.

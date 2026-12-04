@@ -123,6 +123,8 @@ void Brain::setModelParams(const core::ModelParams& p) {
     call_m_ = p.fixed("physics.phase.call_m", 20000);
     feel_m_ = p.fixed("physics.phase.feel_m", 3000);
     fov_cos_ = p.fixed("physics.phase.fov_cos", -170);
+    see_react_spread_ = p.fixed("physics.phase.see_react_spread", 0);   // 12/04 fast tail: per-turn share of the reaction, ±
+    see_react_man_ = p.fixed("physics.phase.see_react_man", 0);         // 12/04 fast tail: per-man share of the reaction, ±
     restart_play_.throw_look_ticks = ticks("physics.restart.throw_look_s", 1000);
     restart_play_.throw_wait_ticks = ticks("physics.restart.throw_wait_s", 4000);
     restart_play_.corner_look_ticks = ticks("physics.restart.corner_look_s", 1500);
@@ -271,8 +273,20 @@ void Brain::think(const World& world) const {
                 }
                 if (noticed || now >= rd.pending_since + unnoticed_max_ticks_) noticed_at_[s] = now;
             }
+            // 12/04 the fast tail (benchmarks_tracking_turnreact_players.py: real men's within-1-s turns are mostly
+            // the MOMENT, about a third the MAN): his reaction for this turn = see_react × (1 + spread·u + man·v),
+            // u drawn per turn (the tick it turned), v once per man for the match; both 0 = the one reaction for all.
+            std::uint32_t react = see_react_ticks_;
+            if (rd.pending != 0xFF && (see_react_spread_.raw || see_react_man_.raw)) {
+                FH_BEHAVIOUR(read_possession_reaction_spread);
+                const Fixed64 u = core::detNoise(match_seed_, rd.pending_since, s, 140);
+                const Fixed64 v = core::detNoise(match_seed_, 0, s, 141);
+                Fixed64 k = Fixed64::one() + see_react_spread_ * u + see_react_man_ * v;
+                if (k.raw < 0) k = Fixed64::zero();
+                react = static_cast<std::uint32_t>(((k * Fixed64::fromInt(static_cast<std::int32_t>(see_react_ticks_))).raw) >> Fixed64::FRAC_BITS);
+            }
             pp.min_dwell_ticks = noticed_at_[s]
-                ? std::max<std::uint32_t>(phase_params_.min_dwell_ticks, static_cast<std::uint32_t>(noticed_at_[s] - rd.pending_since) + see_react_ticks_)
+                ? std::max<std::uint32_t>(phase_params_.min_dwell_ticks, static_cast<std::uint32_t>(noticed_at_[s] - rd.pending_since) + react)
                 : 0x3FFFFFFFu;
         }
         const TeamCtx tc{world, setup_.team_of_slot, pp, now};

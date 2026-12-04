@@ -460,6 +460,16 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    copies split, and the 24-54% who never run home (slice 3, a decision).
    Seen: the game page's HUD, What he reads → possession, says when the ball
    has turned and he hasn't noticed.
+   **On 12/04 (mig 5347), the fast tail:** is a quick turn the man or the
+   moment? DFL per man (benchmarks_tracking_turnreact_players.py, 150
+   man-matches): mostly the moment, about a third the man (spread of men's
+   within-1-s shares 1.24× a shuffle, split-half r 0.26). So his reaction
+   for one turn = 0.8 s × (1 + 1.2·u + 0.8·v), u per turn, v per man. Within
+   1 s 9 / 4 / 1 / 1 % → 15 / 6 / 4 / 2 (real 20 / 13 / 9 / 8), medians
+   2.0 / 2.2 / 2.2 / 2.4 (real 1.8 / 2.0 / 2.2 / 2.4). Found: past 10 m the
+   tail stops whatever the spread — an instant read still doesn't get him to
+   2 m/s home in 1 s. That is his pace after the read (the shape's easing),
+   the next lever.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.
