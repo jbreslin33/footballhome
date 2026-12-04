@@ -201,13 +201,15 @@ const char* kSelectById =
 
 } // namespace
 
+// Active = live forms + the forms they replaced (lead_forms_current, mig 5355),
+// so a form swap on a live ad never empties the list.
 std::vector<Lead> Lead::listAll(const std::string& formStatus) {
     auto db = Database::getInstance();
     std::string sql = kSelectListAggregate;
     if (formStatus == "active") {
-        sql += " WHERE l.form_id IN (SELECT form_id FROM lead_forms) ";
+        sql += " WHERE l.form_id IN (SELECT form_id FROM lead_forms_current) ";
     } else if (formStatus == "inactive") {
-        sql += " WHERE l.form_id NOT IN (SELECT form_id FROM lead_forms) ";
+        sql += " WHERE l.form_id NOT IN (SELECT form_id FROM lead_forms_current) ";
     }
     sql += " ORDER BY l.created_at DESC";
     auto rs = db->query(sql);
@@ -224,7 +226,7 @@ nlohmann::json Lead::newWaiting() {
         "       to_char(l.created_at AT TIME ZONE 'UTC', "
         "               'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS created_at "
         "  FROM leads l "
-        " WHERE l.form_id IN (SELECT form_id FROM lead_forms) "
+        " WHERE l.form_id IN (SELECT form_id FROM lead_forms_current) "
         "   AND (l.status_override = 'new' "
         "        OR (l.status_override IS NULL "
         "            AND l.dead_at IS NULL AND l.converted_at IS NULL "
