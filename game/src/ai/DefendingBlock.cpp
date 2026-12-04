@@ -67,6 +67,8 @@ public:
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
         const auto& me = c.world.player(v.slot);
         o.target = c.block.spot(v, c.world);
+        Vec2 up{};
+        if (c.block.stayingUp(v.slot, c.tick, up)) { FH_BEHAVIOUR(recover_stay_up_outlet); o.target = up; }   // 12/04: he stays up as the outlet
         // His pressing-distance machine's proposal (ai/concepts/Machines), when it is awake.
         c.block.machines().bendHold(v.slot, c.block.pressDistance().of(v.slot).step, c.block.params().press_hold, o.target);
         o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 2));
@@ -366,6 +368,8 @@ void BlockParams::configure(const core::ModelParams& p) {
     for (int r = 0; r < kRoleCount; ++r) wide_up[r] = p.fixed((std::string("physics.block.wide_up_") + kRoleKey[r]).c_str(), 0);   // G5.219 (§8.325)
     for (int r = 0; r < kRoleCount; ++r) squeeze[r] = p.fixed((std::string("physics.block.squeeze_") + kRoleKey[r]).c_str(), 0);   // G5.221 (§8.327), m/s
     squeeze_max_s = p.fixed("physics.block.squeeze_max_s", 7000);
+    for (int r = 0; r < kRoleCount; ++r) stay_up[r] = p.fixed((std::string("physics.recover.stay_up_") + kRoleKey[r]).c_str(), 0);   // 12/04
+    stay_up_ticks = static_cast<std::uint32_t>((p.fixed("physics.recover.stay_up_s", 5000) * Fixed64::fromInt(30)).raw >> Fixed64::FRAC_BITS);
     for (int w = 0; w < 2; ++w)   // G5.218 (§8.324): 0 = no row = the 70+ band's
         for (int k = 0; k < 3; ++k) stand_off_deep[w][k] = p.fixed((std::string("physics.press.stand_off_deep_") + (w ? "w_" : "c_") + kQ[k]).c_str(), 0);
     // Real (DFL, benchmarks_tracking_cover.py): the two CBs' depth gap by the ball's band, mm.

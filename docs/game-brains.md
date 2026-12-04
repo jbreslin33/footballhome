@@ -462,6 +462,10 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    situation machines read through what he has seen, not the truth.
    **12/04 (mig 5347):** the fast tail — his reaction drawn per turn and per man (DFL: mostly the moment, a third the
    man); within 1 s near the ball 9 → 15 % (real 20). Past 10 m the floor is his pace after the read, not perception.
+   **12/04 (mig 5350), slice 3's first decision:** past 10 m the gap was who goes at all — caught ahead of the ball, real
+   forwards stay up (ST 43 %, AM 32, wide 20 do not run home in 5 s; ours 8-12 %). When his read turns, a forward ahead
+   of the ball draws by role whether he stays up as the outlet (`physics.recover.stay_up_*`): ST 12 → 39 %, AM 14 → 25,
+   wide 8 → 16. A decision made from his own read only, ending in the same hold Intent — the seam rules hold.
 3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
    any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.

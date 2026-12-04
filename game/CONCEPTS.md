@@ -470,6 +470,18 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    tail stops whatever the spread — an instant read still doesn't get him to
    2 m/s home in 1 s. That is his pace after the read (the shape's easing),
    the next lever.
+   **On 12/04 (mig 5350), the first decision — who stays up:** the DFL
+   by role and against the ball (benchmarks_tracking_turnreact_roles.py):
+   caught ahead of the ball, real strikers do not run home in 5 s 43% of
+   the time, attacking mids 32, wide men 20, defenders and midfielders
+   14-15 (and those turn fast). Ours ran every forward back (1-12%): the
+   block's spot tables are where real men settle. Now when HIS read turns
+   to theirs, a man ahead of the ball holding shape draws once by role
+   (ST 0.55, AM 0.4, wide 0.2) whether he stays up as the outlet: he holds
+   his ground 5 s, until his read turns back or the ball is level with
+   him. Ahead of the ball, not in 5 s: ST 12 → 39% (43), AM 14 → 25 (32),
+   wide 8 → 16 (20). Harness: TURN REACTION "by role". Owed: goal-side men
+   run home too often (24-36% stay v 38-59%), the AM's fast turn.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.

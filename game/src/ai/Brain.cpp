@@ -291,7 +291,8 @@ void Brain::think(const World& world) const {
         }
         const TeamCtx tc{world, setup_.team_of_slot, pp, now};
         players_[s].read.machine.update(players_[s].read, tc);
-        if (players_[s].read.side != read_side_[s]) { read_side_[s] = players_[s].read.side; read_since_[s] = now; }
+        if (players_[s].read.side != read_side_[s]) { read_side_[s] = players_[s].read.side; read_since_[s] = now; stayUpDecide(s, world, now); }
+        else stayUpEnd(s, world);
     }
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
         const PlayerCtx c{world, setup_.team_of_slot, block_, poss_, reads_, teams_[setup_.team_of_slot[s] & 1], now};
@@ -1206,6 +1207,32 @@ void Brain::intoTheLane(SlotIndex slot, const World& world, Orders& o) const {
     if (perp > lane_m_) return;
     o.target = Vec2{bp.x + u.x * along, bp.y + u.y * along};
     o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 4));
+}
+
+// 12/04 brain slice 3, the first decision (DFL benchmarks_tracking_turnreact_roles.py: caught ahead of the ball after a loss,
+// real strikers do not run home in 5 s 43 % of the time, attacking mids 32, wide men 20, CB / FB / DM 14-15; ours 1-9 %):
+// the moment HIS read turns to theirs, a man ahead of the ball who is holding shape draws once whether he stays up as the
+// outlet — physics.recover.stay_up_<role>. Staying, he holds the spot he stood on for stay_up_s, until his read turns back
+// or the ball is level with him (then the block has him again).
+void Brain::stayUpDecide(SlotIndex s, const World& world, std::uint64_t now) const {
+    block_.clearStayUp(s);
+    const std::uint8_t t = setup_.team_of_slot[s];
+    if (players_[s].read.side == t || players_[s].read.side == 0xFF || world.isKeeper(s)) return;
+    const Fixed64 share = block_.params().stay_up[static_cast<int>(roleOf(s))];
+    if (share.raw <= 0) return;
+    const auto& me = world.player(s).pos;
+    const Fixed64 sg = t == 0 ? Fixed64::one() : -Fixed64::one();
+    if ((me.x - world.ball().pos.x) * sg <= Fixed64::zero()) return;   // not ahead of the ball
+    FH_BEHAVIOUR(recover_stay_up_decide);
+    const Fixed64 u = (core::detNoise(match_seed_, now, s, 142) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
+    if (u < share) block_.setStayUp(s, Vec2{me.x, me.y}, now + block_.params().stay_up_ticks);
+}
+
+void Brain::stayUpEnd(SlotIndex s, const World& world) const {
+    Vec2 spot{};
+    if (!block_.stayingUp(s, 0, spot)) return;
+    const Fixed64 sg = setup_.team_of_slot[s] == 0 ? Fixed64::one() : -Fixed64::one();
+    if ((world.player(s).pos.x - world.ball().pos.x) * sg <= Fixed64::zero()) block_.clearStayUp(s);   // the ball is level with him
 }
 
 // Pass 2 (11/28): "is it our ball?" for his shape pace — the truth, or with physics.shape.by_read his own read

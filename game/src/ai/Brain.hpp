@@ -153,6 +153,8 @@ private:
     bool see_turn_ = false;
     bool shape_by_read_ = false;   // 11/28 Pass 2: physics.shape.by_read — his shape pace by his own read (Shape drives)
     bool byRead(core::SlotIndex slot, bool truth) const;
+    void stayUpDecide(core::SlotIndex slot, const core::World& world, std::uint64_t now) const;   // 12/04 slice 3
+    void stayUpEnd(core::SlotIndex slot, const core::World& world) const;
     std::uint32_t see_react_ticks_ = 0, call_delay_ticks_ = 0, unnoticed_max_ticks_ = 0;
     math::Fixed64 call_m_{}, feel_m_{}, fov_cos_{};
     // 12/04 the fast tail: his reaction × (1 + spread·u + man·v), u per turn, v per man (detNoise ch 140 / 141); 0 = off.

@@ -31,6 +31,11 @@ namespace fh::game::ai {
 
 struct BlockParams {
     math::Fixed64 spot[kRoleCount][kBandCount]{};   // metres off our own line
+    // 12/04 brain slice 3 (first decision): caught ahead of the ball when his read turns to theirs, a man of this role
+    // stays up as the outlet with this share (one draw a turn), holding his ground stay_up_ticks or until the ball is
+    // level with him again. physics.recover.stay_up_<role>, stay_up_s; no row = 0 = he goes back to the block.
+    math::Fixed64 stay_up[kRoleCount]{};
+    std::uint32_t stay_up_ticks = 150;
     // G5.38 (§8.138): how much of his formation width he keeps, by role and the
     // ball's band — the real settled pair's gap over the standard formation gap.
     math::Fixed64 width[kRoleCount][kBandCount]{};
@@ -193,6 +198,14 @@ public:
     // His share of his formation width for this ball (ball metres off our line).
     math::Fixed64 widthFactor(Role r, math::Fixed64 off_line) const { return bandLookup(params_.width[static_cast<int>(r)], off_line); }
 
+    // 12/04 stay up (the Brain decides, from his own read; the hold state reads it).
+    void setStayUp(core::SlotIndex slot, math::Vec2 spot, std::uint64_t until) { stay_until_[slot & 31] = until; stay_spot_[slot & 31] = spot; }
+    void clearStayUp(core::SlotIndex slot) { stay_until_[slot & 31] = 0; }
+    bool stayingUp(core::SlotIndex slot, std::uint64_t tick, math::Vec2& spot) const {
+        if (tick >= stay_until_[slot & 31]) return false;
+        spot = stay_spot_[slot & 31];
+        return true;
+    }
     static const ActingState* holdBlockSpot();
     static const ActingState* pressBall();
     static const ActingState* chaseBall();
@@ -206,6 +219,8 @@ private:
     void dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                     const std::vector<Role>& role_of_slot, int& pr);
     std::uint64_t match_seed_ = 0;
+    std::array<std::uint64_t, 32> stay_until_{};
+    std::array<math::Vec2, 32> stay_spot_{};
     int dp_owner_[2] = {-1, -1};
     std::uint64_t dp_tick_[2] = {0, 0};
     int dp_go_[2] = {-1, -1};

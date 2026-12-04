@@ -738,7 +738,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 241. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 243. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -960,6 +960,8 @@ enum class Beh : std::uint16_t {
     read_possession_see_turnover,
     read_possession_side,
     read_race,
+    recover_stay_up_decide,
+    recover_stay_up_outlet,
     recv_always_meets,
     recv_pass_is_his,
     recv_track_rolling_ball,
@@ -982,7 +984,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 241;
+inline constexpr int kBehCount = 243;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1206,6 +1208,8 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"read_possession_see_turnover", -1, "", "unnamed"},
     {"read_possession_side", -1, "", "unnamed"},
     {"read_race", -1, "", "unnamed"},
+    {"recover_stay_up_decide", -1, "", "unnamed"},
+    {"recover_stay_up_outlet", -1, "", "unnamed"},
     {"recv_always_meets", 153, "meet-the-pass", "concept"},
     {"recv_pass_is_his", 153, "meet-the-pass", "concept"},
     {"recv_track_rolling_ball", 153, "meet-the-pass", "concept"},
