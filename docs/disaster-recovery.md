@@ -48,7 +48,7 @@ make migrate
 #    + the git-sync-push user timer; gcal-* come from the gcal step
 ./setup.sh --only gcal
 ./setup.sh --only jobs
-bash scripts/setup/check-jobs.sh    # every repo timer enabled here? (prints ✗ for any that isn't)
+bash scripts/setup/check.sh         # does this box match setup.sh? timers, containers, secrets, sudoers, nginx (✗ = fix)
 
 ```
 

@@ -126,13 +126,23 @@ server {
 STUB
 }
 
+# Keep what is live now, so a re-run can always be undone (owner 12/04: setup.sh safe to run at any
+# time).  On this box sites-enabled/footballhome was a hand-edited regular FILE, not the link this step
+# makes — replacing it used to throw the old one away.
+BACKUP_DIR="/etc/nginx/footballhome-setup-backups"
+mkdir -p "$BACKUP_DIR"
+STAMP=$(date +%Y%m%d-%H%M%S)
+PREV_AVAIL=""; PREV_ENAB=""
+if [ -f "$NGINX_AVAIL" ]; then PREV_AVAIL="$BACKUP_DIR/available.$STAMP"; cp -p "$NGINX_AVAIL" "$PREV_AVAIL"; fi
+if [ -f "$NGINX_ENAB" ] && [ ! -L "$NGINX_ENAB" ]; then PREV_ENAB="$BACKUP_DIR/enabled-file.$STAMP"; cp -p "$NGINX_ENAB" "$PREV_ENAB"; fi
+
 if [ -f "$LE_LIVE" ]; then
     install_real_config
 else
     install_stub_config
 fi
 
-ln -sf "$NGINX_AVAIL" "$NGINX_ENAB"
+ln -sfn "$NGINX_AVAIL" "$NGINX_ENAB"
 rm -f /etc/nginx/sites-enabled/default
 
 # ── 3. Reload nginx ───────────────────────────────────────────────────
@@ -143,9 +153,11 @@ if nginx -t 2>"$NGINX_TEST_LOG"; then
     ok "nginx reloaded"
     rm -f "$NGINX_TEST_LOG"
 else
-    err "nginx config test failed:"
+    err "nginx config test failed — putting the previous config back (nginx was not reloaded):"
     cat "$NGINX_TEST_LOG" >&2
     rm -f "$NGINX_TEST_LOG"
+    if [ -n "$PREV_AVAIL" ]; then cp -p "$PREV_AVAIL" "$NGINX_AVAIL"; else rm -f "$NGINX_AVAIL"; fi
+    if [ -n "$PREV_ENAB" ]; then rm -f "$NGINX_ENAB"; cp -p "$PREV_ENAB" "$NGINX_ENAB"; fi
     exit 1
 fi
 

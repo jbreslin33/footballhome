@@ -5,7 +5,8 @@
 # scripts that read the DB, and every by-hand deploy run `sudo -n podman` /
 # `sudo podman-compose`.  On this box that rule lived in a hand-written
 # /etc/sudoers.d file no setup step made (audit 2026-12-01).
-# Same rule, written here: podman + podman-compose, no password.
+# Same rule, written here: podman + podman-compose, no password; + the scraper VPN's
+# conf read (scripts/scrape-vpn.sh — also hand-written until 12/04).
 set -e
 source "$(dirname "$0")/_lib.sh"
 [ "$OS_TYPE" = "Linux" ] || exit 0
@@ -19,6 +20,9 @@ cat > "$TMP" <<RULES
 # Football Home deploy user: rootful podman without a password
 # (written by scripts/setup/setup-sudoers.sh)
 $FH_USER ALL=(root) NOPASSWD: $PODMAN, $COMPOSE
+# The APSL scraper's VPN (scripts/scrape-vpn.sh) stages the root-only WireGuard conf into
+# ~/.cache/footballhome/wireguard for the container.  Was a hand-written rule until 12/04.
+$FH_USER ALL=(root) NOPASSWD: /usr/bin/test -r /etc/wireguard/scrape-vpn.conf, /usr/bin/cat /etc/wireguard/scrape-vpn.conf, /usr/bin/test /etc/wireguard/scrape-vpn.conf -nt *
 RULES
 if sudo visudo -cf "$TMP" > /dev/null; then
   sudo install -m 0440 -o root -g root "$TMP" "$FILE"
@@ -27,3 +31,11 @@ else
   print_error "sudoers: rule failed visudo check — not installed"; rm -f "$TMP"; exit 1
 fi
 rm -f "$TMP"
+
+# The hand-written file this replaced (podman + "cat /etc/wireguard/*", a wildcard that reads any file):
+# once our rules are in, drop any OTHER sudoers.d file carrying that wildcard rule.
+for f in $(sudo grep -lF '/etc/wireguard/*' /etc/sudoers.d/* 2>/dev/null); do
+  case "$(basename "$f")" in footballhome-*) continue ;; esac
+  print_status "sudoers: removing the old hand-written rule file $f (now in $FILE)"
+  sudo cp -p "$f" "/root/$(basename "$f").sudoers-bak" && sudo rm -f "$f"
+done

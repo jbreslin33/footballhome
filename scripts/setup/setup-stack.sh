@@ -39,14 +39,27 @@ FH_HOME=$(getent passwd "$FH_USER" | cut -d: -f6)
 
 print_status "Building images (db, frontend, game)..."
 compose build db frontend footballhome_game
-print_status "Building backend image (full build, a few minutes)..."
-run_podman build --build-context shared="$REPO_ROOT/shared" -t footballhome_backend ./backend
+# The full hermetic backend build only when there is no backend image yet (a fresh box).  On a live box
+# a re-run must not spend ~10 min of CPU rebuilding what `make deploy` keeps current — new C++ ships
+# with make deploy (or make deploy-clean), not with setup.sh (owner 12/04: safe to run at any time).
+if run_podman image exists footballhome_backend; then
+  print_success "Backend image present — not rebuilding (new code: make deploy)"
+else
+  print_status "Building backend image (full build, a few minutes)..."
+  run_podman build --build-context shared="$REPO_ROOT/shared" -t footballhome_backend ./backend
+fi
 
 print_status "Starting every service..."
 compose up -d
 
-print_status "Starting the incremental-build container..."
-make builder-up
+# builder-up recreates the container, throwing away its object files (the next deploy then compiles
+# everything) — only when it isn't running already.  After a base-image/package change: make builder-up.
+if run_podman ps --format '{{.Names}}' | grep -q '^footballhome_builder$'; then
+  print_success "Incremental-build container running — kept"
+else
+  print_status "Starting the incremental-build container..."
+  make builder-up
+fi
 
 print_status "Waiting for Postgres..."
 for i in $(seq 1 60); do
