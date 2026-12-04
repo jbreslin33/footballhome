@@ -10,7 +10,8 @@
 // event, the game link — which are preselected; the section list
 // follows unchanged:
 //
-//   💬 Message (hello) · the section's own forms · 💳 Pay link · 💳 Balance ·
+//   💬 Message (hello) · the section's own forms · 🧑‍🏫 Coach intro ·
+//   💳 Pay link · 💳 Balance ·
 //   ⚠️ Past due (when owed) · 🔗 Sign-in link ·
 //   👋 Welcome · ✏️ Blank
 //
@@ -41,10 +42,39 @@
     return '';
   }
 
+  // 🧑‍🏫 Coach intro tokens (migs 5357–5359): {slots, volunteer_steps,
+  // paid_steps} from the live calendar + onboarding steps.  Fetched once;
+  // a sender who can't read it (not a club admin) just gets no option.
+  let coachCopy = null, coachCopyP = null;
+  function loadCoachCopy(auth) {
+    if (!coachCopyP && auth) {
+      coachCopyP = auth.fetch('/api/leads/coach-copy')
+        .then(r => (r.ok ? r.json() : null)).then(j => { coachCopy = j; })
+        .catch(() => { coachCopy = null; });
+    }
+    return coachCopyP || Promise.resolve();
+  }
+
   function load(auth) {
-    if (typeof RosterScreenBase === 'undefined' || !auth) return Promise.resolve();
+    if (!auth) return Promise.resolve();
+    const coach = loadCoachCopy(auth);
+    if (typeof RosterScreenBase === 'undefined') return coach;
     const cats = [...new Set(Object.values(REG_CATEGORY))];
-    return Promise.all(cats.map(c => RosterScreenBase.loadCardTemplates(auth, c).catch(() => [])));
+    return Promise.all([coach, ...cats.map(c => RosterScreenBase.loadCardTemplates(auth, c).catch(() => []))]);
+  }
+
+  // The coaching intro for anyone who said they'd like to coach (owner
+  // 12/04 "not just leads but players parents"): start as a volunteer,
+  // onboard to be paid, pick weekly youth slots.  Same row as #leads'
+  // chip; to = the adult, or the parent on a youth card.
+  function coachIntroMessage(screen, to) {
+    if (!coachCopy || !coachCopy.slots || !window.MessageCopy) return null;
+    const me = (screen && screen.auth && screen.auth.getUser && screen.auth.getUser()) || {};
+    const c = MessageCopy.render('lead_coach_interest', 'all', {
+      first: to || '', coachFirst: [me.first_name, me.last_name].filter(Boolean).join(' '),
+      coach_slots: coachCopy.slots, volunteer_steps: coachCopy.volunteer_steps || '', paid_steps: coachCopy.paid_steps || '',
+    });
+    return c ? { key: 'coach_intro', label: cp('msg_coach_intro', '🧑‍🏫 Coach intro'), subject: c.subject, body: c.body } : null;
   }
 
   function regRows(section) {
@@ -90,6 +120,7 @@
     // Forms not fetched yet → start it (cached); screens that await load()
     // first never miss them.
     if (REG_CATEGORY[section] && !regRows(section).length && ctx.screen && ctx.screen.auth) load(ctx.screen.auth);
+    if (!coachCopyP && ctx.screen && ctx.screen.auth) loadCoachCopy(ctx.screen.auth);
     const list = [...(ctx.context || [])];
 
     const hello = isYouth(section)
@@ -107,6 +138,9 @@
       const reg = window.MessageCopy && MessageCopy.render('womens_register', 'adult', { first });
       if (reg) list.push({ key: 'register', label: cp('msg_register', '📝 Register'), subject: reg.subject, body: reg.body });
     }
+
+    // 🧑‍🏫 Coach intro (mig 5359) — every section, youth to the parent.
+    list.push(coachIntroMessage(ctx.screen, isYouth(section) ? (ctx.parentFirst || '') : first));
 
     // 🏃 Practice criteria (mig 1342): men's starter criterion — written
     // when sent from his next game he is Going to, his attendance and his
@@ -238,5 +272,5 @@
     });
   }
 
-  window.SectionContact = { load, messages, sectionOf, isYouth, welcomeMessage, callupMessage, callupButton, practiceCriteriaMessage };
+  window.SectionContact = { load, messages, coachIntroMessage, sectionOf, isYouth, welcomeMessage, callupMessage, callupButton, practiceCriteriaMessage };
 })();

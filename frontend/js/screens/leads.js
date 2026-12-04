@@ -2088,7 +2088,7 @@ class LeadsScreen extends Screen {
     // in on (mig 5357): start as a volunteer, onboard to be paid, pick
     // weekly youth slots.  Slots + steps come live from /api/leads/coach-copy.
     if (this._coachCopy && this._coachCopy.slots) {
-      chip('coach-interest', '🧑‍🏫 Coaching', 'followup', 'lead_coach_interest', {
+      chip('coach-interest', MessageCopy.block('contact_popup', 'msg_coach_intro', {}) || '🧑‍🏫 Coach intro', 'followup', 'lead_coach_interest', {
         tokens: { ...c.tokens, coach_slots: this._coachCopy.slots,
                   volunteer_steps: this._coachCopy.volunteer_steps || '',
                   paid_steps: this._coachCopy.paid_steps || '' } });
