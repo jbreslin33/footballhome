@@ -489,6 +489,13 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    "not in 5 s" CB 36 → 43% (45), wide 34 → 39 (42), ST 36 → 41 (59); 5+ m/s
    back further out at 4-6 s 11.1 → 7.0% (5.6). Owed: inside 40 m still
    twice the real sprinting 2-10 s on, half of it now marking men.
+   **Traced 12/04, not shipped:** the marking men are not over-closing —
+   easing a marker's close on top of his man's pace (tau 0.6 / 1.0 s) moved
+   nothing. They track attackers who sprint too: RUNS (4+ m/s at goal) 232 a
+   team-match (209), in the box zone 31.6 (22.9), FB 34 (17.4), wide 97
+   (73.9), most from "hold shape" with the ball going forward. The ours-ease
+   (shape_tau_ours_s 1.5 / 2.0) does not move the FB runs either: next look
+   is the in-possession FB rules (touchline push, G5.174) — attacking shape.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.
