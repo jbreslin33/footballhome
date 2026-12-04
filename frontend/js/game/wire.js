@@ -72,6 +72,9 @@
   const LAW1 = { goalHalfWidth: 3.66, goalHeight: 2.44, goalAreaDepth: 5.5, penaltyAreaDepth: 16.5,
                  penaltyMark: 11, penaltyArcRadius: 9.15, centreCircleRadius: 9.15, cornerArcRadius: 1 };
   function law1Of(hello) { return (hello && hello.law1) || LAW1; }
+  // Law 2's ball (m): the engine sends its own on HELLO 2.5 (core::MatchBall, mig 5374); the Goff & Carré ball otherwise.
+  const LAW2 = { ballDiameter: 0.218 };
+  function law2Of(hello) { return (hello && hello.law2) || LAW2; }
 
   function decodeHello(view, at, len) {
     const law1 = len >= 94 ? {
@@ -79,8 +82,9 @@
       penaltyAreaDepth: fx(view, at + 54), penaltyMark: fx(view, at + 62), penaltyArcRadius: fx(view, at + 70),
       centreCircleRadius: fx(view, at + 78), cornerArcRadius: fx(view, at + 86),
     } : LAW1;
+    const law2 = len >= 102 ? { ballDiameter: fx(view, at + 94) } : LAW2;
     return {
-      law1,
+      law1, law2,
       major: view.getUint8(at),
       minor: view.getUint8(at + 1),
       patch: view.getUint8(at + 2),
@@ -420,6 +424,7 @@
     decodeFrame,
     decodeHello,
     law1Of,
+    law2Of,
     decodeSnapshot,
     decodeEvent,
     encodeClaim,

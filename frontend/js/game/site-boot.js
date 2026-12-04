@@ -9,7 +9,7 @@ window.THREE = Object.assign({}, T);
 window.THREE_ADDONS = { GLTFLoader, SkeletonUtils, ConvexGeometry };
 
 const SCRIPTS = [
-  'js/game/wire.js?v=20261204law1',   // Law 1's markings (GameWire.law1Of) for the drawn pitch
+  'js/game/wire.js?v=20261204law2',   // Law 1's markings (GameWire.law1Of) for the drawn pitch
   'js/game/players.js?v=20261113runup',
   'js/game/bodies.js?v=20261113runup',
   'js/game/lighthouse-site.js?v=20261022s',
@@ -19,7 +19,7 @@ const SCRIPTS = [
   'js/game/lighthouse-layout.js?v=20261025b',
   'js/game/field.js?v=20261107ground',
   'js/game/camera.js?v=20261116circ',
-  'js/game/renderer.js?v=20261204law1',
+  'js/game/renderer.js?v=20261204law2',
   'js/game/lighthouse-planner-data.js?v=20261022d',
   'js/game/pitch-planner.js?v=20261029a',
   'js/game/site-client.js?v=20261124a',

@@ -925,8 +925,8 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
 
         // Law 9 (G5.2): carried over a line it's out like any other ball —
         // a dribbler used to stay in play 2 m off the grass, on the apron.
-        if (math::fx_abs(ball_.pos.x) > half_x_ + kBallRadius ||
-            math::fx_abs(ball_.pos.y) > half_y_ + kBallRadius) {
+        if (math::fx_abs(ball_.pos.x) > half_x_ + ball_flight_.ball().radius() ||
+            math::fx_abs(ball_.pos.y) > half_y_ + ball_flight_.ball().radius()) {
             last_touch_team_ = o.team;
             ball_.owner.reset();
             ball_.contest_ticks = 0;
@@ -1409,7 +1409,7 @@ void World::tickFreeBall(std::vector<MatchEvent>& events) {
 // Law 9 + Law 10 (G3.2, the whole ball since G5.2): a goal now; anything else
 // stops play and waits for the official.
 bool World::crossedLine(std::vector<MatchEvent>& events) {
-    const Fixed64 gx = half_x_ + kBallRadius, gy = half_y_ + kBallRadius;
+    const Fixed64 gx = half_x_ + ball_flight_.ball().radius(), gy = half_y_ + ball_flight_.ball().radius();
     if (math::fx_abs(ball_.pos.x) > gx) {
         const std::uint8_t scorer = ball_.pos.x.raw > 0 ? 0 : 1;
         if (math::fx_abs(ball_.pos.y) <= pitch_.goalHalfWidth() && ball_.pos.z <= pitch_.goalHeight()) {
@@ -2276,7 +2276,7 @@ std::vector<MatchEvent> World::tick() {
 Fixed64 World::shotLift(Fixed64 v, Fixed64 d, Fixed64 h) const {
     auto heightAt = [&](Fixed64 vz) {
         Vec3 vel{v, Fixed64::zero(), vz};
-        Vec3 pos{Fixed64::zero(), Fixed64::zero(), kBallRadius};
+        Vec3 pos{Fixed64::zero(), Fixed64::zero(), ball_flight_.ball().radius()};
         for (int t = 0; t < 300 && pos.x < d; ++t) {
             ball_flight_.step(vel);
             vel.z -= kGravity * kTickDt;

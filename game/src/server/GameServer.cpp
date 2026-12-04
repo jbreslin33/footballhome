@@ -381,6 +381,7 @@ void GameServer::onConnect(ClientId id, const auth::JwtClaims& claims) {
         hello.goal_area_depth = pc.goalAreaDepth(); hello.penalty_area_depth = pc.penaltyAreaDepth();
         hello.penalty_mark = pc.penaltyMarkDistance(); hello.penalty_arc_radius = pc.penaltyArcRadius();
         hello.centre_circle_radius = pc.centreCircleRadius(); hello.corner_arc_radius = pc.cornerArcRadius(); }
+    hello.ball_diameter = world_.matchBall().diameter();   // 2.5: Law 2's ball
 
     const Bytes frame = encodeFrame(FrameType::Hello, encodeHello(hello));
     transport_.send(id, frame);

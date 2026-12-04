@@ -42,6 +42,7 @@
 
 #include "core/Ball.hpp"
 #include "core/Clock.hpp"
+#include "core/MatchBall.hpp"
 #include "core/ModelParams.hpp"
 #include "math/Fixed64.hpp"
 #include "math/FixedMath.hpp"
@@ -59,13 +60,12 @@ public:
     static constexpr int kMaxCarry = 255;
 
     BallFlight() : BallFlight(ModelParams{}) {}
-    explicit BallFlight(const ModelParams& p) {
+    explicit BallFlight(const ModelParams& p) : ball_{p} {
         using math::Fixed64;
         const Fixed64 rho = p.fixed("physics.ball.air_density_kgm3", 1200);
-        const Fixed64 d = p.fixed("physics.ball.diameter_m", 218);
-        const Fixed64 m = p.fixed("physics.ball.mass_kg", 424);
+        const Fixed64 m = ball_.mass();   // Law 2 (mig 5374)
         const Fixed64 cd = p.fixed("physics.ball.drag_coeff", 200);
-        const Fixed64 area = math::FX_PI * d * d / 4;
+        const Fixed64 area = ball_.area();
         k_ = m.raw > 0 ? rho * area * cd / (m * 2) : Fixed64::zero();
         // G5.156 (§8.261): an aimed loft's backspin lift, C_L [fitted to DFL peak-for-time; Goff & Carré 2010]
         const Fixed64 cl = p.fixed("physics.ball.lift_coeff", 250);
@@ -105,6 +105,8 @@ public:
 
     // Drag coefficient per metre (k above).
     math::Fixed64 k() const noexcept { return k_; }
+    // Law 2: the match ball whose size and mass the drag uses (mig 5374).
+    const MatchBall& ball() const noexcept { return ball_; }
 
     // One tick of drag on an airborne ball's velocity: v −= k·|v|·v·dt.
     // G5.156 (§8.261): with backspin, lift too — kl·|v|·(ω̂ × v)·dt, ω̂ the horizontal
@@ -282,6 +284,7 @@ private:
         return a[i] + (a[i + 1] - a[i]) * f;
     }
 
+    MatchBall ball_;
     math::Fixed64 k_{}, kl_{};
     bool spread_ = false;
     std::shared_ptr<const Tables> tables_;   // shared: World is copied per brain per tick

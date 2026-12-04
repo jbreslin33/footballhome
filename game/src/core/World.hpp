@@ -175,6 +175,8 @@ public:
     math::Fixed64 keeperShotReach() const noexcept { return keeper_shot_reach_.raw > 0 ? keeper_shot_reach_ : keeper_reach_; }
     math::Fixed64 shotLift(math::Fixed64 v, math::Fixed64 d, math::Fixed64 h) const;
     const BallFlight& ballFlight() const noexcept { return ball_flight_; }
+    // Law 2: the match ball (its size and mass), held by the flight that uses them.
+    const MatchBall& matchBall() const noexcept { return ball_flight_.ball(); }
     // G5.232 (§8.338): the speed a ground pass to a man d metres away ARRIVES at, and the strike that
     // gets it there. A real short pass is played softer (DFL touch-to-touch pace 9.3 / 11.6 / 13.4 m/s
     // at 5-10 / 10-20 / 20-30 m; one 9 m/s arrival gave 10.8 / 11.9 / 13.2): physics.pass.arrive_short

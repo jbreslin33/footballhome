@@ -70,7 +70,7 @@
 
   const INTERP_DELAY_TICKS = 4;  // ~133 ms behind live at 30 Hz
   const NO_OWNER = 255;
-  const BALL_R = 0.109;          // the engine's kBallRadius (core/Ball.hpp), a size 5
+  // The ball's radius: Law 2's (core::MatchBall, HELLO 2.5), set in buildWorld.
 
   // Grass: mowing stripes (pitch) or plain (surround) + per-pixel blade
   // noise, so the surface reads as turf rather than flat paint.
@@ -235,6 +235,7 @@
     buildWorld(hello) {
       this.tickRate = hello.tickRate || 30;
       const hx = hello.pitchHalfX, hy = hello.pitchHalfY, L = GameWire.law1Of(hello);
+      const BALL_R = this.ballR = GameWire.law2Of(hello).ballDiameter / 2;
       this.hx = hx; this.hy = hy; this.law1 = L;
 
       // Grass (sim x → three x, sim y → three z): one canvas texture with
@@ -337,7 +338,7 @@
       this.monitorSlot = null;
 
       // Ball: classic white with dark panels at the real size (radius
-      // BALL_R = the engine's kBallRadius 0.109 m, a size 5); spins as it
+      // BALL_R = Law 2's ball, from the engine); spins as it
       // rolls. It was drawn at 0.22, twice regulation (James 11/7: "too big").
       const c = document.createElement('canvas');
       c.width = 64; c.height = 32;
@@ -533,11 +534,11 @@
           const d = Math.hypot(mx, mz);
           if (d > 1e-4 && d < 3) {
             const axis = new THREE.Vector3(mz / d, 0, -mx / d);
-            m.rotateOnWorldAxis(axis, d / BALL_R);
+            m.rotateOnWorldAxis(axis, d / this.ballR);
           }
           // The wire's z is the height of the ball's underside (the engine
-          // floors it at 0), so its centre is BALL_R above that.
-          m.position.set(x, BALL_R + Math.max(0, z), y);
+          // floors it at 0), so its centre is the ball's radius above that.
+          m.position.set(x, this.ballR + Math.max(0, z), y);
           ballPos = { x, y, z };
         }
         // Officials: interpolated like the players; their velocity is the

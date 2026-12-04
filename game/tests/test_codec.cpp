@@ -96,6 +96,19 @@ FH_TEST(hello_law1_markings_round_trip) {
     FH_EXPECT_EQ(d->corner_arc_radius.raw, h.corner_arc_radius.raw);
 }
 
+FH_TEST(hello_law2_ball_round_trip) {
+    HelloFrame h;
+    h.ball_diameter = Fixed64::fromFraction(218, 1000);
+    auto d = decodeHello(encodeHello(h));
+    FH_EXPECT(d.has_value());
+    FH_EXPECT_EQ(d->ball_diameter.raw, h.ball_diameter.raw);
+    Bytes p = encodeHello(h);
+    p.resize(94);   // a 2.4 HELLO ends at corner_arc_radius
+    auto o = decodeHello(p);
+    FH_EXPECT(o.has_value());
+    FH_EXPECT_EQ(o->ball_diameter.raw, 0);
+}
+
 FH_TEST(hello_from_2_3_server_has_no_markings) {
     Bytes p = encodeHello(HelloFrame{});
     p.resize(30);   // a 2.3 HELLO ends at pitch_half_y

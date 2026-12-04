@@ -46,6 +46,9 @@
   i64 centre_circle_radius | i64 corner_arc_radius   (Fixed64 raw, m)
   ```
 
+  2.5 (mig 5374) appends Law 2's ball (core::MatchBall): `i64 ball_diameter`
+  (Fixed64 raw, m).
+
   Team manifest and sim-speed fields are appended by later minor versions
   (decoders already ignore trailing bytes, §9).
 

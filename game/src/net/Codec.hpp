@@ -36,6 +36,8 @@ struct HelloFrame {
     // 2.4 (mig 5370): Law 1's markings, so the client draws the pitch the engine plays on.
     math::Fixed64 goal_half_width{}, goal_height{}, goal_area_depth{}, penalty_area_depth{},
                   penalty_mark{}, penalty_arc_radius{}, centre_circle_radius{}, corner_arc_radius{};
+    // 2.5 (mig 5374): Law 2's ball, so the client draws the ball the engine plays with.
+    math::Fixed64 ball_diameter{};
 };
 
 struct GoodbyeFrame {

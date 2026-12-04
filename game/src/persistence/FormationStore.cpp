@@ -527,7 +527,7 @@ core::ModelParams loadModelParams(const DbConfig& cfg) {
         pqxx::work tx{conn};
         for (const auto& r : tx.exec(
                  "SELECT 'law.' || l.number || '.' || m.code, round(m.value * 1000)::bigint "
-                 "FROM game_law_measures m JOIN game_ref_laws l ON l.id = m.law_id"))
+                 "FROM game_law_measures m JOIN game_ref_laws l ON l.id = m.law_id WHERE m.value IS NOT NULL"))   // NULL = a range the Law sets that we do not model
             out.setMilli(r[0].as<std::string>(), r[1].as<std::int64_t>());
     } catch (const std::exception& e) {
         std::fprintf(stderr, "fh-game: game_law_measures load failed (the Laws' own numbers): %s\n", e.what());

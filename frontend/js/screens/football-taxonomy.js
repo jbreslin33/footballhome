@@ -1645,7 +1645,7 @@ class FootballTaxonomyScreen extends Screen {
       return `<li><strong>${esc(l.number)}</strong> ${esc(l.title)} ${badge(st[l.status], this._t('law_status_' + l.status))}`
         + (l.summary ? ` <span class="tx-dim">— ${esc(l.summary)}</span>` : '')
         + (M.length ? `<div class="tx-h" style="margin-top:6px;">${esc(this._t('law_measures'))}</div><ul class="tx-list">${M.map(m =>
-            `<li><strong>${esc(m.title)}</strong> ${esc(num(m.value))} ${esc(m.unit)} ${badge(m.in_engine, this._t(m.in_engine ? 'law_in_engine' : 'law_dictionary'))}`
+            `<li><strong>${esc(m.title)}</strong> ${m.value != null ? `${esc(num(m.value))} ${esc(m.unit)} ` : ''}${badge(m.in_engine, this._t(m.in_engine ? 'law_in_engine' : 'law_dictionary'))}`
             + (m.min != null || m.max != null ? ` <span class="tx-dim">${esc(this._t('law_range'))} ${esc(m.min != null ? num(m.min) : '…')}–${esc(m.max != null ? num(m.max) : '…')} ${esc(m.unit)}</span>` : '')
             + `<div class="tx-dim" style="font-size:0.8rem;">${esc(m.what)}</div></li>`).join('')}</ul>` : '')
         + (J.length ? `<div class="tx-h" style="margin-top:6px;">${esc(this._t('law_judgements'))}</div><ul class="tx-list">${J.map(j =>
