@@ -303,7 +303,8 @@
     const asleep = stSay('view_asleep') || '—';
     const phases = stTerms.filter((x) => x.kind === 'phase');
     const pr = stPoss && stPoss[i], ph = pr ? phases[pr.phase] : null;
-    out.reads += row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' …' : '') : asleep, !!ph);
+    // 12/03 (mig 5346, his own copy of whose ball it is): the ball has turned and he has not noticed yet — said in words
+    out.reads += row(stSay('box_possession') || '', ph ? ph.title + (pr.turning ? ' ' + (stSay('hud_poss_turning') || '…') : '') : asleep, !!ph);
     const code = stJobs && stJobs[i], st = code ? stTerms.find((x) => x.kind === 'state' && x.code === code) : null;
     out.act += row(stSay('tbl_job') || '', st ? stNames.job(st) : code || asleep, !!code);
     const be = brainEntries && brainEntries[i], dec = be ? stTerms.find((x) => x.kind === 'decision' && x.wire === be.why) : null;

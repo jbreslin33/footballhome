@@ -449,6 +449,17 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    line), with a recognition lag; team-mates' calls ("press!", "drop!")
    pull copies together. Harness: phase agreement % per team-minute, plus
    team length / line gaps when copies split.
+   **On 12/03 (mig 5346):** the G5.265 machinery (11/28, parked) switched on
+   and fitted — he notices the turnover when the ball is within ~60° of where
+   he faces, within 6 m of him, or a mate within 20 m calls it; then 1.0 s;
+   his pace into shape follows his read. DFL turn reaction median 0-10 /
+   10-20 / 20-35 / 35+ m: real 1.8 / 2.0 / 2.2 / 2.4 s, was 1.4 / 1.6 / 1.6 /
+   1.6, now 2.0 / 2.2 / 2.2 / 2.4. Harness PHASE AGREEMENT: all ten agree 92%
+   of the time, splits 2.2 s median. Owed: the fast tail (8-20% of real men
+   turn within 1 s — per-player perception), team length / line gaps when
+   copies split, and the 24-54% who never run home (slice 3, a decision).
+   Seen: the game page's HUD, What he reads → possession, says when the ball
+   has turned and he hasn't noticed.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.

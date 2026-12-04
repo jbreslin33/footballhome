@@ -452,11 +452,14 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
 
 **Slices** (each keeps the goldens until a change is meant, judged on the full scorecard, old code deleted when wrapped):
 
-1. **Registry.** `gen_machines.py` → `gen_taxonomy.py`: generated ids for every category; C++ classes register against
+1. **Registry** (done 12/03, a734152b). `gen_machines.py` → `gen_taxonomy.py`: generated ids for every category; C++ classes register against
    them (a renamed row breaks the compile); the binary dumps its registry into `game_engine_registry`, and the Map's
    built counts read it. The checker adds the two seam rules above. Clears the `pending` tags, `unnamed` and `fudge` rows.
 2. **His perception.** The situation machines computed per player through his profile (all men the defaults first:
    game unchanged). `Recognize` from true positions stays only as the Really column.
+   **12/03, first part done (mig 5346):** his own copy of whose ball it is — he notices a turnover by field of view,
+   nearness or a mate's call, fitted to DFL turn reaction (game/CONCEPTS.md brain slice 2). Next in this slice: his
+   situation machines read through what he has seen, not the truth; per-player profiles (the fast tail).
 3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
    any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.

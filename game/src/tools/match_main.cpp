@@ -194,6 +194,11 @@ struct Stats {
          ret = 0, ret_base = 0, carry10 = 0;
     // Phases (G5.21).
     long ph[ai::kPhaseCount] = {}, ph_n = 0;
+    // 12/03 PHASE AGREEMENT (game/CONCEPTS.md "The player's brain" slice 2, game-brains.md §10c): each outfielder's own read
+    // of whose ball it is (Brain::phaseOfPlayer) against his team's, 5 Hz. Samples / agreeing; team samples / all ten
+    // agreeing; team-minutes / with a split; each split's length (s). Per-match state: pa_since, pa_min_*.
+    long pa_n = 0, pa_agree = 0, pa_team_n = 0, pa_team_all = 0, pa_min_n = 0, pa_min_split = 0;
+    long pa_since[2] = {-1, -1}, pa_min_at = -1; bool pa_min_any[2] = {false, false}; std::vector<double> pa_split_s;
     // Entries inside 30 m and the carry through the block (G5.19b / G5.20).
     long en = 0, en_spd[3] = {}, en3 = 0; double en_gs = 0, en_deep = 0, en3_b = 0, en3_gs = 0, en3_deep = 0, en3_line = 0;
     long cy = 0, cy_first[8][2] = {}, cy_rn[ai::kRoleCount] = {}, cy_rgs[ai::kRoleCount] = {};
@@ -2272,6 +2277,31 @@ int main(int argc, char** argv) {
             if (k % 6 == 0) {
                 for (std::uint8_t tm = 0; tm < 2; ++tm) ++S.ph[static_cast<int>(s.brain().phaseOf(tm))];
                 ++S.ph_n;
+                {   // PHASE AGREEMENT (12/03): ours / theirs as each man reads it, against his team's read
+                    const auto ours = [](ai::Phase q) { return q == ai::Phase::InPossession || q == ai::Phase::AttackingTransition || q == ai::Phase::OurSetPiece; };
+                    if (k == 0 || S.pa_min_at < 0 || k < S.pa_min_at) { S.pa_min_at = k; S.pa_since[0] = S.pa_since[1] = -1; S.pa_min_any[0] = S.pa_min_any[1] = false; }
+                    if (k - S.pa_min_at >= 60L * core::kTickRate) {   // a team-minute closes
+                        for (int tm = 0; tm < 2; ++tm) { ++S.pa_min_n; if (S.pa_min_any[tm]) ++S.pa_min_split; S.pa_min_any[tm] = false; }
+                        S.pa_min_at = k;
+                    }
+                    for (std::uint8_t tm = 0; tm < 2; ++tm) {
+                        const bool team_ours = ours(s.brain().phaseOf(tm));
+                        bool all = true;
+                        for (std::uint8_t p2 = 0; p2 < N && p2 < 32; ++p2) {
+                            if (W.player(p2).team != tm || W.isKeeper(p2)) continue;
+                            const bool agree = ours(s.brain().phaseOfPlayer(p2)) == team_ours;
+                            ++S.pa_n; if (agree) ++S.pa_agree; else all = false;
+                        }
+                        ++S.pa_team_n;
+                        if (all) {
+                            ++S.pa_team_all;
+                            if (S.pa_since[tm] >= 0) { S.pa_split_s.push_back((k - S.pa_since[tm]) / static_cast<double>(core::kTickRate)); S.pa_since[tm] = -1; }
+                        } else {
+                            S.pa_min_any[tm] = true;
+                            if (S.pa_since[tm] < 0) S.pa_since[tm] = k;
+                        }
+                    }
+                }
             }
             {   // §8.172: a high ball (rose past 4 m since last under 0.5 m) coming down through 2.4 m, in play (benchmarks_tracking_aerial.py)
                 const double bz = b.pos.z.toDouble();
@@ -5647,6 +5677,14 @@ int main(int argc, char** argv) {
     std::printf("   PHASES (share of time, both teams):");
     for (int q = 0; q < ai::kPhaseCount; ++q) std::printf(" %s %.1f%%;", ai::kPhaseNames[q], 50.0 * S.ph[q] / std::max(1L, S.ph_n));
     std::printf("\n");
+    {   // 12/03 PHASE AGREEMENT — each man's own read of whose ball it is v his team's (CONCEPTS.md brain slice 2)
+        auto v = S.pa_split_s; std::sort(v.begin(), v.end());
+        const auto q = [&](double f) { return v.empty() ? 0.0 : v[static_cast<std::size_t>(f * (v.size() - 1))]; };
+        std::printf("   PHASE AGREEMENT (his read v his team's, 5 Hz): men agreeing %.1f%%; all ten agreeing %.1f%% of team samples; "
+                    "team-minutes with a split %.1f%%; splits %.1f a team-match, length med %.1f s p75 %.1f p95 %.1f\n",
+                    100.0 * S.pa_agree / std::max(1L, S.pa_n), 100.0 * S.pa_team_all / std::max(1L, S.pa_team_n),
+                    100.0 * S.pa_min_split / std::max(1L, S.pa_min_n), v.size() / std::max(1.0, 2.0 * matches), q(0.5), q(0.75), q(0.95));
+    }
     if (S.en) {
         const double e = S.en, e3 = std::max(1L, S.en3);
         std::printf("   ENTRIES inside 30 m (real DFL in brackets): %.1f a team-match; ball speed at the entry under 7 m/s %.0f%%, 7-12 %.0f%%, 12+ %.0f%%\n     at the entry: goal-side %.2f, their deepest outfielder %.1f m off his line\n     3 s before: ball %.1f m out, goal-side %.2f, deepest %.1f m, second-deepest (the line) %.1f m\n",
