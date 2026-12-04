@@ -738,7 +738,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 247. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 248. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -852,6 +852,7 @@ enum class Beh : std::uint16_t {
     penalty_stay_out,
     phase_min_dwell,
     pick_one_job_per_man,
+    piece_book_from_rows,
     piece_data_go,
     piece_data_hold,
     piece_data_less,
@@ -988,7 +989,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 247;
+inline constexpr int kBehCount = 248;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1104,6 +1105,7 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"penalty_stay_out", -1, "", "unnamed"},
     {"phase_min_dwell", -1, "", "fudge"},
     {"pick_one_job_per_man", -1, "", "unnamed"},
+    {"piece_book_from_rows", -1, "", "concept"},
     {"piece_data_go", 190, "close-down", "concept"},
     {"piece_data_hold", 67, "compact-block", "concept"},
     {"piece_data_less", 157, "engage-or-contain", "concept"},

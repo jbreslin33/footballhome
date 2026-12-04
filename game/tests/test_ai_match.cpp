@@ -532,3 +532,24 @@ FH_TEST(seam_one_slot_from_recorded_intents_replays_bit_exact) {
         FH_EXPECT_EQ(core::canonicalHash(a.world), core::canonicalHash(b.world));
     }
 }
+
+// Slice 3: the book comes from rows — pieces.t<team>.slot<k>.missing_<concept> (game_team_missing_pieces: a
+// game_player_pieces row with mastery 0, or a belief that neglects it). Zonal marking (189) missing for one man takes
+// Marking out of his book; everyone else keeps today's engine.
+FH_TEST(pieces_book_from_missing_rows) {
+    Rig r{22};
+    const std::uint8_t k = 16;   // away slot 5 → pieces.t1.slot5
+    core::ModelParams mp;
+    mp.setMilli("pieces.t1.slot5.missing_189", 1000);
+    r.brain.setModelParams(mp);
+    FH_EXPECT(!r.brain.piecesOf(k).holds(ai::pieces::marking()));
+    FH_EXPECT(r.brain.piecesOf(k).holds(ai::pieces::press()));
+    for (std::uint8_t s = 0; s < 22; ++s)
+        if (s != k) FH_EXPECT(r.brain.piecesOf(s).holds(ai::pieces::marking()));
+    int his = 0;
+    for (int t = 0; t < 1500; ++t) {
+        r.run(1);
+        his += r.brain.stateOf(k) == ai::DefendingBlock::markMan();
+    }
+    FH_EXPECT_EQ(his, 0);
+}

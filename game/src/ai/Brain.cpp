@@ -171,6 +171,22 @@ void Brain::setModelParams(const core::ModelParams& p) {
     theirs_cap_y_ = p.fixed("physics.shape.theirs_cap_y_m", 0);
     ours_shift_y_ = p.fixed("physics.shape.ours_shift_y", 0);
     ours_cap_y_ = p.fixed("physics.shape.ours_cap_y_m", 0);
+    // Slice 3 (ai/Pieces.hpp): each man's book from the pieces he does not hold — game_team_missing_pieces (mig 5125:
+    // game_player_pieces mastery 0, or a belief that neglects it) as pieces.t<team>.slot<k>.missing_<concept> rows. An engine
+    // piece whose concept he lacks leaves his book (Marking 189, DoubleTeam 12; Press 190 = close-down, which the block
+    // already honours by sending nobody). No rows = everyone on today's engine.
+    FH_BEHAVIOUR(piece_book_from_rows);
+    for (std::size_t s = 0; s < setup_.team_of_slot.size() && s < 32; ++s) {
+        PieceBook b = PieceBook::engineDefault();
+        const PieceBook all = b;
+        const std::string pre = "pieces.t" + std::to_string(setup_.team_of_slot[s] & 1) + ".slot" + std::to_string(s < index_in_team_.size() ? index_in_team_[s] : 0) + ".missing_";
+        for (int i = 0; i < all.size(); ++i) {
+            const Piece* pc = all.at(i).piece;
+            const int cid = tax::kBeh[static_cast<int>(pc->code())].concept_id;
+            if (cid > 0 && p.fixed((pre + std::to_string(cid)).c_str(), 0).raw > 0) b.drop(pc);
+        }
+        books_[s] = b;
+    }
 }
 
 void Brain::think(const World& world) const {

@@ -480,6 +480,11 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    Still reading the team's job list: Marking applies when the block has assigned him a man (G5.72) — his own copy of his
    job is CONCEPTS slice 3. Next: Press and DoubleTeam wrapped, books from rows (game model / player pieces), the
    in-possession side (Support, runs) the same way.
+   **12/04 (mig 5365): books from rows.** Brain::setModelParams builds each man's book from the pieces he does not hold
+   (mig 5125's `game_team_missing_pieces`: a `game_player_pieces` row with mastery 0, or a belief that neglects the
+   concept) — every engine piece whose concept he lacks leaves his book: Marking (zonal-marking 189), DoubleTeam (12);
+   Press stays the block's close-down rule (190, nobody sent). So a belief like "defending is the back four's job" now
+   reaches every piece it names that the engine has. Test: pieces_book_from_missing_rows.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
 5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
 6. **Attack, set pieces, calls** in the same pattern.
