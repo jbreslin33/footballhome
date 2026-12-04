@@ -40,7 +40,6 @@ class WeekendSlides {
     this.busy = '';            // progress line while posting
     this.note = '';            // result line
     this._drawSeq = 0;
-    this._positions = null;
     this._details = new Map(); // matchId → /api/matches/:id data
     // 🤝 Collaborators, ticked by default (mig 1183).
     this.collab = window.CollaboratorPicks ? new CollaboratorPicks(auth, () => this._paintKeepingCaption()) : null;
@@ -395,64 +394,11 @@ class WeekendSlides {
   }
 
   // The official lineup as the Starters & Bench card draws it, or null when
-  // the game has none to draw (no starters, or everyone plays).
-  async _lineupRosterData(ev, details) {
-    if (typeof GameCenterScreen === 'undefined') return null;
-    if (!this._positions) {
-      const res = await this.auth.fetch('/api/eligibility/positions');
-      const body = await res.json().catch(() => null);
-      this._positions = (body && body.success && Array.isArray(body.data)) ? body.data : [];
-    }
-    const res = await this.auth.fetch(`/api/eligibility/lineup/${ev.match_id}`);
-    const body = await res.json().catch(() => null);
-    const d = body && body.success ? body.data : null;
-    if (!d || d.everyonePlays === true) return null;
-    const starters = (d.lineup || []).filter(r => r.zone === 'starter');
-    if (!starters.length) return null;
-
-    const gc = new GameCenterScreen(this.opts.navigation, this.auth);
-    gc.matchId = ev.match_id;
-    gc.ev = ev;
-    gc.matchDetails = details;   // _fhEventId → the invites read
-    gc.teamId = d.teamId || null;
-    gc.positionList = this._positions;
-    gc.fieldSize = FIELD_SIZES[d.fieldSize] ? Number(d.fieldSize) : DEFAULT_FIELD_SIZE;
-    gc.everyonePlays = false;
-    const saved = d.formationCode;
-    gc.formation = saved && gc._fieldSpec().formations[saved] ? saved : gc._fieldSpec().defaultFormation;
-    gc.splitSquad = !!d.splitSquad;
-    gc.zones = new Map(); gc.positions = new Map(); gc.benchOrder = new Map(); gc.shares = new Map();
-    for (const row of (d.lineup || [])) {
-      const pid = Number(row.playerId);
-      if (row.zone && row.zone !== 'not_selected') gc.zones.set(pid, row.zone);
-      if (row.zone === 'starter' && row.positionId != null) gc.positions.set(pid, Number(row.positionId));
-      if (row.zone === 'bench' && row.slotNumber != null) gc.benchOrder.set(pid, Number(row.slotNumber));
-      if (row.zone === 'bench' && row.sharesPositionId != null && row.shareOrder != null)
-        gc.shares.set(pid, { pos: Number(row.sharesPositionId), order: Number(row.shareOrder) });
-    }
-
-    // Names: every roster team on the game, then the call-ups (invites).
-    const teamIds = Array.isArray(d.rosterTeamIds) && d.rosterTeamIds.length ? d.rosterTeamIds : (gc.teamId ? [gc.teamId] : []);
-    const rosters = await Promise.all(teamIds.map(id =>
-      this.auth.fetch(`/api/teams/${id}/roster`).then(r => r.json()).catch(() => null)));
-    const byId = new Map();
-    rosters.forEach((r, i) => {
-      for (const p of (Array.isArray(r?.data) ? r.data : [])) {
-        if (p.roleType !== 'PLAYER' || byId.has(Number(p.id))) continue;
-        byId.set(Number(p.id), { id: Number(p.id), name: p.name || '', lastName: p.lastName || '', teamId: teamIds[i], jerseyNumber: p.jerseyNumber || null });
-      }
-    });
-    gc.roster = [...byId.values()];
-    gc.players = [];
-    if (gc._fhEventId()) {
-      await gc._loadInvites();
-      gc._foldInCallups();
-    }
-
-    const pick = (zone) => gc.roster.filter(p => gc.zones.get(p.id) === zone);
-    const byZone = { starter: pick('starter'), bench: pick('bench'), alternate: pick('alternate') };
-    byZone.bench.sort((a, b) => (gc.benchOrder.get(a.id) ?? Infinity) - (gc.benchOrder.get(b.id) ?? Infinity));
-    return { teamId: gc.teamId, rosterData: gc._buildRosterData(byZone) };
+  // the game has none to draw (no starters, or everyone plays) — the pure
+  // lineup (lib/game-lineup.js), the same one the public game card and the
+  // auto posts draw (mig 5353).
+  _lineupRosterData(ev, details) {
+    return GameLineup.rosterData(ev.match_id, { details, navigation: this.opts.navigation, auth: this.auth });
   }
 
   // The card as Instagram gets it: html2canvas at 2×, one still frame of

@@ -34,6 +34,8 @@ private:
     Response handleCreateOrUpdatePost(const Request& request);
     Response handleDeletePost(const Request& request);
     Response handlePostToInstagram(const Request& request);
+    Response publishMatchPost(const std::string& postId, const std::string& body);   // request-free (scheduler)
+    bool finishGeneratedClip(const std::string& postId, const std::string& srcFile, std::string& errorOut);
     Response handleReopenPost(const Request& request);
     Response handleUploadMedia(const Request& request);
 
@@ -97,6 +99,7 @@ private:
     Response handleListDriveMedia(const Request& request);
     Response handleDownloadDriveFile(const Request& request);
     Response handleLogoProxy(const Request& request);
+    Response proxyLogo(const Request& request);   // no auth: allowlisted crest hosts only
     std::string extractUserIdFromJWT(const Request& request);
     std::string getGoogleAccessToken(const std::string& userId);
     std::string refreshGoogleToken(const std::string& userId, const std::string& refreshToken);
@@ -110,6 +113,7 @@ private:
     std::thread schedulerThread_;
     void schedulerLoop();
     void checkScheduledPosts();
+    void checkScheduledMatchPosts();
 
     // Utility
     std::string escapeSql(const std::string& input);

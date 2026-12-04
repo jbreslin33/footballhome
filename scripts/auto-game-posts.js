@@ -1,36 +1,32 @@
 #!/usr/bin/env node
-// scripts/auto-game-posts.js — 📸 game posts go to Instagram on their own (mig 5352).
+// scripts/auto-game-posts.js — 📸 game posts go to Instagram on their own (migs 5352, 5356).
 //
 // Owner 12/04: ⚽ Game Announcement 72 h before kickoff for every team, ⚔️ Starters & Bench 24 h before
 // kickoff for the men (whatever lineup is set).  Timing + scope = auto_game_post_policies; what is due
 // now = fh_auto_game_posts_due.
 //
-// For each due post: open the game's page in headless Chrome signed in as the owner (its own profile,
-// ~/.fh-bot-chrome — a 90-day session), open ☰ → 📸 Post to Instagram and press 🚀 Post live, exactly as a
-// coach does: the same graphic (drawn by the page), caption and collaborator ticks.  The page's own
-// confirm()/alert() are answered here; the last alert says how it went, and social_posts must read
-// 'posted' afterwards.  Every try → auto_game_post_runs; a failure → a to-do on the owner's list.
+// No login (owner 12/04 "no login. it should not rely on player or coach etc."): for each due post, headless
+// Chrome opens the PUBLIC game card — #card/<match>/<team>/<post> (screens/game-card.js: LineupViewer, the
+// pure lineup, the same card a coach posts by hand) — and takes its caption and recorded beam clip.  The clip
+// is left beside the post as frontend/images/posts/post_<id>_src.webm and the social_posts row is marked
+// scheduled for now; the backend's scheduler (SocialController::checkScheduledMatchPosts, every minute)
+// converts it and publishes with the default collaborators.  This script then waits for 'posted'.
+// Every try → auto_game_post_runs; a failure → a to-do on the owner's 📸 list.
 //
-// Signing the bot in: save a magic link minted for yourself (#person → 💬/✉ LINK) as
-// ~/.fh-bot-login-link; the next run opens it, keeps the session in the profile and deletes the file.
-//
-// Usage: node scripts/auto-game-posts.js [--dry-run] [--login-only]
+// Usage: node scripts/auto-game-posts.js [--dry-run]
 // Timer: systemd/auto-game-posts.timer (every 10 min).  Exits at once when nothing is due.
 
 require('dotenv').config({ path: __dirname + '/../env' });
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { Pool } = require('pg');
 const puppeteer = require('puppeteer');
 
 const BASE = (process.env.FH_PUBLIC_BASE_URL || 'https://footballhome.org').replace(/\/$/, '');
 const CHROME = process.env.AUTO_POST_CHROME || '/usr/bin/google-chrome';
-const PROFILE = path.join(os.homedir(), '.fh-bot-chrome');
-const LINK_FILE = path.join(os.homedir(), '.fh-bot-login-link');
+const MEDIA_DIR = path.join(__dirname, '..', 'frontend', 'images', 'posts');
 const OWNER_PERSON_ID = 1;
 const dryRun = process.argv.includes('--dry-run');
-const loginOnly = process.argv.includes('--login-only');
 
 const pool = new Pool({
   host:     process.env.PGHOST     || 'localhost',
@@ -61,102 +57,65 @@ async function ownerTodo(titleTier, bodyTier, tk) {
     [OWNER_PERSON_ID, title, body, tk.link || null]);
 }
 
-async function signedIn(page) {
-  return page.evaluate(async () => {
-    const t = localStorage.getItem('token');
-    if (!t) return false;
-    try {
-      const r = await fetch('/api/auth/me', { headers: { Authorization: 'Bearer ' + t } });
-      return r.ok;
-    } catch (_) { return false; }
-  });
-}
-
-async function ensureSignedIn(page) {
-  await page.goto(`${BASE}/?bot=${Date.now()}#calendar`, { waitUntil: 'networkidle2', timeout: 90000 });
-  await sleep(3000);
-  if (await signedIn(page)) return true;
-  if (!fs.existsSync(LINK_FILE)) return false;
-  const link = fs.readFileSync(LINK_FILE, 'utf8').trim();
-  fs.unlinkSync(LINK_FILE);   // one use; it is a credential
-  if (!/^https:\/\/footballhome\.org\//.test(link)) { log('login link file is not a footballhome.org link — ignored'); return false; }
-  log('signing in with the saved magic link');
-  await page.goto(link, { waitUntil: 'networkidle2', timeout: 90000 });
-  await sleep(6000);
-  return signedIn(page);
-}
-
-// The page's confirm()/alert(): accept all; remember what they said.
-function watchDialogs(page) {
-  const said = [];
-  page.on('dialog', async (d) => { said.push(d.message()); try { await d.accept(); } catch (_) {} });
-  return said;
-}
-
-async function waitFor(fn, ms, step = 1000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) { const v = await fn(); if (v) return v; await sleep(step); }
-  return null;
-}
-
-async function postOne(page, said, row) {
-  await page.goto(`${BASE}/?bot=${Date.now()}#event/${row.fh_event_id}/${row.post_type}`, { waitUntil: 'networkidle2', timeout: 90000 });
-  // ☰ → 📸 Post to Instagram (the button lives in the menu, hidden on the page).
-  const opened = await waitFor(() => page.evaluate(() => {
-    const b = document.getElementById('gc-post-insta');
-    if (!b) return false;
-    if (!document.querySelector('#gc-social .spc-btn-post')) b.click();
-    return true;
-  }), 60000);
-  if (!opened) throw new Error('no Post to Instagram button on the game page');
-  const ready = await waitFor(() => page.evaluate(() => {
-    const b = document.querySelector('#gc-social .spc-btn-post');
-    return !!(b && !b.disabled);
-  }), 90000);
-  if (!ready) throw new Error('the post panel never showed 🚀 Post live');
-  // Let the graphic finish drawing (crests, sponsor, beam).
-  await sleep(12000);
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const before = said.length;
-    await page.evaluate(() => {
-      const b = document.querySelector('#gc-social .spc-btn-post');
-      b.scrollIntoView({ block: 'center' });
-      b.click();
-    });
-    // confirm('Post this to Instagram now?') → video recording → upload → publish → the final alert.
-    const last = await waitFor(() => {
-      const msgs = said.slice(before).filter(m => !/^Post this to Instagram now\?/.test(m));
-      return msgs.length ? msgs[msgs.length - 1] : null;
-    }, 6 * 60 * 1000, 2000);
-    if (!last) throw new Error('no answer from the page after 6 minutes');
-    if (/^No media generated yet/.test(last) && attempt < 3) { await sleep(15000); continue; }
-    if (!/^Posted to Instagram/.test(last)) throw new Error(last.slice(0, 300));
-    return last;
+// The public card → { caption, clip (Buffer, webm) }.
+async function renderCard(browser, row) {
+  const page = await browser.newPage();
+  try {
+    await page.setViewport({ width: 800, height: 1400 });
+    await page.goto(`${BASE}/?auto=${Date.now()}#card/${row.match_id}/${row.team_id}/${row.post_type}`,
+      { waitUntil: 'networkidle2', timeout: 90000 });
+    const st = await page.waitForFunction(
+      () => window.__fhCard && ['ready', 'error'].includes(window.__fhCard.state) && window.__fhCard,
+      { timeout: 120000 }).then(h => h.jsonValue());
+    if (st.state !== 'ready') throw new Error(`card: ${st.error || 'did not draw'}`);
+    const data = await page.evaluate(() => window.__fhCard.record());   // the beam clip (one full sweep)
+    if (!/^data:video\/webm/.test(data || '')) throw new Error('card: no clip recorded');
+    return { caption: st.caption || '', clip: Buffer.from(data.split(',')[1], 'base64') };
+  } finally {
+    await page.close().catch(() => {});
   }
-  throw new Error('the graphic never finished drawing');
+}
+
+async function postOne(browser, row) {
+  const { caption, clip } = await renderCard(browser, row);
+  if (clip.length < 20000) throw new Error(`card: clip too small (${clip.length} bytes)`);
+  // The post row (the one 📸 Post to Instagram opens, if a coach had one going), held as draft while the
+  // clip is written, then handed to the scheduler.
+  const { rows: [sp] } = await pool.query(
+    `INSERT INTO social_posts (match_id, team_id, post_type_id, platform, caption, status, fh_event_id)
+     VALUES ($1, $2, $3, 'instagram', $4, 'draft', $5)
+     ON CONFLICT (match_id, team_id, post_type_id, platform)
+     DO UPDATE SET caption = EXCLUDED.caption, status = 'draft', error_message = NULL,
+                   fh_event_id = COALESCE(social_posts.fh_event_id, EXCLUDED.fh_event_id), updated_at = now()
+     WHERE social_posts.status <> 'posted'
+     RETURNING id`,
+    [row.match_id, row.team_id, row.post_type_id, caption, row.fh_event_id]);
+  if (!sp) return 'already posted by hand';
+  fs.writeFileSync(path.join(MEDIA_DIR, `post_${sp.id}_src.webm`), clip);
+  await pool.query(
+    "UPDATE social_posts SET status = 'scheduled', scheduled_at = now(), updated_at = now() WHERE id = $1", [sp.id]);
+  // The scheduler runs every minute; converting + Instagram's own processing take a minute or two more.
+  const end = Date.now() + 8 * 60 * 1000;
+  while (Date.now() < end) {
+    await sleep(10000);
+    const { rows: [s] } = await pool.query('SELECT status, error_message FROM social_posts WHERE id = $1', [sp.id]);
+    if (s.status === 'posted') return `posted (social_posts #${sp.id})`;
+    if (s.status === 'error') throw new Error(s.error_message || 'publish failed');
+  }
+  throw new Error(`social_posts #${sp.id} not published after 8 minutes`);
 }
 
 (async () => {
   const { rows: due } = await pool.query('SELECT * FROM fh_auto_game_posts_due ORDER BY due_at, kickoff_at');
-  if (!due.length && !loginOnly) { await pool.end(); return; }
+  if (!due.length) { await pool.end(); return; }
   for (const r of due) log(`due: ${r.display_name} — ${r.team_name} vs ${r.opponent || '?'} (kickoff ${r.kickoff_at.toISOString()})`);
   if (dryRun) { await pool.end(); return; }
 
   const browser = await puppeteer.launch({
-    executablePath: CHROME, headless: true, userDataDir: PROFILE,
+    executablePath: CHROME, headless: true,
     args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'],
   });
   try {
-    const page = await browser.newPage();
-    await page.setViewport({ width: 1280, height: 1800 });
-    const said = watchDialogs(page);
-    if (!(await ensureSignedIn(page))) {
-      log('bot is signed out — waiting for ~/.fh-bot-login-link');
-      await ownerTodo('todo_signed_out_title', 'todo_signed_out_body', {});
-      return;
-    }
-    log('signed in');
-    if (loginOnly) return;
     for (const row of due) {
       // Re-check: posted by hand while an earlier one ran?
       const still = await pool.query(
@@ -167,11 +126,7 @@ async function postOne(page, said, row) {
         `INSERT INTO auto_game_post_runs (match_id, team_id, post_type_id, fh_event_id) VALUES ($1,$2,$3,$4) RETURNING id`,
         [row.match_id, row.team_id, row.post_type_id, row.fh_event_id]);
       try {
-        const msg = await postOne(page, said, row);
-        const { rows: chk } = await pool.query(
-          "SELECT 1 FROM social_posts WHERE match_id = $1 AND team_id = $2 AND post_type_id = $3 AND status = 'posted'",
-          [row.match_id, row.team_id, row.post_type_id]);
-        if (!chk.length) throw new Error(`page said "${msg}" but the post is not marked posted`);
+        const msg = await postOne(browser, row);
         await pool.query('UPDATE auto_game_post_runs SET finished_at = now(), ok = true, message = $2 WHERE id = $1', [run.id, msg]);
         log(`✅ ${row.display_name} — ${row.team_name}: ${msg}`);
       } catch (e) {

@@ -114,6 +114,7 @@ class App {
       publicTeamsList: new PublicTeamsListScreen(this.navigation, this.auth),
       publicOrg: new PublicOrgScreen(this.navigation, this.auth),
       publicProgramInfo: new PublicProgramInfoScreen(this.navigation, this.auth),
+      gameCard: new GameCardScreen(this.navigation, this.auth),   // #card/<match>/<team>/<post> (mig 5353)
       playerCalendar: new PlayerCalendarScreen(this.navigation, this.auth),
       playerRoster: new PlayerRosterScreen(this.navigation, this.auth),
       playerTeamRules: new PlayerTeamRulesScreen(this.navigation, this.auth)
@@ -289,6 +290,7 @@ class App {
     this.screenManager.register('public-lineup', this.screens.publicLineup);
     this.screenManager.register('public-schedule', this.screens.publicSchedule);
     this.screenManager.register('public-program-info', this.screens.publicProgramInfo);
+    this.screenManager.register('game-card', this.screens.gameCard);
     this.screenManager.register('teams-directory', this.screens.publicTeamsList);
     this.screenManager.register('public-org', this.screens.publicOrg);
     this.screenManager.register('player-calendar', this.screens.playerCalendar);
@@ -315,6 +317,14 @@ class App {
       const infoMatch = hash.match(/^#info\/(youth|adult)$/);
       if (infoMatch) {
         this.screenManager.show('public-program-info', { audience: infoMatch[1] });
+        return true;
+      }
+
+      // One game's Instagram card, signed out: #card/<match>/<team>/<post>
+      // (screens/game-card.js — the pure lineup; the auto posts open it, mig 5353).
+      const cardMatch = hash.match(/^#card\/(\d+)\/(\d+)\/(game_day|starters_bench)$/);
+      if (cardMatch) {
+        this.screenManager.show('game-card', { matchId: cardMatch[1], teamId: cardMatch[2], type: cardMatch[3] });
         return true;
       }
 

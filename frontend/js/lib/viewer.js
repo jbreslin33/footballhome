@@ -5,7 +5,15 @@
 // what they are and have a class for each possibility … use correct class for
 // each user to show what needs showing".
 //
-//   PlayerViewer  →  CoachViewer  →  AdminViewer
+//   LineupViewer  →  PlayerViewer  →  CoachViewer  →  AdminViewer
+//
+// LineupViewer (owner 12/04 "no login. it should not rely on player or coach
+// etc. but use what is there in the inheritance tree … the coach view and
+// player view should inherit from a view that has lineup pure"): the game as
+// the world sees it — teams, crests, kickoff, venue, the official lineup —
+// with nobody signed in.  It is what the posted Instagram card draws (the
+// public #card/<match>/<team>/<post> page and the auto posts, mig 5353), and
+// every tier above only adds to it.
 //
 // Each child adds to its parent and never takes away, so nothing a player
 // sees moves or changes when a coach opens the same event.  The tier is per
@@ -23,9 +31,9 @@
 // Viewer.account() picks the class for the signed-in account (its MainMenu
 // access); Viewer.for(tier) stays the per-event pick.
 
-class PlayerViewer {
-  get tier() { return 'player'; }
-  get rank() { return 0; }
+class LineupViewer {
+  get tier() { return 'lineup'; }
+  get rank() { return -1; }
   atLeast(tier) { return this.rank >= (Viewer.RANK[tier] ?? 99); }
 
   canMark()      { return false; }   // P/A/L/E attendance, ✓ mark all present
@@ -64,7 +72,10 @@ class PlayerViewer {
   get eventExtrasInMenu() { return true; }
   // GOING / NOT GOING on the graphic itself (owner 11/18 "going or not going
   // button should be on graphic! i am seeing in vision how grahpic is the focus").
-  get eventAvailOnGraphic() { return true; }
+  get eventAvailOnGraphic() { return false; }   // nobody to answer for — PlayerViewer turns it on
+  // The live card (the workspace: boxes, notes, who's not going …) vs the
+  // pure post card.  LineupViewer draws only the post card.
+  get eventLiveCard()     { return false; }
   // Money on an event (Dues on the lineup boxes …) — AdminViewer only
   // (owner 11/18 "the same except for financial data").
   get eventFinancial()    { return false; }
@@ -89,27 +100,22 @@ class PlayerViewer {
   // codes on a player's bar, shown away from the Calendar only.  The band's
   // small 📅 icon is off — one Calendar button, not two.
   get showsCalendarButton() { return false; }
-  get menuBarPages()      { return ['calendar', 'weather']; }   // ⛅ Weather: mig 1837
-  // …and 👤 Account (sign out) beside it, on every page (owner 11/24 "yes
-  // add account to the player bar").
-  get menuBarAccount()    { return true; }
-  get homeScreens()       { return ['calendar', 'event-center', 'my', 'player-calendar']; }
-  // Which people sections: ✓ going, 🎟 invited and 🧑‍🏫 coaches.  Not the
-  // no-response / not-going / injured / inactive / suspended / ineligible folds.
-  eventSection(key)       { return ['going', 'invited', 'coaches'].includes(key); }
+  // PlayerViewer: ['calendar', 'weather'] …and 👤 Account (sign out) beside it,
+  // on every page (owner 11/24 "yes add account to the player bar").
+  get menuBarPages()      { return []; }
+  get menuBarAccount()    { return false; }
+  get homeScreens()       { return []; }
+  // Which people sections — none signed out; PlayerViewer: ✓ going, 🎟 invited
+  // and 🧑‍🏫 coaches (not the no-response / not-going / injured / inactive /
+  // suspended / ineligible folds).
+  eventSection()          { return false; }
 
   // ☰ the band's menu (owner 11/18 "a hamburger thingy then the other stuff
   // would be there … for players we want less options and clean interface.
   // for admin it will extend base class with more stuff").  The base list;
   // each child returns [...super.menuItems(), …more].  Sign out always last.
   // { code, tier (event_center copy), fb, route | null, panel | null }
-  menuItems() {
-    return [
-      { code: 'rules',   tier: 'qlink_rules',   fb: '📋 Rules & fines', route: 'player-team-rules' },
-      { code: 'alerts',  tier: 'qlink_alerts',  fb: '🔔 Alerts',        panel: 'alerts' },
-      { code: 'signout', tier: 'qlink_signout', fb: '↪ Sign out' },
-    ];
-  }
+  menuItems() { return []; }   // nothing to open signed out — PlayerViewer's list
 
   // ‹  This week · Nov 16 – Nov 22  ›  (green), Next / Last week, then the
   // range; "Back to this week" off it.  Month view (staff) the same:
@@ -141,6 +147,26 @@ class PlayerViewer {
       </div>`;
   }
   get calendarDatePicker() { return false; }    // 📆 Go to a date… in ☰
+}
+
+// A signed-in player / parent: the pure lineup plus their own answer, who's
+// coming and their ☰ — the live card (GOING / NOT GOING on the graphic).
+class PlayerViewer extends LineupViewer {
+  get tier() { return 'player'; }
+  get rank() { return 0; }
+  get eventLiveCard()     { return true; }
+  get eventAvailOnGraphic() { return true; }
+  get menuBarPages()      { return ['calendar', 'weather']; }   // ⛅ Weather: mig 1837
+  get menuBarAccount()    { return true; }
+  get homeScreens()       { return ['calendar', 'event-center', 'my', 'player-calendar']; }
+  eventSection(key)       { return ['going', 'invited', 'coaches'].includes(key); }
+  menuItems() {
+    return [
+      { code: 'rules',   tier: 'qlink_rules',   fb: '📋 Rules & fines', route: 'player-team-rules' },
+      { code: 'alerts',  tier: 'qlink_alerts',  fb: '🔔 Alerts',        panel: 'alerts' },
+      { code: 'signout', tier: 'qlink_signout', fb: '↪ Sign out' },
+    ];
+  }
 }
 
 class CoachViewer extends PlayerViewer {
@@ -201,10 +227,10 @@ class AdminViewer extends CoachViewer {
 }
 
 const Viewer = {
-  RANK: { player: 0, coach: 1, admin: 2 },
+  RANK: { lineup: -1, player: 0, coach: 1, admin: 2 },
   TEXT_VIEW_KEY: 'fh.event.textView',
   setTextView(on) { try { if (on) localStorage.setItem(Viewer.TEXT_VIEW_KEY, '1'); else localStorage.removeItem(Viewer.TEXT_VIEW_KEY); } catch {} },
-  CLASSES: { player: PlayerViewer, coach: CoachViewer, admin: AdminViewer },
+  CLASSES: { lineup: LineupViewer, player: PlayerViewer, coach: CoachViewer, admin: AdminViewer },
 
   // The viewer for a server tier string; unknown / missing → player.
   for(tier) {
@@ -231,6 +257,7 @@ const Viewer = {
   },
 };
 
+window.LineupViewer = LineupViewer;
 window.PlayerViewer = PlayerViewer;
 window.CoachViewer  = CoachViewer;
 window.AdminViewer  = AdminViewer;

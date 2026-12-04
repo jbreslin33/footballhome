@@ -65,6 +65,7 @@ void SocialController::schedulerLoop() {
     while (schedulerRunning_) {
         try {
             checkScheduledPosts();
+            checkScheduledMatchPosts();
         } catch (const std::exception& e) {
             std::cerr << "⏰ Scheduler error: " << e.what() << std::endl;
         }
@@ -95,6 +96,73 @@ void SocialController::checkScheduledPosts() {
             std::cout << "⏰ ✅ Promo #" << promoId << " auto-published successfully" << std::endl;
         } else {
             std::cerr << "⏰ ❌ Promo #" << promoId << " auto-publish failed: " << errorMsg << std::endl;
+        }
+    }
+}
+
+// A generated card clip (webm, no audio) → post_<id>.mp4 + post_<id>.jpg poster, and the
+// post row pointed at them.  Used by the upload handler and by the scheduler (the auto-post
+// job leaves post_<id>_src.webm beside a scheduled post).  The source file is removed.
+bool SocialController::finishGeneratedClip(const std::string& postId, const std::string& srcFile, std::string& errorOut) {
+    const std::string mediaDir = "/app/images/posts";
+    const std::string mp4File = mediaDir + "/post_" + postId + ".mp4";
+    const std::string ffmpegCmd = "ffmpeg -y -i " + srcFile + kX264Args +
+        " -movflags +faststart -an " + mp4File + " 2>&1";
+    std::cout << "🎬 Converting video: " << ffmpegCmd << std::endl;
+    int ffResult = system(ffmpegCmd.c_str());
+    std::remove(srcFile.c_str());
+    if (ffResult != 0) { errorOut = "FFmpeg conversion failed"; return false; }
+    const std::string posterFile = mediaDir + "/post_" + postId + ".jpg";
+    system(("ffmpeg -y -i " + mp4File + " -vframes 1 -q:v 2 " + posterFile + " 2>&1").c_str());
+    const std::string videoFilename = "post_" + postId + ".mp4";
+    const std::string imageFilename = "post_" + postId + ".jpg";
+    db_->query(
+        "UPDATE social_posts SET video_path = '" + escapeSql(videoFilename) +
+        "', image_path = '" + escapeSql(imageFilename) +
+        "', image_url = '" + escapeSql("https://footballhome.org/images/posts/" + imageFilename) +
+        "', updated_at = NOW() WHERE id = " + postId);
+    std::cout << "🎬 Video ready for post " << postId << ": " << mp4File << std::endl;
+    return true;
+}
+
+// Game posts (social_posts) whose time has come: the 📅 Schedule button's, and the auto
+// posts (mig 5352/5353 — scripts/auto-game-posts.js renders the card and leaves the clip as
+// post_<id>_src.webm, or a still as post_<id>.jpg with image_url set).  A post with no media
+// yet waits; one already publishing is left alone.
+void SocialController::checkScheduledMatchPosts() {
+    pqxx::result rows = db_->query(
+        "SELECT id, image_url IS NOT NULL AS has_media FROM social_posts "
+        "WHERE status = 'scheduled' AND scheduled_at <= NOW() ORDER BY scheduled_at ASC");
+    for (const auto& row : rows) {
+        const std::string postId = std::to_string(row["id"].as<int>());
+        bool hasMedia = row["has_media"].as<bool>();
+        const std::string clip = "/app/images/posts/post_" + postId + "_src.webm";
+        std::ifstream probe(clip);
+        if (probe.good()) {
+            probe.close();
+            std::string err;
+            if (!finishGeneratedClip(postId, clip, err)) {
+                db_->query("UPDATE social_posts SET status = 'error', error_message = '" + escapeSql(err) +
+                           "', updated_at = NOW() WHERE id = " + postId);
+                std::cerr << "⏰ ❌ Game post #" << postId << ": " << err << std::endl;
+                continue;
+            }
+            hasMedia = true;
+        }
+        if (!hasMedia) continue;
+        std::cout << "⏰ Auto-publishing scheduled game post #" << postId << std::endl;
+        publishMatchPost(postId, "");
+        pqxx::result st = db_->query("SELECT status, COALESCE(error_message, '') AS err FROM social_posts WHERE id = " + postId);
+        if (!st.empty() && std::string(st[0]["status"].c_str()) == "posted") {
+            std::cout << "⏰ ✅ Game post #" << postId << " published" << std::endl;
+        } else {
+            std::string err = st.empty() ? "post vanished" : std::string(st[0]["err"].c_str());
+            // publishMatchPost leaves 'error' on an Instagram failure; anything else that
+            // returned early (no media, no token) must not be retried every minute.
+            db_->query("UPDATE social_posts SET status = 'error', error_message = COALESCE(NULLIF(error_message, ''), '" +
+                       escapeSql(err.empty() ? "publish did not finish" : err) + "'), updated_at = NOW() "
+                       "WHERE id = " + postId + " AND status <> 'posted'");
+            std::cerr << "⏰ ❌ Game post #" << postId << " failed: " << err << std::endl;
         }
     }
 }
@@ -436,6 +504,9 @@ void SocialController::registerRoutes(Router& router, const std::string& prefix)
     });
 
     // GET /api/social/logo-proxy?url=... - Proxy third-party team logos for canvas-safe rendering
+    router.get("/api/public/logo-proxy", [this](const Request& request) {   // signed-out twin (mig 5353)
+        return this->proxyLogo(request);
+    });
     router.get(prefix + "/logo-proxy", [this](const Request& request) {
         return this->handleLogoProxy(request);
     });
@@ -1098,11 +1169,20 @@ Response SocialController::handleUploadMedia(const Request& request) {
                     kX264Args +
                     " -movflags +faststart -c:a aac -b:a 128k " + mp4File + " 2>&1";
             } else {
-                // The generated clip: its graphics are already burned
-                // into every recorded frame, and it carries no audio.
-                ffmpegCmd = "ffmpeg -y -i " + srcFile +
-                    kX264Args +
-                    " -movflags +faststart -an " + mp4File + " 2>&1";
+                // The generated clip: its graphics are already burned into
+                // every recorded frame, and it carries no audio — the same
+                // conversion the scheduler runs on a clip the auto-post job
+                // left beside the post (finishGeneratedClip).
+                std::string err;
+                if (!finishGeneratedClip(postId, srcFile, err)) {
+                    return Response(HttpStatus::INTERNAL_SERVER_ERROR, createJSONResponse(false, err));
+                }
+                std::string v = "https://footballhome.org/images/posts/post_" + postId + ".mp4";
+                std::string i = "https://footballhome.org/images/posts/post_" + postId + ".jpg";
+                return Response(HttpStatus::OK,
+                    createJSONResponse(true, "Video uploaded and converted",
+                        "{\"video_url\":\"" + escapeJson(v) + "\",\"image_url\":\"" + escapeJson(i) +
+                        "\",\"media_type\":\"video\"}"));
             }
             std::cout << "🎬 Converting video: " << ffmpegCmd << std::endl;
             int ffResult = system(ffmpegCmd.c_str());
@@ -1203,13 +1283,19 @@ Response SocialController::handlePostToInstagram(const Request& request) {
     if (!requireAdminLevel(request, {"club", "super", "marketing"})) {
         return Response(denialStatus(request), createJSONResponse(false, "Unauthorized"));
     }
-    try {
-        std::string postId = extractPostIdFromPath(request.getPath());
-        if (postId.empty()) {
-            return Response(HttpStatus::BAD_REQUEST,
-                createJSONResponse(false, "Missing post ID"));
-        }
+    std::string postId = extractPostIdFromPath(request.getPath());
+    if (postId.empty()) {
+        return Response(HttpStatus::BAD_REQUEST,
+            createJSONResponse(false, "Missing post ID"));
+    }
+    return publishMatchPost(postId, request.getBody());
+}
 
+// The Instagram publish of one game post (social_posts row), request-free so the
+// scheduler can call it too (mig 5352/5353: game posts that publish on their own).
+// body = the collaborator picks ({} → the default_on handles).
+Response SocialController::publishMatchPost(const std::string& postId, const std::string& body) {
+    try {
         // Get post from DB
         pqxx::result result = db_->query(
             "SELECT sp.*, spt.name as post_type "
@@ -1272,7 +1358,7 @@ Response SocialController::handlePostToInstagram(const Request& request) {
                 "&access_token=" + HttpClient::urlEncode(igToken);
             std::cout << "📤 Instagram: Creating image container for post " << postId << std::endl;
         }
-        const std::string collab = collaboratorsParam(request.getBody());
+        const std::string collab = collaboratorsParam(body);
         std::string createResponse = createContainer(createUrl, createData, collab);
         std::cout << "📤 Instagram create response: " << createResponse << std::endl;
 
@@ -2942,6 +3028,13 @@ Response SocialController::handleLogoProxy(const Request& request) {
     if (!requireAdminLevel(request, {"club", "super", "marketing"})) {
         return Response(denialStatus(request), createJSONResponse(false, "Unauthorized"));
     }
+    return proxyLogo(request);
+}
+
+// The crest fetch itself.  Also served signed-out as GET /api/public/logo-proxy (mig 5353): the
+// public game card (#card/…, the auto posts) draws the same crests.  Safe to open because the
+// allowlist below is three crest hosts — it can never fetch a caller-chosen URL.
+Response SocialController::proxyLogo(const Request& request) {
     try {
         std::string url = request.getQueryParam("url");
         if (url.empty()) {

@@ -112,7 +112,8 @@ class SocialPostCard {
       ]);
       try {
         const res = await withTimeout(
-          this.auth.fetch(`/api/social/logo-proxy?url=${encodeURIComponent(trimmed)}`),
+          // The signed-out twin (mig 5353): the public game card draws these too.
+          fetch(`/api/public/logo-proxy?url=${encodeURIComponent(trimmed)}`),
           8000
         );
         if (!res.ok) return '';
@@ -2495,37 +2496,7 @@ class SocialPostCard {
         // Already have it — an uploaded video, handled above.
       } else if (this.animCanvas) {
         // Record a compact WebM clip to keep upload payload under proxy limits.
-        mediaData = await new Promise((resolve, reject) => {
-          const stream = this.animCanvas.captureStream(24);
-          const recorder = new MediaRecorder(stream, {
-            mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm',
-            // Headroom for the 30s clip (2026-08-24). This whole blob is
-            // base64'd into a JSON body, which inflates it by 4/3, and
-            // nginx caps /api/ at 10m (frontend/nginx.conf) — at the old
-            // 1.2Mbps ceiling a full 30s would land around 6MB encoded,
-            // uncomfortably close to that wall. 900kbps keeps the worst
-            // case near 4MB. It costs nothing visually: the card is a
-            // near-static image with one soft moving gradient, VP9 spends
-            // far less than the ceiling on it, and the backend re-encodes
-            // to H.264 CRF 23 anyway (SocialController.cpp).
-            videoBitsPerSecond: 900000
-          });
-          const chunks = [];
-          recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-          recorder.onstop = () => {
-            const blob = new Blob(chunks, { type: recorder.mimeType });
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result); // data:video/webm;base64,...
-            reader.onerror = () => reject(new Error('Failed to read video'));
-            reader.readAsDataURL(blob);
-          };
-          recorder.onerror = () => reject(new Error('Recording failed'));
-          recorder.start();
-          // Whole number of beam rotations — see LighthouseBeam.
-          // Watch the bitrate above if this ever grows again: the payload
-          // is a base64 JSON body and nginx 413s past 10m.
-          setTimeout(() => recorder.stop(), this.postClipSeconds() * 1000);
-        });
+        mediaData = await this.recordAnimClip();
       } else if (this.baseImage) {
         // Fallback: static image
         const tmpCvs = document.createElement('canvas');
@@ -2595,6 +2566,44 @@ class SocialPostCard {
     } finally {
       if (postBtn) { postBtn.disabled = false; postBtn.textContent = this.postButtonLabel(); }
     }
+  }
+
+  // The beam clip off the animated canvas — what 🚀 Post live uploads, and what the
+  // public game card hands the auto posts (screens/game-card.js, mig 5353).
+  // Resolves to a data:video/webm;base64,… URL.
+  recordAnimClip() {
+    if (!this.animCanvas) return Promise.reject(new Error('No animated card to record'));
+    return new Promise((resolve, reject) => {
+      const stream = this.animCanvas.captureStream(24);
+      const recorder = new MediaRecorder(stream, {
+        mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm',
+        // Headroom for the 30s clip (2026-08-24). This whole blob is
+        // base64'd into a JSON body, which inflates it by 4/3, and
+        // nginx caps /api/ at 10m (frontend/nginx.conf) — at the old
+        // 1.2Mbps ceiling a full 30s would land around 6MB encoded,
+        // uncomfortably close to that wall. 900kbps keeps the worst
+        // case near 4MB. It costs nothing visually: the card is a
+        // near-static image with one soft moving gradient, VP9 spends
+        // far less than the ceiling on it, and the backend re-encodes
+        // to H.264 CRF 23 anyway (SocialController.cpp).
+        videoBitsPerSecond: 900000
+      });
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType });
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result); // data:video/webm;base64,...
+        reader.onerror = () => reject(new Error('Failed to read video'));
+        reader.readAsDataURL(blob);
+      };
+      recorder.onerror = () => reject(new Error('Recording failed'));
+      recorder.start();
+      // Whole number of beam rotations — see LighthouseBeam.
+      // Watch the bitrate above if this ever grows again: the payload
+      // is a base64 JSON body and nginx 413s past 10m.
+      setTimeout(() => recorder.stop(), this.postClipSeconds() * 1000);
+    });
   }
 
   schedule() {
