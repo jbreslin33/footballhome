@@ -468,6 +468,7 @@ class LeadsScreen extends Screen {
         leadsPromise,
         window.LighthouseProgramInfo.loadRegisterLinks(),
         MessageCopy.load(this.auth),   // every chip's wording (migration 369)
+        this.loadCoachCopy(),          // 🧑‍🏫 Coaching chip's live slots + steps (mig 5357)
       ]);
       syncReport = report;
 
@@ -2083,6 +2084,16 @@ class LeadsScreen extends Screen {
            { smsKind: 'lead_more_info_sms', tokens: { ...c.tokens, description } });
     }
 
+    // 🧑‍🏫 Coaching — for a lead who wants to coach, whatever ad they came
+    // in on (mig 5357): start as a volunteer, onboard to be paid, pick
+    // weekly youth slots.  Slots + steps come live from /api/leads/coach-copy.
+    if (this._coachCopy && this._coachCopy.slots) {
+      chip('coach-interest', '🧑‍🏫 Coaching', 'followup', 'lead_coach_interest', {
+        tokens: { ...c.tokens, coach_slots: this._coachCopy.slots,
+                  volunteer_steps: this._coachCopy.volunteer_steps || '',
+                  paid_steps: this._coachCopy.paid_steps || '' } });
+    }
+
     // Info chips.  Each ends in the funnel's soft close (lead_lock).
     chip('field', '📍 Field', 'info', 'lead_field');
     if (c.tokens.practice_lines) chip('practice', '📅 Practice', 'info', 'lead_practice_chip');
@@ -2093,6 +2104,15 @@ class LeadsScreen extends Screen {
     chip('cost', '💵 Cost', 'info', 'lead_cost');
     chip('fall-format', '📚 Fall Format', 'info', 'lead_fall_format');
     return snippets;
+  }
+
+  // GET /api/leads/coach-copy → {slots, volunteer_steps, paid_steps}.
+  // Never fails the board: no copy just means no 🧑‍🏫 chip.
+  async loadCoachCopy() {
+    try {
+      const res = await this.auth.fetch('/api/leads/coach-copy');
+      this._coachCopy = res.ok ? await res.json() : null;
+    } catch { this._coachCopy = null; }
   }
 
   // Lead tokens: {first} {full} {phone} {coach} {coachFirst}.  Filled by

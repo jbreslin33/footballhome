@@ -87,6 +87,7 @@ private:
     Response handleDeleteContact    (const Request& request);
     Response handleContactStats     (const Request& request);
     Response handleNextPickup       (const Request& request);
+    Response handleCoachCopy        (const Request& request);
     // NOTE: /unjoined-members is registered via laGet(dynamic) so LA
     // membership is freshly synced (persons + aliases +
     // person_la_memberships + person_emails + person_phones) before this

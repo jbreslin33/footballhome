@@ -356,6 +356,7 @@ void LeadsController::registerRoutes(Router& router, const std::string& prefix) 
     router.get (prefix + "/new",              [this](const Request& r){ return handleNewWaiting      (r); });
     router.get (prefix + "/contact-stats",    [this](const Request& r){ return handleContactStats    (r); });
     router.get (prefix + "/next-pickup",      [this](const Request& r){ return handleNextPickup      (r); });
+    router.get (prefix + "/coach-copy",       [this](const Request& r){ return handleCoachCopy       (r); });
     // /unjoined-members renders the "Members" section which is 100% LA
     // membership state (Men / Women / Boys / Girls, active + paused +
     // pickup).  Route through laGet(dynamic) so LaProgramSync::run() is
@@ -917,6 +918,22 @@ Response LeadsController::handleContactStats(const Request& request) {
     } catch (const std::exception& e) {
         std::cerr << "Error fetching contact stats: " << e.what() << std::endl;
         return errJson(HttpStatus::INTERNAL_SERVER_ERROR, "Failed to fetch contact stats");
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// GET /api/leads/coach-copy   (mig 5357)
+//   Tokens for the 🧑‍🏫 Coaching lead text: {slots, volunteer_steps, paid_steps},
+//   all built by fh_lead_coach_copy() from the live calendar + onboarding_steps.
+// ────────────────────────────────────────────────────────────────────────────
+Response LeadsController::handleCoachCopy(const Request& request) {
+    if (!requireAdminLevel(request, {"club", "super", "marketing"})) return errJson(denialStatus(request), "Unauthorized");
+    try {
+        auto rs = Database::getInstance()->query("SELECT fh_lead_coach_copy()::text AS j", {});
+        return errOk(HttpStatus::OK, rs.empty() || rs[0]["j"].is_null() ? std::string{"{}"} : std::string{rs[0]["j"].c_str()});
+    } catch (const std::exception& e) {
+        std::cerr << "Error building coach copy: " << e.what() << std::endl;
+        return errJson(HttpStatus::INTERNAL_SERVER_ERROR, "Failed to build coach copy");
     }
 }
 
