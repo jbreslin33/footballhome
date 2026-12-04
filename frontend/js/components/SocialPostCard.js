@@ -1955,9 +1955,11 @@ class SocialPostCard {
     // token.lift (FIELD_SIZES chipLifts): that one chip drawn N px higher
     // (negative = lower); row.lift does the same for a whole row.
     // token.inset (chipInsets): a wide chip held N px off its touchline.
+    // token.wideMax (FIELD_SIZES wideMax): a wide chip's width cap, so it sits
+    // ON the touchline instead of centred in a 128px slot (5-4-1 wing backs, 12/04).
     const pitchRow = (row) => {
       const items = row.map((t, i) => token(t, row.length,
-        (t.narrow ? 'max-width:78px;' : '') + (t.lift ? `transform:translateY(${-t.lift}px);` : '') +
+        (t.narrow ? 'max-width:78px;' : '') + (t.wideMax ? `max-width:${t.wideMax}px;` : '') + (t.lift ? `transform:translateY(${-t.lift}px);` : '') +
         (!t.wide ? '' : i === 0 ? `margin-right:auto;${t.inset ? `margin-left:${t.inset}px;` : ''}`
           : i === row.length - 1 ? `margin-left:auto;${t.inset ? `margin-right:${t.inset}px;` : ''}` : '')));
       if (row.halfway && row.length % 2 === 0) items.splice(row.length / 2, 0, crestCircle(chip / 2 - 20));

@@ -206,7 +206,12 @@ const FIELD_SIZES = {
       '3-4-3 (2-2-1)': { rows: [[1], [5, 6, 4], [3, 2], [10, 8], [11, 7], [9]], wideIds: [3, 2], halfwayOn: 2 },
       // Owner 11/6: "we need a 343(41)" (mig 1119) — the 2-2-1 with the 11
       // and 7 dropped level with the 10 and 8, the 9 alone up top.
-      '3-4-3 (4-1)':   { rows: [[1], [5, 6, 4], [3, 2], [11, 10, 8, 7], [9]], wideIds: [3, 2], halfwayOn: 2 },
+      // Owner 12/04 (this shape = the 5-4-1 alias, mig 4321): "a 541 should show the wing backs wider then the
+      // 11 and 7" — `wideMax` caps the wing backs' width so they sit on the touchlines, and the 11 and 7 take
+      // the narrow cap (narrowIds) so they tuck in between them and the 10 and 8.  Same 540 card, so phones
+      // (which scale the card down whole) show the same picture.
+      '3-4-3 (4-1)':   { rows: [[1], [5, 6, 4], [3, 2], [11, 10, 8, 7], [9]], wideIds: [3, 2], halfwayOn: 2,
+                         narrowIds: [11, 7], wideMax: 84 },
       '3-5-2 (2-1-2)': { rows: [[1], [5, 6, 4], [3, 2], [10, 8], [9], [11, 7]], wideIds: [3, 2], halfwayOn: 2 },
       '3-5-2 (1-2-2)': { rows: [[1], [5, 6, 4], [9], [3, 2], [10, 8], [11, 7]], wideIds: [3, 2], halfwayOn: 3 },
       '3-5-2 (3-2)':   { rows: [[1], [5, 6, 4], [3, 2], [10, 9, 8], [11, 7]], wideIds: [3, 2], halfwayOn: 2 },
@@ -4165,6 +4170,7 @@ class GameCenterScreen extends EventScreen {
           const subs = this._sharersOf(pos.id).map(id => rosterById.get(id)).filter(Boolean);
           if (subs.length) token.subs = subs.map(r => ({ name: r.name, moveId: editing ? r.id : null, style: '', noteHtml: live ? this._lineupNote(r.id) : '', tapPersonId: live ? this._cardTapPerson(r.id) : null }));
           if (wideIds.has(pos.id)) token.wide = true;
+          if (wideIds.has(pos.id) && tpl.wideMax) token.wideMax = tpl.wideMax;   // 5-4-1 wing backs (12/04)
           if (narrowIds.has(pos.id)) token.narrow = true;
           if (chipLifts[pos.id]) token.lift = chipLifts[pos.id];
           if (chipInsets[pos.id]) token.inset = chipInsets[pos.id];
