@@ -185,9 +185,9 @@ struct Rig {
     ai::Brain brain;
     ai::TeamSetup setup;
 
-    explicit Rig(std::uint8_t n)
+    explicit Rig(std::uint8_t n, ai::FormationSpec spec = {})
         : world{n, Fixed64::fromInt(6), kHX, kHY},
-          brain{ai::TeamSetup::splitHalves(n), kHX, kHY},
+          brain{ai::TeamSetup::splitHalves(n), kHX, kHY, spec, spec},
           setup{ai::TeamSetup::splitHalves(n)} {
         const std::uint8_t per = n / 2;
         for (std::uint8_t i = 0; i < n; ++i) {
@@ -553,3 +553,4 @@ FH_TEST(pieces_book_from_missing_rows) {
     }
     FH_EXPECT_EQ(his, 0);
 }
+

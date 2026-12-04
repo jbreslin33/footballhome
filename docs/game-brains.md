@@ -491,7 +491,17 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    doubled, none within 5 m = free): real box 15.4 % doubled / 21.5 % free, 18-35 m 1.0 / 44.3. Engine 4×90: team greedy
    7.1 / 28.4, own pick 6.1 / 29.3; 18-35 m 2.7-2.9 / 43 both. Own pick does open gaps (marked share in the box 73 → 61 %)
    but the missing box doubling is not assignment duplicates — it is men converging on a dangerous runner (cover, the
-   second defender), a piece neither pick has. That is the next defending piece to write.
+   second defender), a piece neither pick has.
+   **12/04, the box traced further (no engine change).** Real box doubling is mostly CROWDING: by defending outfielders
+   within 18 m of the line, 4 → 7 % doubled, 8 → 23 %, 10 → 42 %. The engine's box holds too few: 0-2 defenders 37 % of
+   box-attacker frames (real 9 %), 6+ 26 % (real 53 %). Offside positions are real (2.1 / 3.5 / 8.7 % v 2.2 / 4.2 / 11.8
+   by ball band). The back line is RAGGED: deepest to 3rd-deepest gap > 5 m 46 % with the ball 35-70 m out (real 23 %);
+   new real line `benchmarks_tracking_lineflat.py` (THE LINE): CB / ball-side FB / far FB m above their line's mean, real
+   −1.3 / +1.8 / +0.2 at 35-52 m, engine −1.9 / +1.7 / +1.6; spread 8-12 m v 6.6-9.1 from 35 m out (matches inside 35).
+   **Line-hold tried and reverted:** back-line targets set at the line's mean + the real offsets (physics.line.hold) —
+   4×90: goals 2.1 → 3.9 a team-match, shots < 12 m 20 → 28 %, box doubled 7.1 → 4.8 %, the gap tail unchanged, and the far
+   FB still stood +2.0 (target +0.2). The ragged line is not the spot tables: it is what moves men off their targets
+   (the per-role step-ups — block_step_up_deep_wide, wide_up — marking pulls, recovery). Trace those per man next.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
 5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
 6. **Attack, set pieces, calls** in the same pattern.

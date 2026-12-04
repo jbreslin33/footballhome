@@ -87,7 +87,7 @@ struct Stats {
     long rw_n[5] = {}, rw_back[5] = {}, rw_dead[5] = {}, rw_kn[3] = {}, rw_kb[3] = {}, rw_n1[5] = {}, rw_b1[5] = {}; std::vector<double> rw_dL, rw_dW, rw_kdL[3], rw_kdW[3], rw_d1[5];
     // Shots (G5.23): by distance band; how each ended (first thing after it).
     long shots[2] = {}, shot_band[4] = {}, shot_out[5] = {}, band_goal[4] = {};
-    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {}; long md_n[2] = {}, md_dbl[2] = {}, md_free[2] = {};   /* 12/04 MARK OVERLAP */   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
+    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {}; long md_n[2] = {}, md_dbl[2] = {}, md_free[2] = {}, md_dn[12] = {}, md_dd[12] = {}, md_bn[3] = {}, md_bd[3] = {}, md_xn[3] = {}, md_xk[3] = {}, md_x2[3] = {}, os_n[3] = {}, os_k[3] = {}; std::vector<double> ln_d[3], ln_g[3]; long ln_rn[2][8] = {}, ln_rw[2][8][8] = {}; std::vector<double> ln_lag[2][2], ln_lag3[2][2]; std::vector<double> tl_v[4][5];   /* THE LINE: cb, fb_ball, fb_far, spread x band */   /* 12/04 MARK OVERLAP */   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
  std::vector<double> lr_m[6], lr_y[6], lr_b[6], lr_bm, lr_by;   // §8.315 LOSS ROLES   // §8.314 LOSS THEN GOAL-SIDE   // §8.312 NO-PASS shots by goal-side 0-1 / 2+: rebound / off their clearance / off a deflection-block-keeper / regain <5 s / other   // §8.310 shots by aim (on / off target) ending: a defender's touch at <0.3 / 0.3-1 / 1-2 / 2+ s after the strike, out untouched
     long fr_n[4][4] = {}, fr_c[4][4] = {};   // §8.295 FOOT RELEASES by zone (own box / own third / mid / their third) x nearest opponent (<1.2 / 1.2-3 / 3-6 / 6+), clears
     long pwz_n[3] = {}, pwz_q[3] = {}, pwz_g[3] = {}; long pwz_k[2][6] = {};
@@ -3678,6 +3678,49 @@ int main(int argc, char** argv) {
             // ball — 2+ defending outfielders within 3 m (doubled), none within 5 m (free)
             for (const auto& f : fl_f) {
                 const int att = f.a, dfn = att ^ 1; const double gx = dfn == 0 ? -hx : hx;
+                {   // offside position (Law 11): in their half, nearer their line than the ball and their second-last (keeper in)
+                    double d1 = 1e9, d2 = 1e9;
+                    for (std::uint8_t q = 0; q < N && q < 32; ++q) {
+                        if (W.player(q).team != dfn) continue;
+                        const double o = std::fabs(gx - f.x[q]);
+                        if (o < d1) { d2 = d1; d1 = o; } else if (o < d2) d2 = o;
+                    }
+                    const double bo = std::fabs(gx - f.bx); const int u = bo < 35 ? 0 : bo < 70 ? 1 : 2;
+                    {   // THE LINE (benchmarks_tracking_lineflat.py): CB/FB m above their line's mean, by ball band
+                        double o[16]; int r[16]; bool bs[16]; int nl = 0; double m = 0;
+                        for (std::uint8_t q = 0; q < N && q < 32 && nl < 16; ++q) {
+                            if (W.player(q).team != dfn || W.isKeeper(q)) continue;
+                            const int rr = role(q); if (rr > 1) continue;
+                            o[nl] = std::fabs(gx - f.x[q]); r[nl] = rr; bs[nl] = (f.y[q] >= 0) == (f.by >= 0); m += o[nl]; ++nl;
+                        }
+                        if (nl >= 3) {
+                            m /= nl; const int b5 = bo < 18 ? 0 : bo < 35 ? 1 : bo < 52 ? 2 : bo < 70 ? 3 : 4;
+                            double lo = 1e9, hi = -1e9;
+                            for (int i = 0; i < nl; ++i) { S.tl_v[r[i] == 0 ? 0 : bs[i] ? 1 : 2][b5].push_back(o[i] - m); lo = std::min(lo, o[i]); hi = std::max(hi, o[i]); }
+                            S.tl_v[3][b5].push_back(hi - lo);
+                        }
+                    }
+                    {   double ol[16]; int no = 0;
+                        for (std::uint8_t q = 0; q < N && q < 32 && no < 16; ++q) if (W.player(q).team == dfn && !W.isKeeper(q)) ol[no++] = std::fabs(gx - f.x[q]);
+                        if (no >= 4) { std::sort(ol, ol + no); S.ln_d[u].push_back(ol[0]); S.ln_g[u].push_back(ol[2] - ol[0]);
+                            if (u < 2 && ol[2] - ol[0] > 5) {   // who is the deep man, and what is he doing (his 'why')
+                                for (std::uint8_t q = 0; q < N && q < 32; ++q)
+                                    if (W.player(q).team == dfn && !W.isKeeper(q) && std::fabs(gx - f.x[q]) == ol[0]) {
+                                        const int r = std::min(7, role(q)); ++S.ln_rn[u][r];
+                                        if (r == 0 && (f.why[q] == 0 || f.why[q] == 21)) {   // the deep CB holding / marking: m behind his target (+ = deeper than told), and the 3rd man's
+                                            const double sgn = gx < 0 ? 1.0 : -1.0;   // + toward their attack = up the pitch for the defenders
+                                            S.ln_lag[u][f.why[q] == 21].push_back(sgn * (f.tx[q] - f.x[q]));
+                                        } ++S.ln_rw[u][r][f.why[q] == 0 ? 0 : f.why[q] == 21 ? 1 : f.why[q] == 9 ? 2 : f.why[q] == 10 ? 3 : 4]; break; }
+                            }
+                        }
+                    }
+                    for (std::uint8_t j = 0; j < N && j < 32; ++j) {
+                        if (W.player(j).team != att || W.isKeeper(j)) continue;
+                        const double o = std::fabs(gx - f.x[j]);
+                        if (o >= hx) continue;
+                        ++S.os_n[u]; S.os_k[u] += o < d2 && o < bo;
+                    }
+                }
                 for (std::uint8_t j = 0; j < N && j < 32; ++j) {
                     if (W.player(j).team != att || W.isKeeper(j)) continue;
                     const double off = std::fabs(gx - f.x[j]);
@@ -3689,6 +3732,17 @@ int main(int argc, char** argv) {
                         n3 += d <= 3; n5 = n5 || d <= 5;
                     }
                     ++S.md_n[z]; S.md_dbl[z] += n3 >= 2; S.md_free[z] += !n5;
+                    if (z == 0) {
+                        int k = 0;
+                        for (std::uint8_t q = 0; q < N && q < 32; ++q)
+                            if (W.player(q).team == dfn && !W.isKeeper(q) && std::fabs(gx - f.x[q]) < 18 && std::fabs(f.y[q]) < 25) ++k;
+                        k = std::min(k, 11);
+                        ++S.md_dn[k]; S.md_dd[k] += n3 >= 2;
+                        const int w = std::fabs(f.by) < 10 ? 0 : std::fabs(f.by) < 20 ? 1 : 2;
+                        ++S.md_bn[w]; S.md_bd[w] += n3 >= 2;
+                        const double bo = std::fabs(gx - f.bx); const int u = bo < 18 ? 0 : bo < 35 ? 1 : 2;
+                        ++S.md_xn[u]; S.md_xk[u] += k; S.md_x2[u] += k <= 2;
+                    }
                 }
             }
         }
@@ -4459,6 +4513,39 @@ int main(int argc, char** argv) {
                 }
                 std::printf("\n   MARK OVERLAP (attackers 15 m+ from the ball; real DFL benchmarks_tracking_markdup.py in brackets): 0-18 m doubled %.1f%% (15.4), free %.1f%% (21.5) | 18-35 m doubled %.1f%% (1.0), free %.1f%% (44.3)",
                             100.0 * S.md_dbl[0] / std::max(1L, S.md_n[0]), 100.0 * S.md_free[0] / std::max(1L, S.md_n[0]), 100.0 * S.md_dbl[1] / std::max(1L, S.md_n[1]), 100.0 * S.md_free[1] / std::max(1L, S.md_n[1]));
+                {   // real (DFL): 0:2% 1 | 1:2% 3 | 2:5% 4 | 3:10% 5 | 4:13% 7 | 5:16% 12 | 6:14% 15 | 7:14% 16 | 8:12% 23 | 9:7% 32 | 10:6% 42
+                    long tot = 0; for (long v : S.md_dn) tot += v;
+                    std::printf("\n     box attackers by defending outfielders within 18 m of the line (|y|<25): share of frames, doubled %%\n       ");
+                    for (int k = 0; k < 12; ++k) if (S.md_dn[k]) std::printf("%d: %.0f%% %.0f | ", k, 100.0 * S.md_dn[k] / std::max(1L, tot), 100.0 * S.md_dd[k] / S.md_dn[k]);
+                    std::printf("\n     by the ball's |y| (real <10 17%%/9.0, 10-20 28%%/17.6, 20+ 56%%/16.3): <10 %.0f%%/%.1f, 10-20 %.0f%%/%.1f, 20+ %.0f%%/%.1f",
+                                100.0 * S.md_bn[0] / std::max(1L, tot), 100.0 * S.md_bd[0] / std::max(1L, S.md_bn[0]), 100.0 * S.md_bn[1] / std::max(1L, tot), 100.0 * S.md_bd[1] / std::max(1L, S.md_bn[1]),
+                                100.0 * S.md_bn[2] / std::max(1L, tot), 100.0 * S.md_bd[2] / std::max(1L, S.md_bn[2]));
+                    std::printf("\n     attackers in their half standing offside, by the ball's m off the line (real 0-35 2.2%%, 35-70 4.2, 70+ 11.8): %.1f%% | %.1f | %.1f",
+                                100.0 * S.os_k[0] / std::max(1L, S.os_n[0]), 100.0 * S.os_k[1] / std::max(1L, S.os_n[1]), 100.0 * S.os_k[2] / std::max(1L, S.os_n[2]));
+                    {   auto md = [](std::vector<double> v) { if (v.empty()) return 0.0; std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end()); return v[v.size() / 2]; };
+                        std::printf("\n     the last man, by the ball's m off the line: deepest outfielder m off line / gap to the 3rd deepest / gap > 5 m %%: ");
+                        for (int u = 0; u < 3; ++u) { long g5 = 0; for (double g : S.ln_g[u]) g5 += g > 5; std::printf("%s %.1f / %.1f / %.0f%% | ", u == 0 ? "0-35" : u == 1 ? "35-70" : "70+", md(S.ln_d[u]), md(S.ln_g[u]), 100.0 * g5 / std::max<std::size_t>(1, S.ln_g[u].size())); }
+                    }
+                    for (int u = 0; u < 2; ++u) {
+                        std::printf("\n       gap > 5 m, ball %s: deep man by role r0 CB r1 FB r2 DM r3 AM r4 wide r5 ST [hold mark press chase other]", u == 0 ? "0-35" : "35-70");
+                        for (int r = 0; r < 8; ++r) if (S.ln_rn[u][r]) { std::printf(" | r%d %ld [", r, S.ln_rn[u][r]); for (int w = 0; w < 8; ++w) std::printf("%ld ", S.ln_rw[u][r][w]); std::printf("]"); }
+                    }
+                    {   auto md = [](std::vector<double> v) { if (v.empty()) return 0.0; std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end()); return v[v.size() / 2]; };
+                        for (int u = 0; u < 2; ++u) std::printf("\n       ball %s, the deep CB: his target further up than he is, m med — holding %.1f (n %zu), marking %.1f (n %zu)", u == 0 ? "0-35" : "35-70", md(S.ln_lag[u][0]), S.ln_lag[u][0].size(), md(S.ln_lag[u][1]), S.ln_lag[u][1].size());
+                    }
+                    {   auto qq = [](std::vector<double> v, double fq) { if (v.empty()) return 0.0; std::sort(v.begin(), v.end()); return v[static_cast<std::size_t>(fq * (v.size() - 1))]; };
+                        static const char* kn[4] = {"cb      ", "fb_ball ", "fb_far  ", "spread  "};
+                        static const char* rl[4] = {"-0.8 -1.2 -1.3 -1.4 -1.7", "+0.3 +1.5 +1.8 +2.3 +2.9", "+1.0 +0.3 +0.2 +0.2 +0.7", "5.4 5.7 6.6 7.0 9.1"};
+                        std::printf("\n     THE LINE (benchmarks_tracking_lineflat.py): CB/FB m above their line's mean med [p25, p75] by ball 0-18/18-35/35-52/52-70/70+; spread = highest − deepest med");
+                        for (int k = 0; k < 4; ++k) {
+                            std::printf("\n       %s", kn[k]);
+                            for (int b = 0; b < 5; ++b) std::printf(" %+.1f [%+.1f, %+.1f]", qq(S.tl_v[k][b], .5), qq(S.tl_v[k][b], .25), qq(S.tl_v[k][b], .75));
+                            std::printf("   (real %s)", rl[k]);
+                        }
+                    }
+                    std::printf("\n     by the ball's m off the line: ");
+                    for (int u = 0; u < 3; ++u) std::printf("%s %.0f%% of frames, in box mean %.1f, <=2 %.0f%% | ", u == 0 ? "0-18" : u == 1 ? "18-35" : "35+", 100.0 * S.md_xn[u] / std::max(1L, tot), double(S.md_xk[u]) / std::max(1L, S.md_xn[u]), 100.0 * S.md_x2[u] / std::max(1L, S.md_xn[u]));
+                }
                 // 12/04 by role (real: benchmarks_tracking_turnreact_roles.py, DFL PlayingPosition; HL/HR wing-backs left out)
                 static const double rn[6][2] = {{14, 45}, {15, 38}, {14, 44}, {32, 50}, {20, 42}, {43, 59}}, r1[6][2] = {{25, 7}, {23, 10}, {24, 7}, {15, 6}, {14, 7}, {6, 5}};
                 std::printf("\n     by role — not in 5 s %% / within 1 s %% (real), ahead of the ball | goal-side of it:");
