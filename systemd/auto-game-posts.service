@@ -1,5 +1,5 @@
 [Unit]
-Description=Football Home — game posts to Instagram on their own (mig 5352)
+Description=Football Home — game posts to Instagram on their own (migs 5352, 5356)
 Documentation=file:///srv/footballhome/scripts/auto-game-posts.js
 After=network-online.target
 Wants=network-online.target
@@ -11,8 +11,8 @@ User=jbreslin
 Group=jbreslin
 WorkingDirectory=/srv/footballhome
 # Reads fh_auto_game_posts_due (⚽ Game Announcement 72 h before kickoff, every team; ⚔️ Starters & Bench
-# 24 h before kickoff, men) and presses 🚀 Post live on each game's page in headless Chrome signed in as
-# the owner (~/.fh-bot-chrome).  Exits at once when nothing is due.
+# 24 h before kickoff, men), renders each game's PUBLIC card (#card/…, no login) in headless Chrome and
+# hands the clip to the backend scheduler, which publishes (mig 5356).  Exits at once when nothing is due.
 ExecStart=/usr/bin/node /srv/footballhome/scripts/auto-game-posts.js
 StandardOutput=journal
 StandardError=journal
