@@ -496,6 +496,12 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    (73.9), most from "hold shape" with the ball going forward. The ours-ease
    (shape_tau_ours_s 1.5 / 2.0) does not move the FB runs either: next look
    is the in-possession FB rules (touchline push, G5.174) — attacking shape.
+   Tried: physics.touch.fb_run 0 (the walk cap back for a FB on his line)
+   FB runs 34 → 27 on 4×90 but all runs level (232 → 231.5, wide 97 → 101),
+   FB depth a little further from real, scorecard 16 closer / 17 further —
+   no signal; fb_depth 0 cuts them to 20.5 but drops the fitted depth. Not
+   shipped. The 4×90 card swings ±40% on goals between near-identical arms:
+   a fix this small needs 8+ matches an arm to call.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.
