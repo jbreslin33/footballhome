@@ -3708,7 +3708,10 @@ int main(int argc, char** argv) {
                         double gap = -99, v6 = -99; int why = -1;
                         if (fl >= 0) { const auto& g = fl_f[i + fl]; gap = home * (g.tx[p2] - g.x[p2]); why = g.why[p2];
                             const int q6 = i + fl + 3; if (q6 + 1 < F && fl_f[q6].a == f.a) v6 = vh(q6); }
-                        std::fprintf(stderr, "TURN_DIAG role=%d beh=%.1f b=%d d=%.1f flip=%.1f got=%.1f why=%d gap=%.1f v6=%.2f\n", role(p2), home * (f.x[p2] - f.bx), b, d, fl < 0 ? -1.0 : fl * 0.2, got, why, gap, v6);
+                        double pk = 0, disp = -99; int j5 = 1;   // peak speed home, m home over 5 s (the loss held 5 s)
+                        for (; j5 <= 25; ++j5) { const int q = i + j5; if (q + 1 >= F || fl_f[q].a != f.a || fl_f[q].k != f.k + 6L * j5 || fl_f[q + 1].k != fl_f[q].k + 6) break; pk = std::max(pk, vh(q)); }
+                        if (j5 > 25) disp = home * (fl_f[i + 25].x[p2] - f.x[p2]);
+                        std::fprintf(stderr, "TURN_DIAG role=%d beh=%.1f b=%d d=%.1f flip=%.1f got=%.1f why=%d gap=%.1f v6=%.2f pk=%.2f disp=%.1f\n", role(p2), home * (f.x[p2] - f.bx), b, d, fl < 0 ? -1.0 : fl * 0.2, got, why, gap, v6, pk, disp);
                     }
                 }
             }

@@ -149,6 +149,7 @@ void Brain::setModelParams(const core::ModelParams& p) {
     defend_max_ = p.fixed("physics.body.defend_max_mps", 0);
     trainer_recover_m_ = p.fixed("physics.trainer.recover_m", 5000);   // the trainer's "recover goal-side" label [FH]
     shape_danger_ = p.fixed("physics.body.shape_danger_m", 0);
+    tau_danger_ = p.fixed("physics.body.shape_tau_danger_s", 0);   // 12/04: 0 = the defending pace in the danger zone, as before
     wb_tuck_y_ = p.fixed("physics.shape.wb_tuck_y", 700);
     tau_back_ = p.fixed("physics.body.shape_tau_back_s", 0);
     run_max_ = p.fixed("physics.run.line_max_mps", 7000);   // G5.94 (§8.195) [FH]: 6 / 7 / 8 the same (the body caps first); 0 = off
@@ -1331,6 +1332,14 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
             if (ours && lineRun(slot, world, o) && run_tau_.raw > 0) tau = run_tau_;   // G5.94: a run closes, it doesn't ease
         }
         const Fixed64 ease = dist / tau;
+        if (ease < v_ok) v_ok = ease;
+    }
+    // 12/04 (brain slice 3): inside the danger zone he still closes the gap on a tau of its own — physics.body.shape_tau_danger_s.
+    // Without it (0 = as before) every holder there ran at the defending pace however small his gap: 5+ m/s back inside 40 m
+    // 4-6 s after the loss 27 % of steps v the real 12 % (DFL benchmarks_tracking_recover.py).
+    if (danger && tau_danger_.raw > 0) {
+        FH_BEHAVIOUR(def_danger_get_back_eased);
+        const Fixed64 ease = dist / tau_danger_;
         if (ease < v_ok) v_ok = ease;
     }
     // G5.137 (§8.240): with our ball, not going forward, a man near his spot

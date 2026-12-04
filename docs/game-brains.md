@@ -466,6 +466,8 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    forwards stay up (ST 43 %, AM 32, wide 20 do not run home in 5 s; ours 8-12 %). When his read turns, a forward ahead
    of the ball draws by role whether he stays up as the outlet (`physics.recover.stay_up_*`): ST 12 → 39 %, AM 14 → 25,
    wide 8 → 16. A decision made from his own read only, ending in the same hold Intent — the seam rules hold.
+   **12/04 (mig 5351):** goal-side men ran home in a burst (peak 2.1-3.1 m/s v real 1.6-2.0) — the get-back ease 2.5 → 5 s
+   and an ease inside the danger zone (2 s). Owed: marking men's sprints inside 40 m.
 3. **Pieces decide** (§10b). Everyone starts holding today's engine; wrap one behaviour at a time, Marking first. Test:
    any one slot driven by recorded Intents, the other 21 still play and the match replays bit-exact.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.

@@ -159,6 +159,7 @@ private:
     math::Fixed64 call_m_{}, feel_m_{}, fov_cos_{};
     // 12/04 the fast tail: his reaction × (1 + spread·u + man·v), u per turn, v per man (detNoise ch 140 / 141); 0 = off.
     math::Fixed64 see_react_spread_{}, see_react_man_{};
+    math::Fixed64 tau_danger_{};   // 12/04: physics.body.shape_tau_danger_s — the danger zone's own easing (0 = sprint as before)
     mutable std::array<std::uint64_t, 32> noticed_at_{};    // tick he noticed the turn he is reading (0 = not yet)
     mutable std::array<std::uint64_t, 32> read_since_{};    // tick his read last changed side
     mutable std::array<std::uint8_t, 32> read_side_{};      // the side his read had then

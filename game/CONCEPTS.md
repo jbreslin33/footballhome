@@ -482,6 +482,13 @@ nearly in agreement, semi-pro is a scale-down after, never a target):**
    him. Ahead of the ball, not in 5 s: ST 12 → 39% (43), AM 14 → 25 (32),
    wide 8 → 16 (20). Harness: TURN REACTION "by role". Owed: goal-side men
    run home too often (24-36% stay v 38-59%), the AM's fast turn.
+   **On 12/04 (mig 5351), their pace:** goal-side of the ball real men end
+   5 s on about where they were and peak at a jog (1.6-2.0 m/s); ours
+   covered the same ground in a burst (2.1-3.1 m/s). The get-back ease
+   2.5 → 5 s, and the danger zone eases too (2 s, before: flat out). Goal-side
+   "not in 5 s" CB 36 → 43% (45), wide 34 → 39 (42), ST 36 → 41 (59); 5+ m/s
+   back further out at 4-6 s 11.1 → 7.0% (5.6). Owed: inside 40 m still
+   twice the real sprinting 2-10 s on, half of it now marking men.
 3. **His copy of his job.** Assignments computed per man from his picture
    and his phase copy. Harness: duplicate jobs (two on one man) and gaps
    (a runner nobody took) per team-match.
