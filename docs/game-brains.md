@@ -502,6 +502,11 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    4×90: goals 2.1 → 3.9 a team-match, shots < 12 m 20 → 28 %, box doubled 7.1 → 4.8 %, the gap tail unchanged, and the far
    FB still stood +2.0 (target +0.2). The ragged line is not the spot tables: it is what moves men off their targets
    (the per-role step-ups — block_step_up_deep_wide, wide_up — marking pulls, recovery). Trace those per man next.
+   **Traced (THE LINE by job, ball 35 m+):** 70 % of back-line frames are HOLDING, and holders stand well above their own
+   targets — CB 4.4 m, ball-side FB 6.8 m, far FB ~7 m — while the targets sit close together. The ragged line is FBs
+   trailing their spots further than CBs. shape_tau_back_s 2.5 (v today's 5) tightens it a little (spread 8.0 → 7.1 at 35-52
+   m, gap tail 46 → 42 %) but shots < 12 m go 20 → 34 %; holders still trail 2-4 m. Not the pace dial: the spots run away
+   toward goal faster than holders follow (tracking lead / the spot's own speed). Open.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
 5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
 6. **Attack, set pieces, calls** in the same pattern.

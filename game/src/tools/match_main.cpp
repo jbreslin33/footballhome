@@ -87,7 +87,7 @@ struct Stats {
     long rw_n[5] = {}, rw_back[5] = {}, rw_dead[5] = {}, rw_kn[3] = {}, rw_kb[3] = {}, rw_n1[5] = {}, rw_b1[5] = {}; std::vector<double> rw_dL, rw_dW, rw_kdL[3], rw_kdW[3], rw_d1[5];
     // Shots (G5.23): by distance band; how each ended (first thing after it).
     long shots[2] = {}, shot_band[4] = {}, shot_out[5] = {}, band_goal[4] = {};
-    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {}; long md_n[2] = {}, md_dbl[2] = {}, md_free[2] = {}, md_dn[12] = {}, md_dd[12] = {}, md_bn[3] = {}, md_bd[3] = {}, md_xn[3] = {}, md_xk[3] = {}, md_x2[3] = {}, os_n[3] = {}, os_k[3] = {}; std::vector<double> ln_d[3], ln_g[3]; long ln_rn[2][8] = {}, ln_rw[2][8][8] = {}; std::vector<double> ln_lag[2][2], ln_lag3[2][2]; std::vector<double> tl_v[4][5];   /* THE LINE: cb, fb_ball, fb_far, spread x band */   /* 12/04 MARK OVERLAP */   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
+    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {}; long md_n[2] = {}, md_dbl[2] = {}, md_free[2] = {}, md_dn[12] = {}, md_dd[12] = {}, md_bn[3] = {}, md_bd[3] = {}, md_xn[3] = {}, md_xk[3] = {}, md_x2[3] = {}, os_n[3] = {}, os_k[3] = {}; std::vector<double> ln_d[3], ln_g[3]; long ln_rn[2][8] = {}, ln_rw[2][8][8] = {}; std::vector<double> ln_lag[2][2], ln_lag3[2][2]; std::vector<double> tl_v[4][5]; std::vector<double> tl_a[3][5], tl_t[3][5]; long ln3_n[3][5] = {};   /* [cb/fbb/fbf][hold mark press chase other]: actual / target m above the line, ball 35+ */   /* THE LINE: cb, fb_ball, fb_far, spread x band */   /* 12/04 MARK OVERLAP */   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
  std::vector<double> lr_m[6], lr_y[6], lr_b[6], lr_bm, lr_by;   // §8.315 LOSS ROLES   // §8.314 LOSS THEN GOAL-SIDE   // §8.312 NO-PASS shots by goal-side 0-1 / 2+: rebound / off their clearance / off a deflection-block-keeper / regain <5 s / other   // §8.310 shots by aim (on / off target) ending: a defender's touch at <0.3 / 0.3-1 / 1-2 / 2+ s after the strike, out untouched
     long fr_n[4][4] = {}, fr_c[4][4] = {};   // §8.295 FOOT RELEASES by zone (own box / own third / mid / their third) x nearest opponent (<1.2 / 1.2-3 / 3-6 / 6+), clears
     long pwz_n[3] = {}, pwz_q[3] = {}, pwz_g[3] = {}; long pwz_k[2][6] = {};
@@ -3697,6 +3697,16 @@ int main(int argc, char** argv) {
                             m /= nl; const int b5 = bo < 18 ? 0 : bo < 35 ? 1 : bo < 52 ? 2 : bo < 70 ? 3 : 4;
                             double lo = 1e9, hi = -1e9;
                             for (int i = 0; i < nl; ++i) { S.tl_v[r[i] == 0 ? 0 : bs[i] ? 1 : 2][b5].push_back(o[i] - m); lo = std::min(lo, o[i]); hi = std::max(hi, o[i]); }
+                            if (bo >= 35) {   // who pulls the line apart: each man's job, where he is, where he was told
+                                int i = 0;
+                                for (std::uint8_t q = 0; q < N && q < 32 && i < nl; ++q) {
+                                    if (W.player(q).team != dfn || W.isKeeper(q) || role(q) > 1) continue;
+                                    const int k = r[i] == 0 ? 0 : bs[i] ? 1 : 2;
+                                    const int w = f.why[q] == 0 ? 0 : f.why[q] == 21 ? 1 : f.why[q] == 9 ? 2 : f.why[q] == 10 ? 3 : 4;
+                                    ++S.ln3_n[k][w]; S.tl_a[k][w].push_back(o[i] - m); S.tl_t[k][w].push_back(std::fabs(gx - f.tx[q]) - m);
+                                    ++i;
+                                }
+                            }
                             S.tl_v[3][b5].push_back(hi - lo);
                         }
                     }
@@ -4541,6 +4551,13 @@ int main(int argc, char** argv) {
                             std::printf("\n       %s", kn[k]);
                             for (int b = 0; b < 5; ++b) std::printf(" %+.1f [%+.1f, %+.1f]", qq(S.tl_v[k][b], .5), qq(S.tl_v[k][b], .25), qq(S.tl_v[k][b], .75));
                             std::printf("   (real %s)", rl[k]);
+                        }
+                        static const char* wn[5] = {"hold", "mark", "press", "chase", "other"};
+                        std::printf("\n       ball 35 m+, by his job: share % · m above the line actual / his target, med");
+                        for (int k = 0; k < 3; ++k) {
+                            long tot = 0; for (int w = 0; w < 5; ++w) tot += S.ln3_n[k][w];
+                            std::printf("\n       %s", kn[k]);
+                            for (int w = 0; w < 5; ++w) if (S.ln3_n[k][w]) std::printf(" | %s %.0f%% %+.1f / %+.1f", wn[w], 100.0 * S.ln3_n[k][w] / std::max(1L, tot), qq(S.tl_a[k][w], .5), qq(S.tl_t[k][w], .5));
                         }
                     }
                     std::printf("\n     by the ball's m off the line: ");
