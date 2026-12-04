@@ -71,7 +71,10 @@ int main() {
         names.team_home = envOr("GAME_TEAM_HOME", names.team_home.c_str());
         names.team_away = envOr("GAME_TEAM_AWAY", names.team_away.c_str());
         // G4.43: the same loader the match harness uses (server/MatchSetup).
-        server::loadMatchFromDb(cfg, db, names, true);
+        if (!server::loadMatchFromDb(cfg, db, names, true)) {
+            std::fprintf(stderr, "fh-game: the Laws do not allow this match (see above) — not starting\n");
+            return 1;
+        }
     }
 
     auth::JwtVerifier verifier{secret};

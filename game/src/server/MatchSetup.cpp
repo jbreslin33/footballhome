@@ -2,13 +2,15 @@
 
 #include "server/MatchSetup.hpp"
 
+#include "core/TeamSize.hpp"
+
 #include <string>
 #include <cstdio>
 #include <tuple>
 
 namespace fh::game::server {
 
-void loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
+bool loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
                      const MatchNames& names, bool log) {
     auto say = [log](const char* fmt, auto... args) {
         if (log) std::printf(fmt, args...);
@@ -39,10 +41,10 @@ void loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
     cfg.acts = persistence::loadActConcepts(db);   // tactics trainer step 1 (mig 1199)
     say("fh-game: %zu trainer label(s) from game_engine_acts\n", cfg.acts.size());
     // G5.40 (§8.140): the Laws' distances from the club's tactic_restarts (one statement).
+    // (The penalty arc is Law 1's since mig 5370 — core::Pitch — not a restart setting.)
     const auto laws = persistence::loadRestartLawsMilli(db);
     for (const auto& [code, key] : {std::pair{"throw_in", "physics.restart.throw_law_m"},
-                                    std::pair{"free_kick", "physics.restart.kick_law_m"},
-                                    std::pair{"penalty", "physics.restart.penalty_arc_m"}})
+                                    std::pair{"free_kick", "physics.restart.kick_law_m"}})
         if (auto it = laws.find(code); it != laws.end()) cfg.model_params.setMilli(key, it->second);
     say("fh-game: %zu restart law(s) from tactic_restarts\n", laws.size());
     // Direct opponents by position number (game_direct_opponents, mig 694 / 1858): handed to the
@@ -73,6 +75,20 @@ void loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
     // G4.88: the officials — the pro crew.
     cfg.crew = persistence::loadCrew(db, "pro");
     say("fh-game: %zu official(s), %zu admin user(s)\n", cfg.crew.size(), cfg.admin_user_ids.size());
+    // Law 3.1 (mig 5375): each side 7-11 players, exactly one the goalkeeper — the shape it will play.
+    const core::TeamSize law3{cfg.model_params};
+    const int per_team = cfg.slot_count / 2;
+    bool ok = true;
+    for (auto [spec, side] : {std::pair{&cfg.formation_home, "home"}, std::pair{&cfg.formation_away, "away"}}) {
+        const ai::FormationSpec& f = spec->valid(static_cast<std::uint8_t>(per_team)) ? *spec : ai::builtinFormation(static_cast<std::uint8_t>(per_team));
+        int keepers = 0;
+        for (const auto& p : f.positions) keepers += p.keeper ? 1 : 0;
+        if (const std::string why = law3.check(per_team, keepers); !why.empty()) {
+            std::fprintf(stderr, "fh-game: %s side — %s\n", side, why.c_str());
+            ok = false;
+        }
+    }
+    return ok;
 }
 
 }  // namespace fh::game::server

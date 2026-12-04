@@ -22,7 +22,9 @@ struct MatchNames {
     std::string formation_away = "4-3-3";
 };
 
-void loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
+// false = the Laws do not allow this match (Law 3.1: each side 7-11 players, one of them
+// the goalkeeper — core::TeamSize); the reason goes to stderr. The live daemon then refuses to start.
+bool loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
                      const MatchNames& names, bool log);
 
 }  // namespace fh::game::server
