@@ -58,8 +58,12 @@ Tracked encrypted secret bundles:
 - `apsl-credentials.conf.age` decrypts to ignored plaintext
   `apsl-credentials.conf` for authenticated APSL TeamPass DOB scraping.
 
+- `fh-secrets.tar.age` holds the secret files (LeagueApps `.p12`/`.pem`, the
+  Android signing key) — `scripts/seal-secrets.sh` reseals it.
+
 `setup.sh` runs `scripts/setup/setup-age.sh`, which installs `age` if needed and
-decrypts the `.age` files after prompting for the passphrase. The plaintext files
+decrypts the `.age` files after prompting for the passphrase (never over an
+existing plaintext file). The plaintext files
 are runtime inputs and must not be committed.
 
 `env.example` is a non-secret key template only. The normal server path is to
@@ -69,23 +73,12 @@ decrypt `env.age`, not to hand-build `env` from the template.
 ZIP allowlists. Ignored LeagueApps `.p12` / `.pem` key material may also live
 there because backend containers mount `config/` read-only at `/app/config`.
 
-## First-Time Setup
+## Setting Up / Rebuilding the Server
 
-On the production Linux host, Podman runs rootful. Use `sudo` for container and
-database targets.
-
-```bash
-git clone https://github.com/jbreslin33/footballhome.git
-cd footballhome
-./setup.sh
-sudo make rebuild
-sudo make lighthouse
-```
-
-`./setup.sh` installs host dependencies, decrypts encrypted config, prepares the
-scraper/VPN path, installs systemd timers where applicable, and prints the next
-steps. `sudo make rebuild` is destructive, so use it only for a fresh host or when
-a rebuild has been approved.
+**One doc: [`docs/disaster-recovery.md`](docs/disaster-recovery.md)** — clone, put the backup key
+in place, `./setup.sh`, then `bash scripts/setup/check.sh`.  `setup.sh` restores the database from
+the off-site backup and is safe to re-run on the live box.  Never `make rebuild` on the server (it
+wipes the database).
 
 Local URL after startup:
 
@@ -114,7 +107,8 @@ sudo make sim-deploy         # rebuild sim image, run sim tests, verify registry
 ./scripts/dev/ship-to-live.sh  # print prod ship checklist
 ```
 
-Destructive reset:
+Destructive reset — wipes the database to an empty schema.  Not how to rebuild a
+server (that is `docs/disaster-recovery.md`, which restores the data):
 
 ```bash
 sudo make backup

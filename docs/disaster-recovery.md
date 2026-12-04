@@ -8,7 +8,7 @@ if this one crashes".
 | Piece | Off-site copy | Kept up to date by |
 |---|---|---|
 | Code, migrations, frontend | GitHub `jbreslin33/footballhome` | `git-sync-push.timer` (user timer, every 10 min) — pushes `main` |
-| Secrets (`env`, scrape VPN, APSL login) | `env.age`, `scrape-vpn.conf.age`, `apsl-credentials.conf.age` in that repo | by hand: `age -p -o env.age env` after editing `env` |
+| Secrets (`env`, scrape VPN, APSL login, LeagueApps keys, Android signing key) | `env.age`, `scrape-vpn.conf.age`, `apsl-credentials.conf.age`, `fh-secrets.tar.age` (+ `fh-secrets.manifest`, names only) in that repo | by hand after changing one: `age -p -o env.age env`; `bash scripts/seal-secrets.sh` for the files. `scripts/setup/check.sh` shows ✗ when something changed since its seal |
 | Database (everything: people, payments, events, uploaded files, logos …) | GitHub `jbreslin33/footballhome-backups` — `daily/<date>/` last 3, `weekly/<date>/` last 4, plus `blobs/<table>/<key>/` for the write-once tables (coaching-book pages, official roster PDFs), each uploaded once | `backup-db.timer` (root, 3am) → `scripts/backup-db.sh` → `scripts/backup-offsite.sh`; red on the sync line (Members/Tuition/Payments/Finances) if it fails or stops |
 
 You need **two secrets that are not on any server** — keep both in your
@@ -23,39 +23,43 @@ password manager:
 
 ## Start on a new server
 
+This is the ONE place that says how to rebuild (owner 12/04: "do we have 1 and only 1 readme … to say
+what to do to rebuild?").  `./setup.sh` does all of it — packages, sudo rules, secrets, podman, nginx,
+the scraper VPN, every timer, the containers, the database restore and the migrations — and it is safe
+to run again at any time on a live box (it never wipes or restores over data).  Anything the server
+needs that is not a setup step is a bug: add it to `scripts/setup/` in the same change.
+
+**Never `make rebuild` here** — it wipes the database and loads an empty schema.
+
 ```bash
-# 1. Code
+# 1. The two secrets from the password manager (above):
+#    the backup key → ~/.config/footballhome/backup-age-key.txt
+mkdir -p ~/.config/footballhome && chmod 700 ~/.config/footballhome
+nano ~/.config/footballhome/backup-age-key.txt && chmod 600 ~/.config/footballhome/backup-age-key.txt
+
+# 2. Code
 sudo mkdir -p /srv/footballhome && sudo chown $USER /srv/footballhome
 git clone https://github.com/jbreslin33/footballhome /srv/footballhome
 cd /srv/footballhome
 
-# 2. Packages, podman, nginx, secrets — prompts for the age passphrase
+# 3. Everything else — asks for the age passphrase (and sudo) once.  Restores the newest
+#    off-site backup into the empty database, then migrates.  ~20–30 min.
 ./setup.sh                      # unattended: AGE_PASSPHRASE='…' ./setup.sh
 
-# 3. Containers (empty database)
-make up
-
-# 4. Database — newest daily backup + the blob tables
-# backup key from the password manager → ~/.config/footballhome/backup-age-key.txt (chmod 600)
-mkdir -p ~/.config/footballhome && chmod 700 ~/.config/footballhome
-bash scripts/restore-db.sh          # asks before overwriting; YES=1 to skip the question
-
-# 5. Backend build + any migrations newer than the backup
-make builder-up && make deploy
-make migrate
-
-# 6. Timers — EVERY systemd/*.timer (backup, IG token, CASA scores, auto game posts, …)
-#    + the git-sync-push user timer; gcal-* come from the gcal step
-./setup.sh --only gcal
-./setup.sh --only jobs
-bash scripts/setup/check.sh         # does this box match setup.sh? timers, containers, secrets, sudoers, nginx (✗ = fix)
-
+# 4. Does this box match git?  Every line ✓ (a ✗ names the step to re-run)
+bash scripts/setup/check.sh
 ```
 
-Then: point DNS (GoDaddy) at the new IP (see the home-hosting notes), get
-certificates (`LE_EMAIL=… ./setup.sh --only nginx`), and open the site.
-GitHub credentials for the pushes: `git config --global credential.helper store`
-and one `git push` with a personal access token.
+Then:
+- **DNS** (GoDaddy) → the new IP (home-hosting notes), and once it resolves get the certificates:
+  `./setup.sh --only nginx` (LE_EMAIL comes from `env`).
+- **GitHub pushes** (code timer + off-site backups): `git config --global credential.helper store`
+  and one `git push` with a personal access token.
+- **lbreslin**: an account in group `footballhome` (setup-base makes the group; `sudo usermod -aG
+  footballhome lbreslin`) — the sudo rules are per group.
+
+Re-run any one step: `./setup.sh --only <step>` (base sudoers age podman node chrome env scraper
+vendor sim vpn nginx gcal jobs stack).
 
 ## Check the backups are working
 

@@ -6,7 +6,7 @@
 #   config/*.p12, config/*.pem                 LeagueApps API keys
 #   ~/fh-android/fh-texter.keystore            Android app signing key
 #   ~/fh-android/keystore.properties           its passwords
-#   scraper WireGuard conf → ~/scrape-vpn.conf   APSL scraping VPN (setup-vpn.sh imports it)
+#   (the scraper's WireGuard conf has its own scrape-vpn.conf.age; APSL login: apsl-credentials.conf.age)
 #
 # Run in a real terminal (age asks for the passphrase twice — the same one
 # as env.age):
@@ -20,11 +20,6 @@ cp -p "$REPO"/config/*.p12 "$REPO"/config/*.pem "$STAGE/repo/config/"
 for f in fh-texter.keystore keystore.properties; do
   [ -f "$HOME/fh-android/$f" ] && cp -p "$HOME/fh-android/$f" "$STAGE/home/fh-android/"
 done
-# The APSL scraper's WireGuard conf (provider account file; root-only at /etc/wireguard, user copy
-# staged by scrape-vpn.sh).  Unpacks to ~/scrape-vpn.conf, where setup-vpn.sh looks for it (12/04 rebuild
-# audit: it existed only on this disk).
-WG="$HOME/.cache/footballhome/wireguard/scrape-vpn.conf"
-[ -f "$WG" ] && cp -p "$WG" "$STAGE/home/scrape-vpn.conf"
 tar -C "$STAGE" -cf "$STAGE/fh-secrets.tar" repo home
 echo "Sealing: $(tar -tf "$STAGE/fh-secrets.tar" | grep -v '/$' | tr '\n' ' ')"
 age -p -o "$REPO/fh-secrets.tar.age" "$STAGE/fh-secrets.tar"

@@ -49,7 +49,10 @@ check_sealed() {   # <file on disk> <name in the tar>
 for f in config/*.p12 config/*.pem; do check_sealed "$f" "repo/$f"; done
 check_sealed ~/fh-android/fh-texter.keystore   home/fh-android/fh-texter.keystore
 check_sealed ~/fh-android/keystore.properties  home/fh-android/keystore.properties
-check_sealed ~/.cache/footballhome/wireguard/scrape-vpn.conf home/scrape-vpn.conf
+# The scraper VPN conf has its own sealed copy (scrape-vpn.conf.age → setup-vpn imports it).
+WG=~/.cache/footballhome/wireguard/scrape-vpn.conf
+# (a day's slack: scrape-vpn.sh stages its copy minutes after the import that came with the seal)
+[ -f "$WG" ] && [ $(( $(stat -c %Y "$WG") - $(stat -c %Y scrape-vpn.conf.age) )) -gt 86400 ] && stale="$stale scrape-vpn.conf(changed — age -p -o scrape-vpn.conf.age <conf>)"
 if [ -n "$stale" ]; then echo "  ✗ fh-secrets.tar.age is missing:$stale — re-seal: bash scripts/seal-secrets.sh"; bad=1
 else echo "  ✓ fh-secrets.tar.age"; fi
 [ -s ~/.config/footballhome/backup-age-key.txt ] && echo "  ✓ backup key present (also keep it in the password manager)" \
