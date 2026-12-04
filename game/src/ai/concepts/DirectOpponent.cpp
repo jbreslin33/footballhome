@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai::concepts {
 
@@ -32,8 +33,8 @@ void DirectOpponents::configure(const core::ModelParams& p) {
                 any = true;
             }
     if (any) pair_ = got;
-    // [behaviour: do_plan_matchup]
     for (int t = 0; t < 2; ++t) {
+        FH_BEHAVIOUR(do_plan_matchup);
         plan_[t].fill(0);
         for (int n = 1; n <= 11; ++n)
             for (int m = 1; m <= 11; ++m)
@@ -46,7 +47,7 @@ bool DirectOpponents::partners(int a, int b, int team) const {
     if (a < 1 || a > 11 || b < 1 || b > 11) return false;
     if (team >= 0 && plan_[team & 1][a]) return (plan_[team & 1][a] & (1u << b)) != 0;   // his plan names his man
     if (pair_[a] & (1u << b)) return true;
-    // [behaviour: do_wide_by_touchline]
+    FH_BEHAVIOUR(do_wide_by_touchline);
     const int ta = twin(a), tb = twin(b);
     return (ta && (pair_[ta] & (1u << b))) || (tb && (pair_[a] & (1u << tb))) || (ta && tb && (pair_[ta] & (1u << tb)));
 }
@@ -109,15 +110,15 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
             how_[p.us] = how;
         }
     };
-    // [behaviour: do_keep_until_better]
     const auto cost = [&](int u, Vec2 from, int t) {
+        FH_BEHAVIOUR(do_keep_until_better);
         Fixed64 c = math::length(from - at(t));
         if (prev[u] == t) c -= p_.keep_m;
         return c;
     };
 
     // 1. The battle: the men in the ball's scene pair with who is actually there.
-    // [behaviour: do_battle_near_ball]
+    FH_BEHAVIOUR(do_battle_near_ball);
     {
         std::vector<Pair> pairs;
         for (const int u : ours) {
@@ -129,7 +130,7 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
     }
     // 2. The matchup by number, for everyone else: of his matchup men not already taken, the
     // nearer to his place.
-    // [behaviour: do_matchup_by_number]
+    FH_BEHAVIOUR(do_matchup_by_number);
     {
         std::vector<Pair> pairs;
         for (const int u : ours) {
@@ -141,7 +142,7 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
     }
     // 3. One whose numbers find nobody in their shape at all takes the nearest man left. One
     // whose matchup man is taken by a team-mate keeps nobody: he is the spare man.
-    // [behaviour: do_nearest_when_no_matchup]
+    FH_BEHAVIOUR(do_nearest_when_no_matchup);
     {
         std::vector<Pair> pairs;
         for (const int u : ours) {
@@ -156,14 +157,14 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
     }
 
     // The spare man (+1) and the free man (-1), named for the viewer.
-    // [behaviour: do_spare_man]
+    FH_BEHAVIOUR(do_spare_man);
     Fixed64 best{};
     for (const int u : ours)
         if (opp_[u] < 0) {
             const Fixed64 d = math::fx_abs(place[u].x - goal_x);
             if (spare_[team & 1] < 0 || d < best) { best = d; spare_[team & 1] = u; }
         }
-    // [behaviour: do_free_man]
+    FH_BEHAVIOUR(do_free_man);
     Fixed64 far{};
     for (const int t : theirs)
         if (watcher_[t] < 0) {

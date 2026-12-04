@@ -8,6 +8,7 @@
 #include "math/FixedMath.hpp"
 
 #include <algorithm>
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai {
 
@@ -239,9 +240,9 @@ void Brain::think(const World& world) const {
         poss_.assignRuns(t, world, setup_.team_of_slot, role_of_slot_, match_seed_);
         poss_.assignFront(t, world, setup_.team_of_slot);
     }
-    // [behaviour: read_possession_own]
     // Each man reads who has the ball himself: the team's reader, his own dwell (PlayerAgent::read).
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
+        FH_BEHAVIOUR(read_possession_own);
         PhaseParams pp = phase_params_;
         if (player_react_ticks_ || player_per_10m_ticks_) {
             const auto& bp = world.ball().pos;
@@ -249,8 +250,8 @@ void Brain::think(const World& world) const {
             const Fixed64 tens = math::length(Vec2{me.x - bp.x, me.y - bp.y}) * Fixed64::fromFraction(1, 10);
             pp.min_dwell_ticks += player_react_ticks_ + static_cast<std::uint32_t>(((tens * Fixed64::fromInt(static_cast<std::int32_t>(player_per_10m_ticks_))).raw) >> Fixed64::FRAC_BITS);
         }
-        // [behaviour: read_possession_see_turnover]
         if (see_turn_) {
+            FH_BEHAVIOUR(read_possession_see_turnover);
             const auto& rd = players_[s].read;
             if (rd.pending == 0xFF) noticed_at_[s] = 0;
             else if (!noticed_at_[s]) {
@@ -259,9 +260,9 @@ void Brain::think(const World& world) const {
                 const Vec2 to{bp.x - pl.pos.x, bp.y - pl.pos.y};
                 const Fixed64 d = math::length(to);
                 bool noticed = d <= feel_m_ || pl.face.x * to.x + pl.face.y * to.y >= fov_cos_ * d;   // near it, or it is in front of him
-                // [behaviour: read_possession_hear_call]
                 // "Away!" / "Ours!": a mate within call_m who has read the new side call_delay already.
                 for (std::uint8_t q = 0; !noticed && q < world.playerCount() && q < 32; ++q) {
+                    FH_BEHAVIOUR(read_possession_hear_call);
                     if (q == s || setup_.team_of_slot[q] != setup_.team_of_slot[s]) continue;
                     const auto& rq = players_[q].read;
                     if (rq.pending != 0xFF || rq.side != rd.pending || now < read_since_[q] + call_delay_ticks_) continue;
@@ -284,10 +285,10 @@ void Brain::think(const World& world) const {
     }
     // The concept machines (ai/concepts/Machines), after the job states: each player's
     // marking-scheme, cover-shadow and pressing-distance machine reads the tick and moves.
-    // [behaviour: machine_tick]
-    // [behaviour: read_loose_ball_lean]
     // The loose ball (in play, nobody on it): which side looks like getting it — each side's nearest
     // man, the other's nearest loose_margin_m further = that side's; inside the margin = 50/50.
+    FH_BEHAVIOUR(machine_tick);
+    FH_BEHAVIOUR(read_loose_ball_lean);
     std::int8_t loose[2] = {-2, -2};
     if (!world.ball().owner && world.restartTeam() == 0xFF && world.outStage() == 0) {
         Fixed64 near[2] = {Fixed64::fromInt(999), Fixed64::fromInt(999)};
@@ -306,7 +307,7 @@ void Brain::think(const World& world) const {
     }
     // 11/28 Pass 1: each man's distance to the ball and his rank on his side (1 = nearest) — the
     // transition recognitions read them (labels only).
-    // [behaviour: read_ball_rank]
+    FH_BEHAVIOUR(read_ball_rank);
     Fixed64 dball[32] = {};
     const auto& bpos = world.ball().pos;
     for (std::uint8_t q = 0; q < world.playerCount() && q < 32; ++q) {
@@ -366,8 +367,8 @@ void Brain::think(const World& world) const {
     }
 }
 
-// [behaviour: block_slide_across]
 Fixed64 Brain::slideY(const Vec2& base, Fixed64 ball_y, Fixed64 shift, Fixed64 cap) const {
+    FH_BEHAVIOUR(block_slide_across);
     Fixed64 s = ball_y * shift;
     if (cap.raw > 0) {
         if (s > cap) s = cap;
@@ -380,7 +381,6 @@ Fixed64 Brain::slideY(const Vec2& base, Fixed64 ball_y, Fixed64 shift, Fixed64 c
     return v;
 }
 
-// [behaviour: block_width_narrow]
 // G5.36 (§8.134): a wing-back — James: "the ball-side wing-back goes, the
 // far-side one tucks in to make a back four". Without the ball the one on the
 // ball's side (where it is going) stands at a wide man's depth; the other at a
@@ -391,13 +391,14 @@ Fixed64 Brain::slideY(const Vec2& base, Fixed64 ball_y, Fixed64 shift, Fixed64 c
 // to the real settled block's for his role and the ball's band (the block narrows
 // toward its goal), then the slide toward the ball.
 Fixed64 Brain::acrossDef(const Vec2& base, const PlayerView& v) const {
+    FH_BEHAVIOUR(block_width_narrow);
     const Fixed64 off_line = half_x_ + v.ball_to.x * v.sg;
     const Fixed64 f = block_.widthFactor(v.role, off_line);
     return slideY(Vec2{base.x, base.y * f}, v.ball_to.y, theirs_shift_y_, theirs_cap_y_);
 }
 
-// [behaviour: wingback_ball_side_goes_far_tucks]
 void Brain::wingBack(const FormationSpec::Pos& mine, PlayerView& v) const {
+    FH_BEHAVIOUR(wingback_ball_side_goes_far_tucks);
     if (mine.role != "wing-back") return;
     v.role_ours = Role::Wide;
     if (v.ball_to.y * mine.base.y > Fixed64::zero()) { v.role = Role::Wide; return; }
@@ -417,11 +418,11 @@ PlayerView Brain::viewOf(SlotIndex slot, const World& world) const {
     v.role_ours = v.role;
     v.keeper = world.isKeeper(slot);
     const FlightRead& fr = reads_.flightRead(world);
-    // [behaviour: block_shift_while_ball_travels]
-    // [behaviour: read_ball_destination]
     // G5.30 (§8.128): where the ball is going — a free ball in play, the point
     // the race read's first man (either side) takes it; else where it is. The
     // block shifts while the ball travels, not after it lands.
+    FH_BEHAVIOUR(block_shift_while_ball_travels);
+    FH_BEHAVIOUR(read_ball_destination);
     v.ball_to = Vec2{world.ball().pos.x, world.ball().pos.y};
     if (fr.live) {
         int f = -1;
@@ -433,7 +434,8 @@ PlayerView Brain::viewOf(SlotIndex slot, const World& world) const {
     }
     v.across_def = acrossDef(mine.base, v);
     wingBack(mine, v);
-    // [behaviour: poss_width_by_ball]
+    FH_BEHAVIOUR(poss_width_by_ball);
+    FH_BEHAVIOUR(poss_width_by_ball_band);   // the real widths table (Possession.cpp kRealWidthPm) this reads
     {   // G5.102 (§8.204): his formation width scaled to the real in-possession gap for his role and the ball's band
         const Fixed64 off_their = half_x_ - world.ball().pos.x * v.sg;
         const Fixed64 f = bandLookup(poss_.params().width[static_cast<int>(v.role_ours)], off_their);
@@ -490,10 +492,10 @@ Orders Brain::ordersFor(SlotIndex slot, const World& world) const {
     Orders o;
     if (!takeRestart(slot, world, o) && !playFreeKick(slot, world, o)) {
         bool held = false;
-        // [behaviour: restart_shape_hold]
         // A restart shape is held until the dead ball is played (G4.58 / G5.2).
         if (hold_team_ != 0xFF && world.restartTeam() == hold_team_)
             for (const auto& [s, mark] : hold_) {
+                FH_BEHAVIOUR(restart_shape_hold);
                 if (s != slot) continue;
                 const auto& b = world.ball().pos;
                 if (distSq(Vec3{mark.x, mark.y, Fixed64::zero()}, b) < Fixed64::fromInt(4)) break;   // the taker
@@ -521,19 +523,19 @@ Orders Brain::ordersFor(SlotIndex slot, const World& world) const {
     namePass(slot, world, o);
     brakeToArrive(slot, world, o, blockLead(slot, world, o));
     capAcross(slot, world, o);
-    // [behaviour: hold_face_ball]
     // Settled at his spot he faces the ball.
     if (o.move.face.x.raw == 0 && o.move.face.y.raw == 0 && (o.why == Why::Hold || o.why == Why::KeeperPosition)) {
+        FH_BEHAVIOUR(hold_face_ball);
         const auto& me = world.player(slot);
         const auto& b = world.ball().pos;
         if (distSq(me.pos, Vec3{o.target.x, o.target.y, Fixed64::zero()}) <= Fixed64::fromInt(4))
             o.move.face = Vec2{b.x - me.pos.x, b.y - me.pos.y};
     }
-    // [behaviour: fk_stand_over_ball]
     // G5.184 (§8.290): a free kick is struck from its spot — the taker stands over it to the release (it is live at his
     // first touch, so the on-ball choice carried it on: ours from 25-35 m out reached 0-25 m before the kick). Only
     // "nothing on" (Why::Dribble) still carries.
     if (restart_play_.fk_stand && world.freeKickSpell(slot) && o.why != Why::Dribble) {
+        FH_BEHAVIOUR(fk_stand_over_ball);
         const auto& me = world.player(slot);
         o.move.move = Vec2{};
         o.move.face = Vec2{o.target.x - me.pos.x, o.target.y - me.pos.y};
@@ -542,10 +544,10 @@ Orders Brain::ordersFor(SlotIndex slot, const World& world) const {
     return o;
 }
 
-// [behaviour: restart_taker]
 // The taker of a held restart (G5.2): the keeper for his goal kick, the man a
 // restart shape puts on the spot, else the nearest outfielder to the spot.
 int Brain::restartTaker(const World& world, std::uint8_t team) const {
+    FH_BEHAVIOUR(restart_taker);
     const Vec3& sp = world.restartSpot();
     if (world.restartKind() == core::MatchEventType::GoalKick) {
         for (SlotIndex i = 0; i < world.playerCount(); ++i)
@@ -577,9 +579,9 @@ bool Brain::takeRestart(SlotIndex slot, const World& world, Orders& out) const {
             case core::MatchEventType::Penalty: return playPenalty(slot, world, out);
             default: break;
         }
-        // [behaviour: keeper_goal_kick_long_fallback]
         // Goal kick: the keeper's own ball — his on-ball state chooses it;
         // he doesn't stand on it for ever if it finds nothing.
+        FH_BEHAVIOUR(keeper_goal_kick_long_fallback);
         actAs(Possession::onBall(), slot, world, out);
         const std::uint64_t waited = world.tickCount() - world.ownedAtTick();
         if (out.action == Action::None && waited >= static_cast<std::uint64_t>(restart_play_.keeper_wait_ticks)) {
@@ -593,9 +595,9 @@ bool Brain::takeRestart(SlotIndex slot, const World& world, Orders& out) const {
         }
         return true;
     }
-    // [behaviour: restart_walk_to_spot]
     // Walk to it: behind the line for a throw, behind the ball for a kick,
     // onto it once the referee has it ready.
+    FH_BEHAVIOUR(restart_walk_to_spot);
     const Vec3& sp = world.restartSpot();
     Vec2 aim{Fixed64::zero(), Fixed64::zero()};
     if (world.restartKind() == core::MatchEventType::ThrowIn) aim = Vec2{sp.x, Fixed64::zero()};
@@ -612,8 +614,8 @@ bool Brain::takeRestart(SlotIndex slot, const World& world, Orders& out) const {
     return true;
 }
 
-// [behaviour: throw_in_to_free_man]
 bool Brain::playThrow(SlotIndex slot, const World& world, Orders& out) const {
+    FH_BEHAVIOUR(throw_in_to_free_man);
     const std::uint8_t team = setup_.team_of_slot[slot];
     const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
     const Vec2 from{world.restartSpot().x, world.restartSpot().y};
@@ -661,13 +663,13 @@ bool Brain::playThrow(SlotIndex slot, const World& world, Orders& out) const {
     return true;
 }
 
-// [behaviour: penalty_kick]
 // G5.40 (Law 14): the penalty. Where it goes is drawn from where real ones went
 // (StatsBomb PL 2015/16, benchmarks_statsbomb_penalties.py): on target 93.4% (81.3%
 // scored, 12.1% saved), off 6.6%; on target a median 2.38 m from the goal's centre
 // (p25 1.83, p75 2.93), 0.64 m up (p25 0.18, p75 1.28) — the quartiles joined by
 // straight lines, the ends to the post / the bar. The keeper still has to save it.
 bool Brain::playPenalty(SlotIndex slot, const World& world, Orders& out) const {
+    FH_BEHAVIOUR(penalty_kick);
     const auto& me = world.player(slot);
     const std::uint8_t team = setup_.team_of_slot[slot];
     const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
@@ -699,18 +701,18 @@ bool Brain::playPenalty(SlotIndex slot, const World& world, Orders& out) const {
     return true;
 }
 
-// [behaviour: penalty_stay_out]
 // Law 14 (G5.40): until the penalty is kicked everyone but the taker and the
 // defending keeper stands outside the penalty area and the arc (9.15 m from the
 // mark), behind the ball — on a line 21 m out, across the area's width. The
 // defending keeper stands on his line between the posts.
 void Brain::penaltyPlaces(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(penalty_stay_out);
     if (!world.penaltySetup()) return;
     const Vec3& sp = world.restartSpot();
     const Fixed64 end = sp.x.raw > 0 ? Fixed64::one() : -Fixed64::one();   // the goal it is taken at
     const std::uint8_t team = setup_.team_of_slot[slot];
-    // [behaviour: keeper_penalty_on_line]
     if (world.isKeeper(slot)) {
+        FH_BEHAVIOUR(keeper_penalty_on_line);
         if (team == world.restartTeam()) return;   // the taker's keeper: his own game
         const Vec2 t{end * half_x_ - end * Fixed64::fromFraction(1, 5), Fixed64::zero()};
         o.target = t;
@@ -733,8 +735,8 @@ void Brain::penaltyPlaces(SlotIndex slot, const World& world, Orders& o) const {
     o.why = Why::LawDistance;
 }
 
-// [behaviour: corner_delivery]
 bool Brain::playCorner(SlotIndex slot, const World& world, Orders& out) const {
+    FH_BEHAVIOUR(corner_delivery);
     const Vec3& sp = world.restartSpot();
     const Fixed64 end = sp.x.raw > 0 ? Fixed64::one() : -Fixed64::one();
     out.move.face = Vec2{-end, sp.y.raw > 0 ? -Fixed64::one() : Fixed64::one()};
@@ -744,10 +746,10 @@ bool Brain::playCorner(SlotIndex slot, const World& world, Orders& out) const {
     return boxDelivery(slot, world, out, end, Vec2{sp.x, sp.y});
 }
 
-// [behaviour: fk_into_box]
 // G5.182 (§8.288): a free kick is live at the taker's first touch, so his on-ball state used to play it as open play — never
 // into the box from 25-52 m (real 28-71%). At the real share by spot (one roll for his spell), he delivers it as a corner is.
 bool Brain::playFreeKick(SlotIndex slot, const World& world, Orders& out) const {
+    FH_BEHAVIOUR(fk_into_box);
     if (!world.freeKickSpell(slot)) return false;
     const auto& me = world.player(slot);
     const Fixed64 end = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();   // the end he attacks
@@ -823,10 +825,10 @@ void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, b
         }
         if (best >= 0) { sps_.has[best & 31] = 1; sps_.at[best & 31] = at; }
     };
-    // [behaviour: sp_corner_defend_shape]
-    // [behaviour: sp_corner_attack_shape]
     // Spots in dm: (m off their line × 10, across × 10 toward the ball's side).
     if (corner) {
+        FH_BEHAVIOUR(sp_corner_defend_shape);
+        FH_BEHAVIOUR(sp_corner_attack_shape);
         static const int kA[6][2] = {{60, 20}, {80, -10}, {110, 40}, {100, -60}, {130, 0}, {200, 0}};
         static const int kZ[3][2] = {{25, 30}, {35, 0}, {35, -30}};
         for (const auto& z : kZ) take(pt(z[0], z[1]), false);
@@ -836,8 +838,8 @@ void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, b
         return;
     }
     const bool near = d < Fixed64::fromInt(35);
-    // [behaviour: sp_fk_wall]
     // The wall: on the ball's line to the goal's middle, 9.15 m off the ball.
+    FH_BEHAVIOUR(sp_fk_wall);
     const Vec2 goal{end * half_x_, Fixed64::zero()};
     const Vec2 dir = math::normalized(Vec2{goal.x - sp.x, goal.y - sp.y});
     const Vec2 side{-dir.y, dir.x};
@@ -847,8 +849,8 @@ void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, b
         const Fixed64 off = Fixed64::fromFraction(6 * (2 * i - (walls - 1)), 10);
         take(Vec2{sp.x + dir.x * w915 + side.x * off, sp.y + dir.y * w915 + side.y * off}, false);
     }
-    // [behaviour: sp_fk_box_lines]
     if (near) {
+        FH_BEHAVIOUR(sp_fk_box_lines);
         static const int kA[6][2] = {{125, -90}, {125, -30}, {125, 30}, {125, 90}, {190, 60}, {190, -60}};
         static const int kD[5][2] = {{120, -90}, {120, -30}, {120, 30}, {120, 90}, {80, 0}};
         for (const auto& a : kA) take(pt(a[0], a[1]), true);
@@ -892,11 +894,11 @@ bool Brain::boxDelivery(SlotIndex slot, const World& world, Orders& out, Fixed64
     return true;
 }
 
-// [behaviour: law_distance_at_restart]
 // Their dead ball (G5.2): Law 15 two metres from the throw, Law 17 / Law 13
 // the 9.15 m of a corner or free kick. His walk stops at the distance; if
 // he's inside it, he backs off.
 void Brain::keepLawDistance(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(law_distance_at_restart);
     const std::uint8_t rt = world.restartTeam();
     if (rt == 0xFF || rt == setup_.team_of_slot[slot]) return;
     Fixed64 r{};
@@ -924,8 +926,8 @@ void Brain::keepLawDistance(SlotIndex slot, const World& world, Orders& o) const
     o.why = Why::LawDistance;
 }
 
-// [behaviour: law_out_of_their_box_goal_kick]
 void Brain::outOfTheirBox(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(law_out_of_their_box_goal_kick);
     // Their goal kick (Law 16): every one of us stays outside their penalty
     // area until the ball is kicked — the man-marker picks his CB up on the
     // 18, not goal-side of him in the box. Whoever's in it walks out.
@@ -944,11 +946,11 @@ void Brain::outOfTheirBox(SlotIndex slot, const World& world, Orders& o) const {
     o.target = t;
 }
 
-// [behaviour: pass_first_time_when_pressed]
 // A kick to a mate (G4.81): name him, weight a ground pass to where it's aimed
 // and lead it into a moving man's path; pressed in his control touch, a ground
 // pass goes first time (G4.95b).
 void Brain::namePass(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(pass_first_time_when_pressed);
     // One touch when pressed (G4.95b; pass-one-touch, recv-first-time):
     // still in his control touch (G4.92) with a man on him, a ground pass
     // to a mate goes first time — the lay-off, the wall pass back.
@@ -965,11 +967,11 @@ void Brain::namePass(SlotIndex slot, const World& world, Orders& o) const {
             }
         }
     }
-    // [behaviour: pass_lead_into_path]
     // A kick to a mate (G4.81): name him on the ball, and weight a
     // ground pass to the spot it's aimed at.
     if (o.action == core::Action::ShortPass || o.action == core::Action::GroundKick ||
         o.action == core::Action::LoftedKick) {
+        FH_BEHAVIOUR(pass_lead_into_path);
         if (o.other >= 0 && o.other < static_cast<int>(world.playerCount()) && o.other != static_cast<int>(slot) &&
             setup_.team_of_slot[o.other] == setup_.team_of_slot[slot])
             o.pass_to = static_cast<std::uint8_t>(o.other);
@@ -1003,12 +1005,13 @@ void Brain::namePass(SlotIndex slot, const World& world, Orders& o) const {
                 if (reads_.passSafe(world, slot, from, at,
                              world.passSpeed(math::length(Vec2{at.x - p.x, at.y - p.y})), Fixed64::one())) {
                     o.target = at;
-                    // [behaviour: pass_keep_carry_feet]
                     // G5.127 (§8.228): on the ball, his feet stay on OnBall's carry until the release —
                     // walking at the man he'll pass to took 39% of a free middle-third carrier's ticks
                     // backward (carries there +0.1 m forward v StatsBomb +2.4). The kick reads target.
                     if (!(carry_keep_ && world.ball().owner && *world.ball().owner == slot))
                         o.move.move = seek(p, at, Fixed64::fromFraction(1, 10));
+                    else
+                        FH_BEHAVIOUR(pass_keep_carry_feet);
                 }
             }
             const Fixed64 d = math::length(Vec2{o.target.x - p.x, o.target.y - p.y});
@@ -1026,7 +1029,6 @@ void Brain::namePass(SlotIndex slot, const World& world, Orders& o) const {
 // holding the block with their man carrying it in play; a free ball's spot is
 // where it will be taken, which stands still while it travels.
 Vec2 Brain::blockLead(SlotIndex slot, const World& world, const Orders& o) const {
-    // [behaviour: recv_track_rolling_ball]
     // G5.58 (§8.159): meeting a rolling ball within track_m of it, he runs with
     // the ball's own velocity (less any part of it coming at him) and closes the
     // gap on top — tracking, as the block's G5.30. Braked to arrive at a meet
@@ -1034,6 +1036,7 @@ Vec2 Brain::blockLead(SlotIndex slot, const World& world, const Orders& o) const
     // beside it 0.6-0.9 m off for a second, slowing, outside the 0.5 m reach,
     // and it ran out (§8.158: 30% out, his closest 2.1 m).
     if (o.why == Why::MeetPass && track_ball_m_.raw > 0) {
+        FH_BEHAVIOUR(recv_track_rolling_ball);
         const auto& b = world.ball();
         if (!b.owner && world.restartTeam() == 0xFF && world.outStage() == 0 && b.pos.z.raw == 0 && b.vel.z.raw == 0 &&
             (b.vel.x.raw != 0 || b.vel.y.raw != 0)) {
@@ -1049,20 +1052,22 @@ Vec2 Brain::blockLead(SlotIndex slot, const World& world, const Orders& o) const
             }
         }
     }
-    // [behaviour: front_man_rides_the_line]
     // G5.47 (§8.147): the front man's spot is their line less his gap — it moves
     // as the line does, so he runs with the line's own velocity (tracking).
     if (o.why == Why::Hold && poss_.onLine(setup_.team_of_slot[slot], slot) &&
         players_[slot & 31].machine.current() == Possession::support())
+    {
+        FH_BEHAVIOUR(front_man_rides_the_line);
         return Vec2{Possession::offsideLineVelX(setup_.team_of_slot[slot], world, setup_.team_of_slot), Fixed64::zero()};
-    // [behaviour: mark_run_with_man]
+    }
     // G5.72: marking, he runs with his man.
     if (o.why == Why::Mark && o.other >= 0 && o.other < world.playerCount()) {
+        FH_BEHAVIOUR(mark_run_with_man);
         const auto& mv = world.player(static_cast<std::uint8_t>(o.other)).vel;
         return Vec2{mv.x, mv.y};
     }
     if (o.why != Why::Hold || players_[slot & 31].machine.current() != DefendingBlock::holdBlockSpot()) return Vec2{};
-    // [behaviour: block_tracks_carrier]
+    FH_BEHAVIOUR(block_tracks_carrier);
     const auto& b = world.ball();
     if (!b.owner || world.restartTeam() != 0xFF || world.outStage() != 0) return Vec2{};
     if (setup_.team_of_slot[*b.owner] == setup_.team_of_slot[slot]) return Vec2{};
@@ -1079,7 +1084,6 @@ Vec2 Brain::blockLead(SlotIndex slot, const World& world, const Orders& o) const
     return Vec2{(then.x - now.x) / h, (then.y - now.y) / h};
 }
 
-// [behaviour: shape_pace_caps_by_direction]
 // G5.31 (§8.129): holding shape, his pace by direction, not one cap — across
 // and up the pitch at the shift's pace (shape_max), back toward our goal at
 // the defending pace (defend_max; in danger, as §8.108 has it). The real side
@@ -1088,6 +1092,7 @@ Vec2 Brain::blockLead(SlotIndex slot, const World& world, const Orders& o) const
 // benchmarks_tracking_recover.py). One cap had ours across 17.1% in danger
 // (uncapped) and back 0.6% outside it (the jog).
 void Brain::capAcross(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(shape_pace_caps_by_direction);
     if (o.why != Why::Hold || shape_max_.raw <= 0) return;
     const Fixed64 top = world.player(slot).max_speed;
     if (top.raw <= 0) return;
@@ -1101,19 +1106,19 @@ void Brain::capAcross(SlotIndex slot, const World& world, Orders& o) const {
     if (lineRun(slot, world, o)) flim = run_max_ / top;
     else if (shift_fwd_max_.raw > 0 && shift_fwd_max_ < shape_max_ && ourBall(slot, world)) flim = shift_fwd_max_ / top;   // G5.95 (§8.196): the build-up shift at a jog
     if (fwd > flim) o.move.move.x = flim * sg;
-    // [behaviour: fwd_jog_back]
     // G5.96 (§8.197): a forward drops back at his own pace, in danger too — real ones stay up as the ball goes past.
     if (fwd_back_max_.raw > 0 && fwd_back_max_ < defend_max_ && ((fwd_back_roles_ >> static_cast<int>(role_of_slot_[slot])) & 1)) {
+        FH_BEHAVIOUR(fwd_jog_back);
         if (-fwd > fwd_back_max_ / top) o.move.move.x = -(fwd_back_max_ / top) * sg;
     } else if (defend_max_.raw > 0 && !inDanger(slot, world) && -fwd > defend_max_ / top) o.move.move.x = -(defend_max_ / top) * sg;
 }
 
-// [behaviour: stay_onside]
 // Mig 5113 (owner 11/28: "firmino looks unaware of offside line"; card #184 Stay onside): our ball, live — a man not on
 // it, holding his shape or attacking the box (not running onto a pass), keeps his spot onside_m behind their offside
 // line (their second-last man, halfway or the ball); past it, that spot is behind him, so he comes back toward our goal
 // — the only way onside. Runs onto the line (RunLine / InBehind / IntoSpace) keep their own timing.
 void Brain::stayOnside(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(stay_onside);
     if (onside_m_.raw <= 0 || (o.why != Why::Hold && o.why != Why::AttackBox) || world.isKeeper(slot)) return;
     if (!ourBall(slot, world) || (world.ball().owner && *world.ball().owner == slot)) return;
     const std::uint8_t team = setup_.team_of_slot[slot];
@@ -1124,21 +1129,21 @@ void Brain::stayOnside(SlotIndex slot, const World& world, Orders& o) const {
     o.move.move = seek(world.player(slot).pos, o.target, Fixed64::fromFraction(1, 10));
 }
 
-// [behaviour: read_our_ball_live]
 // G5.94 (§8.195): a holder with our ball making a RUN, not shifting with the shape — within
 // run_zone of their offside line, his spot ahead of him and on the line or within run_tgap of it.
 // Real players shift at a jog and run at the line at 5-6 m/s (DFL runs: speed over the run med
 // 4.93, peak 5.45); ours did both at shape_max 4.5, so a run never arrived (§8.193-8.194).
 // G5.95 (§8.196): our side has the ball, live (as lineRun reads it).
 bool Brain::ourBall(SlotIndex slot, const World& world) const {
+    FH_BEHAVIOUR(read_our_ball_live);
     const auto& b = world.ball();
     const std::uint8_t team = setup_.team_of_slot[slot];
     const bool ours = b.owner ? setup_.team_of_slot[*b.owner] == team : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team);
     return ours && world.restartTeam() == 0xFF && world.outStage() == 0;
 }
 
-// [behaviour: line_run_pace]
 bool Brain::lineRun(SlotIndex slot, const World& world, const Orders& o) const {
+    FH_BEHAVIOUR(line_run_pace);
     if (run_max_.raw <= 0 || o.why != Why::Hold) return false;
     const auto& b = world.ball();
     const std::uint8_t team = setup_.team_of_slot[slot];
@@ -1150,9 +1155,9 @@ bool Brain::lineRun(SlotIndex slot, const World& world, const Orders& o) const {
     return gap < run_zone_ && tgap < run_tgap_ && (o.target.x - world.player(slot).pos.x) * sg > Fixed64::one();
 }
 
-// [behaviour: read_in_danger]
 // Their ball inside shape_danger_m of our goal (G5.10, §8.108).
 bool Brain::inDanger(SlotIndex slot, const World& world) const {
+    FH_BEHAVIOUR(read_in_danger);
     if (shape_danger_.raw <= 0) return false;
     const auto& b = world.ball();
     const std::uint8_t team = setup_.team_of_slot[slot];
@@ -1161,12 +1166,12 @@ bool Brain::inDanger(SlotIndex slot, const World& world) const {
     return theirs && b.pos.x * sg + half_x_ < shape_danger_;
 }
 
-// [behaviour: def_into_the_lane]
 // G5.197 (§8.303): "get in line of the shot" [FH coaching]. Real shots have an outfielder a median 0.56 m off the ball-goal
 // line (StatsBomb PL 15/16 freeze frames; 1+ within 1 m 71%); ours 3.4 m (27%) — the presser arrives beside the shooter and
 // nobody else steps across. With their man on the ball within lane_range_m of our goal centre, a holder or marker of ours
 // goal-side of him and within lane_m of that line moves his target onto it, keeping his distance along it.
 void Brain::intoTheLane(SlotIndex slot, const World& world, Orders& o) const {
+    FH_BEHAVIOUR(def_into_the_lane);
     if (lane_m_.raw <= 0 || (o.why != Why::Hold && o.why != Why::Mark)) return;
     const auto& b = world.ball();
     if (!b.owner || world.restartTeam() != 0xFF || world.outStage() != 0 || world.isKeeper(slot)) return;
@@ -1223,8 +1228,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         case Why::Chase: case Why::MeetPass:
             v_end = arrive_through_;
             break;
-        // [behaviour: press_arrive_with_carrier]
-        case Why::Press: {
+        case Why::Press: FH_BEHAVIOUR(press_arrive_with_carrier); {
             // G5.39 (§8.139): his spot moves with their carrier — he arrives at
             // it no slower than the carrier runs (tracking, not pursuit, as the
             // block's G5.30). Braked to arrive at 3 m/s on a spot running at goal
@@ -1242,8 +1246,6 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         default: break;
     }
     Fixed64 v_ok = math::fx_sqrt(v_end * v_end + Fixed64::fromInt(2) * arrive_decel_ * dist);
-    // [behaviour: shape_shift_at_a_jog]
-    // [behaviour: def_danger_get_back]
     // G5.5 (§8.103): adjusting his shape he goes only as fast as the gap asks,
     // closing it in shape_tau_s. Off the ball real men spend 3.3% of the time
     // over 5 m/s (DFL tracking); ours 47.5%, 58% of that holding shape, and a
@@ -1252,9 +1254,10 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     // there a man getting back into his shape goes at the defending pace
     // (the block that walked back was 9 m behind its spots with the ball wide
     // 18-30 m out, the offside line 4-5 m too high, the box empty).
+    FH_BEHAVIOUR(shape_shift_at_a_jog);
+    FH_BEHAVIOUR(def_danger_get_back);
     const bool danger = o.why == Why::Hold && inDanger(slot, world);
     if (o.why == Why::Hold && shape_tau_.raw > 0 && !danger) {
-        // [behaviour: shape_moves_with_our_ball]
         // G5.14 (§8.111): with our ball the shape moves with it — he closes
         // the gap in shape_tau_ours_s. Eased over shape_tau_s (fitted to the
         // block without the ball, §8.103) every man trailed his spot by the
@@ -1264,23 +1267,24 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         // (§8.102) — targets nobody reached. Real team centroids move in phase
         // with the ball [Frencken, Lemmink, Delleman & Visscher 2011].
         // Coaching: "move together with the ball" [FH].
+        FH_BEHAVIOUR(shape_moves_with_our_ball);
         Fixed64 tau = shape_tau_;
         if (shape_tau_ours_.raw > 0) {
             const auto& b = world.ball();
             const std::uint8_t team = setup_.team_of_slot[slot];
-            // [behaviour: shape_pace_by_read]
             // 11/28 Pass 2 (Shape drives): with physics.shape.by_read on, "our ball" for his pace is HIS read (the
             // Shape machine's state), not the truth — a man who has not noticed the turnover keeps his old urgency.
+            FH_BEHAVIOUR(shape_pace_by_read);
             const bool ours = byRead(slot, b.owner ? setup_.team_of_slot[*b.owner] == team
                                                   : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team));
             if (ours) tau = shape_tau_ours_;
-            // [behaviour: block_recover]
             // G5.32 (§8.130): without the ball, a spot goal-side of him (a metre+)
             // he closes in shape_tau_back_s — get goal-side first [FH coaching];
             // across and up he keeps the shift's patience. On one tau the block
             // reached the 40 m danger line behind its spots and sprinted from
             // there (back 5+ m/s 17.5% inside it, real 9.2; further out 1.1, real
             // 2.8 — DFL, benchmarks_tracking_recover.py). No row = off.
+            FH_BEHAVIOUR(block_recover);
             const Fixed64 sgn = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
             if (!ours && tau_back_.raw > 0 && d.x * sgn < -Fixed64::one()) tau = tau_back_;
             if (ours && lineRun(slot, world, o) && run_tau_.raw > 0) tau = run_tau_;   // G5.94: a run closes, it doesn't ease
@@ -1288,13 +1292,13 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         const Fixed64 ease = dist / tau;
         if (ease < v_ok) v_ok = ease;
     }
-    // [behaviour: hold_walk_far_from_ball]
     // G5.137 (§8.240): with our ball, not going forward, a man near his spot
     // walks — he doesn't run with every step it takes. Inside hold_walk_m his
     // pace is the walk; beyond it, walk + the excess gap / shape_tau_ours. Real
     // men off the ball walk (1-2 m/s) 35% of the time at every carrier pace,
     // ours 19% (DFL, §8.238): our spots move 4.8 m/s, mostly to and fro, and
     // every man tracked them. Run when the ball goes forward [FH coaching].
+    FH_BEHAVIOUR(hold_walk_far_from_ball);
     Fixed64 walk_cap = Fixed64::zero();
     // G5.174 (§8.280): a FB on his touchline is pushing on, not easing into a spot — no walk cap (physics.touch.fb_walk 0)
     const bool touch_push = poss_.params().touch_fb_depth && poss_.params().touch_fb_run && poss_.spotBranch(slot) == 8 && roleOf(slot) == Role::FB;
@@ -1331,6 +1335,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     // then (ours 167 v 167.4), so only with the ball not going forward.
     if (leading && o.why == Why::Hold && poss_.onLine(setup_.team_of_slot[slot], slot) &&
         poss_.params().front_close.raw > 0 && v_ok > poss_.params().front_close) {
+        FH_BEHAVIOUR(poss_front_close_cap);
         const Fixed64 sgf = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
         if (world.ball().vel.x * sgf < poss_.params().run_ball_fwd) v_ok = poss_.params().front_close;
     }
@@ -1358,7 +1363,6 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     // Holding shape outside danger his pace is by direction (capAcross, G5.31).
     if (shape_max_.raw > 0 && o.why == Why::Hold && !danger && defend_max_ < v_ok) v_ok = defend_max_;
     if (danger && shape_danger_sprint_ == 0 && defend_max_.raw > 0 && defend_max_ < v_ok) v_ok = defend_max_;
-    // [behaviour: race_arrive_on_time]
     // A race to a MOVING ball (G4.84): arrive ON TIME, not just under
     // control. His target is where the flight read says he and the ball
     // meet, fr.tick ticks from now — so he runs at least dist / that time
@@ -1368,6 +1372,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     // front — 53% of the passes cut out were OURS by the read at the kick.
     // Not braking at all ran him past the spot before the ball came.
     switch (o.why) {
+        FH_BEHAVIOUR(race_arrive_on_time);
         case Why::MeetPass: case Why::Chase: {
             if (world.ball().owner || world.restartTeam() != 0xFF) break;
             // G5.151 (§8.256): the man contesting their high ball attacks it — flat out, not on time. On time he met

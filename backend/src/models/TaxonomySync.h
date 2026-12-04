@@ -9,13 +9,14 @@
 // game/src and shared/tactics there).  run() — called by every load of the page and by its
 // 🔄 Sync now — does, in a few milliseconds:
 //
-//   check     every `// [behaviour: code]` tag in the source, game/src/ai/behaviours.list
+//   check     every FH_BEHAVIOUR(code) marker in the source, the generated list (enum class Beh in
+//             game/src/taxonomy/Taxonomy.gen.hpp, from the rows by scripts/taxonomy/gen_taxonomy.py; 12/03)
 //             and game_engine_behaviours must name the same codes; the differences and the
 //             time go to the one-row table taxonomy_sync, which the page shows
 //   refresh   only when the source has changed since the last run (a hash): the page's copy
 //             of it — game_engine_sources, game_engine_classes (class, parent, lines, the
 //             comment above), and each behaviour's file / line / symbol / class, anchored on
-//             its tag
+//             its marker
 //
 // It never writes a behaviour's meaning (status, concept): that is a migration's.
 // The image build's lint (game/scripts/check_behaviours.sh) and `make game-deploy`'s

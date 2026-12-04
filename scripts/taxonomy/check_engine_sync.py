@@ -1,49 +1,19 @@
 #!/usr/bin/env python3
-"""scripts/taxonomy/check_engine_sync.py — the engine's behaviour list and the database agree.
+"""scripts/taxonomy/check_engine_sync.py — the engine's taxonomy and the database agree.
 
-game/src/ai/behaviours.list (what the code has; the image build checks it against the
-`// [behaviour: …]` tags) must name exactly the codes in game_engine_behaviours (what the
-taxonomy knows — ⚽ Football → 🧬 Taxonomy). `make game-deploy` runs this first and stops on
-a difference, so the engine cannot ship a behaviour the taxonomy has no row for, and the
-taxonomy cannot keep a row for a behaviour the engine no longer has.
+Since 12/03 (game-brains.md §10c slice 1) the engine's behaviours are FH_BEHAVIOUR(<code>) markers whose codes come
+from game/src/taxonomy/Taxonomy.gen.hpp, generated from the database (game_engine_behaviours and every coded taxonomy
+table) by gen_taxonomy.py. The image build checks the markers against that header (game/scripts/check_behaviours.sh);
+this checks the header against the database. `make game-deploy` runs it first and stops on a difference, so the
+engine cannot ship with taxonomy names the database no longer has, nor miss rows it has gained.
 
-Exit 0 in sync, 1 out of sync, 2 the database could not be read.
+Exit 0 in sync, 1 out of sync (regenerate: python3 scripts/taxonomy/gen_taxonomy.py, rebuild, commit).
 """
 import os
 import subprocess
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-
-
-def main():
-    listed = set()
-    with open(os.path.join(ROOT, 'game/src/ai/behaviours.list'), encoding='utf-8') as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith('#'):
-                listed.add(line.split()[0])
-    r = subprocess.run(['sudo', '-n', 'podman', 'exec', '-i', 'footballhome_db', 'psql', '-U', 'footballhome_user', '-d',
-                        'footballhome', '-At', '-c', 'SELECT code FROM game_engine_behaviours'],
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if r.returncode != 0:
-        sys.stderr.write('check_engine_sync: could not read game_engine_behaviours: ' + r.stderr.strip() + '\n')
-        return 2
-    rows = set(r.stdout.split())
-    only_code, only_db = sorted(listed - rows), sorted(rows - listed)
-    if only_code:
-        print('In the engine, no database row (add them by migration to game_engine_behaviours):')
-        for c in only_code:
-            print('  ' + c)
-    if only_db:
-        print('In the database, not in the engine (retire the rows by migration, or restore the behaviour):')
-        for c in only_db:
-            print('  ' + c)
-    if only_code or only_db:
-        return 1
-    print(f'check_engine_sync: OK ({len(listed)} behaviours in the engine and in the database)')
-    return 0
-
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(subprocess.call([sys.executable, os.path.join(HERE, 'gen_taxonomy.py'), '--check']))

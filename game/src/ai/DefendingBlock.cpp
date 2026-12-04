@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <string>
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai {
 
@@ -76,12 +77,12 @@ public:
 
 // The one man who steps to their carrier: stand_off metres goal-side of him,
 // on his line to our goal; in reach and goal-side he may dive in.
-// [behaviour: press_ball]
 class PressBall final : public ActingState {
 public:
     std::uint8_t id() const override { return 2; }
     const char* name() const override { return "press the ball"; }
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
+        FH_BEHAVIOUR(press_ball);
         const auto& ball = c.world.ball();
         const bool flight = !ball.owner && c.block.pressFlight(v.team);   // G5.82: their pass still travelling
         if (!ball.owner && !flight) return false;
@@ -93,22 +94,22 @@ public:
         const Fixed64 off_line = c.world.pitchHalfX() + (flight ? crp.x : ball.pos.x) * v.sg;   // ball metres off our line
         const int band = off_line < Fixed64::fromInt(18) ? 0 : off_line < Fixed64::fromInt(35) ? 1
                        : off_line < Fixed64::fromInt(52) ? 2 : off_line < Fixed64::fromInt(70) ? 3 : 4;
-        // [behaviour: press_tight_wide_loose_central]
         // G5.218 (§8.324): their ball 70 m+ off our line — a real side closes it by the touchline (nearest man p25 / med /
         // p75 2.9 / 5.3 / 8.8 m) and stands off it in the middle (4.9 / 8.9 / 13.5), DFL benchmarks_tracking_deepwide.py;
         // the one row for the band (3.7 / 8.0 / 13.3) was the two blended. Rows physics.press.stand_off_deep_{c,w}_*; none = the band's.
+        FH_BEHAVIOUR(press_tight_wide_loose_central);
         const int dw = band == 4 ? (math::fx_abs(flight ? crp.y : ball.pos.y) >= Fixed64::fromFraction(2016, 100) ? 1 : 0) : -1;
         const auto& q = dw >= 0 && c.block.params().stand_off_deep[dw][1].raw > 0 ? c.block.params().stand_off_deep[dw] : c.block.params().stand_off[band];
         const Fixed64 u = (core::detNoise(v.match_seed, c.world.ownedAtTick(), v.slot, 30) + Fixed64::one()) *
                           Fixed64::fromFraction(1, 2);   // [0, 1): p25 … p75
         Fixed64 off = u < Fixed64::fromFraction(1, 2) ? q[0] + (q[1] - q[0]) * u * 2
                                                       : q[1] + (q[2] - q[1]) * (u * 2 - Fixed64::one());
-        // [behaviour: press_plan_intensity]
         // 11/29: his plan's press intensity — closer (stand_off_x < 1) for a side that presses harder (Klopp)
+        FH_BEHAVIOUR(press_plan_intensity);
         off = off * c.block.params().plan_stand_off_x[v.team & 1];
-        // [behaviour: press_step_in_pinned_touchline]
         // G5.242 (§8.348) engage-or-contain, "he is pinned on the touchline": within pinned_m of it a real man on the ball has
         // an opponent inside 1.5 m 15% of his time (11% in the middle; DFL, benchmarks_tracking_fbline.py THE ENGAGE CUE).
+        FH_BEHAVIOUR(press_step_in_pinned_touchline);
         const auto& ep = c.block.params();
         if (!flight && ep.pinned_scale.raw > 0 && c.world.pitchHalfY() - math::fx_abs(ball.pos.y) < ep.pinned_m) off = off * ep.pinned_scale;
         o.target = len.raw > 0 ? Vec2{crp.x + to_goal.x * off / len, crp.y + to_goal.y * off / len}
@@ -121,10 +122,10 @@ public:
                 const auto& rp = c.world.player(static_cast<core::SlotIndex>(cs.other)).pos;
                 c.block.machines().bendPress(v.slot, crp, off, Vec2{rp.x, rp.y}, ep.shadow_press, o.target);
             }
-            // [behaviour: press_plan_angle]
             // Mig 5090: the plan's angle — his press arrives along the pass to THAT man (their number, the nearest of
             // them to the carrier): Klopp's winger curves in with their full-back in his shadow, his false 9 hides their 6.
             if (const std::uint16_t sh = c.block.planShadow(v.team, c.block.numberOf(v.slot))) {
+                FH_BEHAVIOUR(press_plan_angle);
                 int hid = -1; Fixed64 hd{};
                 for (std::uint8_t t = 0; t < c.world.playerCount() && t < c.team_of_slot.size(); ++t) {
                     if (c.team_of_slot[t] == v.team || t == *ball.owner || c.world.isKeeper(t)) continue;
@@ -145,19 +146,19 @@ public:
         o.move.face = flight ? Vec2{ball.pos.x - me.pos.x, ball.pos.y - me.pos.y} : Vec2{crp.x - me.pos.x, crp.y - me.pos.y};
         o.other = ball.owner ? static_cast<std::int16_t>(*ball.owner) : static_cast<std::int16_t>(-1);
         o.why = Why::Press;
-        // [behaviour: press_plan_contain]
         // mig 5095 / 5111: behind the plan's line of engagement he contains — closes him down and dives in only when it's
         // really on: his tackle rate × physics.plan.contain_tackle (0 = never; it cost the fouls real mid blocks give away).
+        FH_BEHAVIOUR(press_plan_contain);
         const bool contain = c.block.pressContain(v.team);
-        // [behaviour: press_tackle_flat_clock]
+        FH_BEHAVIOUR(press_tackle_flat_clock);
         const bool goal_side = (me.pos.x - crp.x) * v.sg < Fixed64::zero();
         if (!flight && goal_side && distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
             Fixed64 per_tick = c.block.params().tackle_per_s * core::kTickDt;
             if (contain) per_tick = per_tick * c.block.params().plan_contain_tackle;
-            // [behaviour: press_engage_cover_arrived]
             // G5.242 (§8.348) engage-or-contain, "your cover has arrived": with a second defender within 5 m the ball is taken
             // off a man's feet 0.58-0.74 times a second v 0.44-0.53 alone (DFL) — ×1.38.
             if (ep.engage_cover.raw > 0) {
+                FH_BEHAVIOUR(press_engage_cover_arrived);
                 bool cover = false;
                 for (std::uint8_t j = 0; j < c.world.playerCount() && !cover; ++j)
                     cover = j != v.slot && c.world.player(j).team == me.team && !c.world.isKeeper(j) &&
@@ -178,12 +179,12 @@ public:
 // Double-team (ai/concepts/DoubleTeam, game_concepts 12): the second man closes the carrier's inside —
 // between him and the middle, level with him — so the touchline and the presser shut him in; in reach he has
 // his own tackle clock, on the presser's rate (as engage-or-contain's "your cover has arrived").
-// [behaviour: dt_close_the_inside]
 class DoubleTeamBall final : public ActingState {
 public:
     std::uint8_t id() const override { return 10; }
     const char* name() const override { return "double-team"; }
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
+        FH_BEHAVIOUR(dt_close_the_inside);
         const auto& ball = c.world.ball();
         const auto& r = c.block.doubleTeam().of(v.team);
         if (!ball.owner || r.carrier < 0 || static_cast<int>(*ball.owner) != r.carrier) return false;
@@ -193,10 +194,10 @@ public:
         o.move.face = Vec2{ball.pos.x - me.pos.x, ball.pos.y - me.pos.y};
         o.other = static_cast<std::int16_t>(r.carrier);
         o.why = Why::Press;
-        // [behaviour: dt_tackle_in_reach]
         // The real rate with a second man close (DFL, §8.348: ×engage_cover) is the ball taken by EITHER of them —
         // so with both in reach they share it, half each; alone in reach he has it all.
         if (distSq(me.pos, ball.pos) < core::kTackleReach * core::kTackleReach) {
+            FH_BEHAVIOUR(dt_tackle_in_reach);
             Fixed64 per_tick = c.block.params().tackle_per_s * core::kTickDt;
             if (c.block.params().engage_cover.raw > 0) per_tick = per_tick * c.block.params().engage_cover;   // his cover is the presser
             const int pr = c.block.presser(v.team);
@@ -210,21 +211,21 @@ public:
 };
 
 // His team's man for a loose ball goes to where he can take it.
-// [behaviour: chase_ball]
 class ChaseBall final : public ActingState {
 public:
     std::uint8_t id() const override { return 3; }
     const char* name() const override { return "chase the ball"; }
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
+        FH_BEHAVIOUR(chase_ball);
         o.target = v.chase_to;
         Fixed64 arrive = Fixed64::fromFraction(1, 10);
-        // [behaviour: keeper_sets_under_the_drop]
         // 12/01 (physics.keeper.claim_set): a keeper going for a ball still in the air sets his feet under the read's point —
         // he eases off over his own stopping run (speed x brake tau) — not the run-through of a chase on the ground. Before,
         // he arrived at full pace, ran 1.5 m past the point, was under the ball while it was still 3.4 m up, and it dropped
         // in behind him (GAME_KEEPER_TRACE, sim v real 12/01).
         if (c.poss.params().keeper_claim_set && c.world.isKeeper(v.slot) && !c.world.ball().owner &&
             c.world.ball().pos.z > Fixed64::one()) {
+            FH_BEHAVIOUR(keeper_sets_under_the_drop);
             const auto& me = c.world.player(v.slot);
             const Fixed64 sp = math::length(math::Vec2{me.vel.x, me.vel.y});
             const Fixed64 stop = sp * c.world.body(v.slot).brakeTau();
@@ -239,12 +240,12 @@ public:
 // G5.72 (§8.173): goal-side of the man he marks, mark_d off him on the man's line to our goal's
 // centre, running with him (Brain::blockLead) and facing the ball. Coaching: goal-side, see man
 // and ball; tighter the nearer our goal [FH, fitted to DFL].
-// [behaviour: block_mark]
 class MarkMan final : public ActingState {
 public:
     std::uint8_t id() const override { return 4; }
     const char* name() const override { return "mark his man"; }
     bool act(const PlayerView& v, const PlayerCtx& c, Orders& o) const override {
+        FH_BEHAVIOUR(block_mark);
         const int m = c.block.markOf(v.team, v.slot);
         if (m < 0) return false;
         const auto& me = c.world.player(v.slot);
@@ -259,7 +260,7 @@ public:
         }
         o.target = c.block.markPoint(v.team, m, c.world);
         o.move.move = seek(me.pos, o.target, Fixed64::fromFraction(1, 4));
-        // [behaviour: mark_see_man_and_ball]
+        FH_BEHAVIOUR(mark_see_man_and_ball);
         o.move.face = Vec2{c.world.ball().pos.x - me.pos.x, c.world.ball().pos.y - me.pos.y};
         o.other = static_cast<std::int16_t>(m);
         o.why = Why::Mark;
@@ -371,7 +372,7 @@ void BlockParams::configure(const core::ModelParams& p) {
     static const int kStagger[kBandCount] = {3200, 2800, 2800, 2800, 3000, 2800, 2800, 2900, 2800, 3700};
     for (int b = 0; b < kBandCount; ++b)
         stagger[b] = p.fixed(std::string("physics.block.stagger_") + std::to_string(b * 10 + 5), kStagger[b]);
-    // [behaviour: mark_tighten_near_goal]
+    FH_BEHAVIOUR(mark_tighten_near_goal);
     {   // G5.72 (§8.173): marking radius / stand-off by the attacker's m off our goal, mm [FH, fitted]
         static const int kR[4] = {12000, 8000, 8000, 6000}, kD[4] = {1500, 3000, 3000, 4000};
         for (int b = 0; b < 4; ++b) {
@@ -443,47 +444,47 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     if (live && !ball.owner && fr.live) {
         // Our pass (G4.81): the man it's for meets it; the rest let it run —
         // unless they get there first, when our first man goes too.
-        // [behaviour: recv_pass_is_his]
+        FH_BEHAVIOUR(recv_pass_is_his);
         const int to = ball.pass_to < world.playerCount() && team_of_slot[ball.pass_to] == team &&
                                world.lastTouchTeam() == team ? static_cast<int>(ball.pass_to) : -1;
         const int theirs = fr.first[team ^ 1];
         const bool their_pass = world.lastTouchTeam() != team && ball.pass_to < world.playerCount() && team_of_slot[ball.pass_to] != team;
         if (to >= 0 && fr.tick[to] >= 0 && (theirs < 0 || fr.tick[to] <= fr.tick[theirs])) ch = to;
-        // [behaviour: def_hold_job_on_their_pass]
         // G5.82 (§8.183): their pass, their man first to it by more than the margin — nobody of
         // ours chases it; each keeps his job (mark, block spot) and the presser steps to the man
         // once it is his. Real receivers of a 10-30 m pass have a man of ours inside 3 m at the
         // touch 5-10% (DFL, benchmarks_tracking_firsttouch.py RECEIVER SPACE); our first man ran
         // to where HE could first take it — down the line past their receiver, onto him — 22-28%.
-        // [behaviour: def_cut_out_their_pass]
         else if (params_.their_pass_margin >= 0 && their_pass && theirs >= 0 && fr.tick[theirs] >= 0 &&
                  (fr.first[team] < 0 || fr.tick[fr.first[team]] < 0 || fr.tick[fr.first[team]] > fr.tick[theirs] + params_.their_pass_margin ||
                   fr.tick[fr.first[team]] + params_.cut_margin > fr.tick[theirs])) {
+            FH_BEHAVIOUR(def_hold_job_on_their_pass);
+            FH_BEHAVIOUR(def_cut_out_their_pass);
             ch = -1; press_to = theirs;
         }
         else if (fr.first[team] >= 0) ch = fr.first[team];
         // Nobody of ours can get there inside the race read's horizon (a ball come
         // to rest far from everyone): our nearest goes — else it sat there for good.
         else ch = nearest(ch);
-        // [behaviour: keeper_call]
         // 12/01 (physics.keeper.call_lead_ticks): the race read put our keeper first to a ball in the air by a tick and he
         // was the team's man for it — keepers first to 42 % of crosses (real 11 %, benchmarks_keeper_claims.py). A keeper
         // comes only when it is clearly his: first by call_lead over our best outfielder, else that outfielder goes.
         if (params_.keeper_call_lead >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
             ball.pos.z > Fixed64::one() && fr.tick[ch] >= 0) {
+            FH_BEHAVIOUR(keeper_call);
             int bo = -1;
             for (std::uint8_t j = 0; j < world.playerCount(); ++j)
                 if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
                     (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
             if (bo >= 0 && fr.tick[ch] + params_.keeper_call_lead > fr.tick[bo]) ch = bo;
         }
-        // [behaviour: keeper_claim_zone]
         // 12/02 (physics.keeper.air_claim_m): a ball in the air (> 1 m) is the keeper's only where he would take it within
         // air_claim_m of his own line; further out, our first outfielder goes (none in time: our nearest). Real keepers touched 5.5 % of the crosses they
         // took 9 yd+ out (StatsBomb PL 15/16, 34 of 618); ours met them high and early on the way down, 40-54 % that far out,
         // after 5-8 m runs out to the penalty spot (GAME_KEEPER_TRACE). -1 = off.
         if (params_.keeper_air_claim_m.raw >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
             ball.pos.z > Fixed64::one() && static_cast<std::size_t>(ch) < fr.at.size()) {
+            FH_BEHAVIOUR(keeper_claim_zone);
             const Fixed64 sgk = team == 0 ? Fixed64::one() : -Fixed64::one();
             if (world.pitchHalfX() + fr.at[ch].x * sgk > params_.keeper_air_claim_m) {
                 int bo = -1;
@@ -495,12 +496,12 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
                 ch = bo >= 0 ? bo : nearest(-1);
             }
         }
-        // [behaviour: def_contest_high_ball]
         // G5.71 (§8.172): their high ball, their man first to it — our nearest outfielder to
         // where he meets it goes there, to contest it in the air or be on him as it lands.
         // Without it our chaser ran to where HE could first take it, past their man: the
         // nearest of ours was 5.7 m off a high ball at head height in midfield (real 1.6),
         // aerial duels 18 a match (real 44), and their side kept the ball it had just won.
+        FH_BEHAVIOUR(def_contest_high_ball);
         int& ct = contest_[team & 1];
         const int mine = fr.first[team];
         if (params_.contest_min_z.raw > 0 && world.lastTouchTeam() != team && ball.pos.z >= params_.contest_min_z &&
@@ -530,8 +531,8 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     int& pr = presser_[team & 1];
     press_flight_[team & 1] = false;
     contain_[team & 1] = false;
-    // [behaviour: def_press_on_pass]
     if (live && !ball.owner && press_to >= 0 && params_.press_on_pass && contest_[team & 1] < 0) {
+        FH_BEHAVIOUR(def_press_on_pass);
         // G5.82 (§8.183): our nearest to where their man meets it, held until another is switch_m nearer
         const Vec2 at = fr.at[press_to];
         const Vec3 at3{at.x, at.y, Fixed64::zero()};
@@ -543,17 +544,19 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         }
         if (pr >= 0 && pr != best && team_of_slot[pr] == team && !world.isKeeper(static_cast<std::uint8_t>(pr)) &&
             math::fx_sqrt(distSq(world.player(static_cast<std::uint8_t>(pr)).pos, at3)) < math::fx_sqrt(bd) + params_.switch_m) best = pr;
+        FH_BEHAVIOUR(press_pick_one_nearest);
         pr = best; press_at_[team & 1] = at; press_flight_[team & 1] = best >= 0;
-    // [behaviour: press_pick_one_nearest]
-    } else if (!live || !ball.owner || team_of_slot[*ball.owner] == team) pr = -1;
-    // [behaviour: press_plan_line_of_engagement]
+    } else if (!live || !ball.owner || team_of_slot[*ball.owner] == team) {
+        pr = -1;
+    }
     // Mig 5088 / 5095: the plan's line of engagement — their man on the ball nearer his own goal than it, and the
     // presser contains instead of engaging (a mid block lets their centre-backs play; Klopp's engages from their box).
     else {
-        // [behaviour: press_plan_trigger]
+        FH_BEHAVIOUR(press_plan_line_of_engagement);
         // Mig 5090: the plan's press trigger — their man with that number receives, and the one of ours whose
         // pressTrigger names him goes (the nearest such), behind the line of engagement too: Klopp's wingers on
         // their centre-backs, a generic winger on their full-back.
+        FH_BEHAVIOUR(press_plan_trigger);
         int trig = -1;
         const int cn = numberOf(static_cast<int>(*ball.owner));
         if (cn >= 1 && cn <= 11) {
@@ -577,10 +580,10 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         contain_[team & 1] = behind && trig < 0;
     }
     if (params_.dp_any[team & 1]) dataPieces(team, world, team_of_slot, role_of_slot, pr);
-    // [behaviour: piece_press_not_held]
     // Mig 5125 (docs/game-brains.md step 4): the man picked to press does not hold the close-down piece — he does not go,
     // and nobody goes in his place (the owner's striker: "just do nothing when cb has ball"). His normal job runs.
     if (pr >= 0 && params_.no_close_down[team & 1]) {
+        FH_BEHAVIOUR(piece_press_not_held);
         int k = 0;
         for (int j = 0; j < pr; ++j) if (team_of_slot[j] == team) ++k;
         if ((params_.no_close_down[team & 1] >> k) & 1u) { pr = -1; contain_[team & 1] = false; press_flight_[team & 1] = false; }
@@ -589,9 +592,6 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
 }
 
 
-// [behaviour: piece_data_go]
-// [behaviour: piece_data_hold]
-// [behaviour: piece_data_less]
 // Mig 5132 — the club's mined pieces (its 2015/16 manager's patterns): the moment their man receives (a new spell of
 // his), read the situation the way the miner did — his role, the zone and lane from HIS side, settled or just won — and
 // roll once: HOLD (nobody goes for 3 s) or GO (our nearest man of the piece's role, already near the ball, goes to
@@ -602,6 +602,9 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
 // in his place (counted fired the first tick it bites). Mig 5137 found one-sided pieces push a deep side to press higher.
 void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                                 const std::vector<Role>& role_of_slot, int& pr) {
+    FH_BEHAVIOUR(piece_data_go);
+    FH_BEHAVIOUR(piece_data_hold);
+    FH_BEHAVIOUR(piece_data_less);
     const int t = team & 1;
     const auto& ball = world.ball();
     const std::uint64_t now = world.tickCount();
@@ -692,9 +695,9 @@ int markBand(Fixed64 off_goal) {
 // (not the carrier — the presser has him) within mark_r of our man's block spot (his zone); nearest
 // in fact first, one marker a man, one man a marker; a pair already on counts switch_m nearer than
 // it is and holds to mark_r + 2·switch_m (held).
-// [behaviour: mark_pickup_in_zone]
 void DefendingBlock::assignMarks(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                                  const std::vector<Vec2>& spot_of, const std::vector<bool>& marks) {
+    FH_BEHAVIOUR(mark_pickup_in_zone);
     int* mk = mark_[team & 1];
     const auto& ball = world.ball();
     const bool theirs = inPlay(world) && (ball.owner ? team_of_slot[*ball.owner] != team : world.lastTouchTeam() != team && world.lastTouchTeam() <= 1);
@@ -745,9 +748,9 @@ Vec2 DefendingBlock::markPoint(std::uint8_t team, int man, const core::World& wo
 // space behind; his partner stands higher), held until the other is switch_m
 // nearer. Real (DFL): the pair stands ~2.8 m apart in depth at every band; the
 // deeper man is the far one from the ball only half the time — not a side rule.
-// [behaviour: block_cover]
 void DefendingBlock::assignCover(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot,
                                  const std::vector<Role>& role_of_slot) {
+    FH_BEHAVIOUR(block_cover);
     int& dc = deep_cb_[team & 1];
     int& oc = other_cb_[team & 1];
     int cb[2] = {-1, -1}, n = 0;
@@ -773,8 +776,8 @@ void DefendingBlock::assignCover(std::uint8_t team, const core::World& world, co
     dc = pick; oc = pick == cb[0] ? cb[1] : cb[0];
 }
 
-// [behaviour: block_spot]
 Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
+    FH_BEHAVIOUR(block_spot);
     const Fixed64 hx = world.pitchHalfX();
     // the ball's metres off our own line, where it's going (G5.30) — or, G5.162 (§8.267) with depth_now, where it is:
     // the table is where real men stand with the ball still (G5.42); real ones trail a moving ball ~1 s, ours led it
@@ -787,7 +790,7 @@ Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
         if (deep_cb_[t] == v.slot) x -= half_gap;
         else if (other_cb_[t] == v.slot) x += half_gap;
     }
-    // [behaviour: block_height_per_spell]
+    FH_BEHAVIOUR(block_height_per_spell);
     {   // G5.52: the block's depth for their possession, one roll for the team
         const Fixed64 u = (core::detNoise(v.match_seed, their_won_[v.team & 1], v.team, 68) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
         const Fixed64* q = params_.line_q;
@@ -804,21 +807,21 @@ Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
         if (off_line < Fixed64::fromInt(18))
             off = off_line <= Fixed64::fromInt(9) ? Fixed64::zero() : off * (off_line - Fixed64::fromInt(9)) / Fixed64::fromInt(9);
         x += off;
-        // [behaviour: block_forward_offset_per_spell]
         // G5.70: and his own, one roll a man a spell (the tails held at p10 / p90), no fade:
         // the near-goal table inside 15 m, the far one from 25 m, blended between.
+        FH_BEHAVIOUR(block_forward_offset_per_spell);
         const Fixed64 um = (core::detNoise(v.match_seed, their_won_[v.team & 1], v.slot, 71) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
         const int ri = static_cast<int>(v.role);
         const Fixed64 far = roll(params_.man_q[ri], um), near = roll(params_.man_near_q[ri], um);
         const Fixed64 n15 = Fixed64::fromInt(15), n25 = Fixed64::fromInt(25);
         x += off_line <= n15 ? near : off_line >= n25 ? far : near + (far - near) * (off_line - n15) / (n25 - n15);
-        // [behaviour: block_plan_defensive_line]
         // Mig 5088: the plan's defensive line — the whole block that much higher (Klopp) or deeper (a low block)
         // than its formation's generic plan.
+        FH_BEHAVIOUR(block_plan_defensive_line);
         x += params_.plan_shift_m[v.team & 1];
         if (x < Fixed64::one()) x = Fixed64::one();
     }
-    // [behaviour: block_step_up_deep_wide]
+    FH_BEHAVIOUR(block_step_up_deep_wide);
     {   // G5.219 (§8.325): their ball deep in their own third and by a touchline — a real block steps up on it (the spot
         // table is by the ball's depth alone): by role, metres higher (DFL benchmarks_tracking_deepwide.py THE OTHER
         // SIDE BY ROLE v ours). Full from 70 m off our line and 20.16 m off the centre line, faded in over the 5 m and
@@ -832,9 +835,9 @@ Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
             if (fy > Fixed64::one()) fy = Fixed64::one();
             x += up * fd * fy;
         }
-        // [behaviour: block_squeeze_deep_wide]
         // G5.221 (§8.327): and squeezes while it stays there — DFL by the spell's age (benchmarks_tracking_deepwide.py): the real
         // lines climb 0.5-1.4 m/s over the first ~7 s (CB 47.7 → 51.5 m off their line, ST 79.1 → 85.3). Rows; none = 0.
+        FH_BEHAVIOUR(block_squeeze_deep_wide);
         const Fixed64 sq = params_.squeeze[static_cast<int>(v.role)];
         const std::uint64_t t0 = dw_since_[v.team & 1];
         if (sq.raw != 0 && t0 != 0 && world.tickCount() > t0) {
@@ -844,8 +847,8 @@ Vec2 DefendingBlock::spot(const PlayerView& v, const core::World& world) const {
         }
     }
     Vec2 at{(x - hx) * v.sg, v.across_def};
-    // [behaviour: block_goal_side_of_ball]
     if (params_.gs_r.raw > 0) {   // G5.85 (§8.186): ball near our goal — between it and the goal
+        FH_BEHAVIOUR(block_goal_side_of_ball);
         const Vec2 g{-v.sg * hx, Fixed64::zero()};
         const Fixed64 db = math::length(Vec2{v.ball_to.x - g.x, v.ball_to.y - g.y});
         if (db < params_.gs_r && math::length(Vec2{at.x - v.ball_to.x, at.y - v.ball_to.y}) < params_.gs_w) {

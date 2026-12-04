@@ -24,7 +24,7 @@ namespace {
 
 // Relative to ENGINE_SRC, as game_engine_behaviours.file names them.
 const char* const kDirs[] = {"game/src/ai", "game/src/ai/concepts", "game/src/core", "game/src/server",
-                             "game/src/teach", "shared/tactics"};
+                             "game/src/teach", "game/src/taxonomy", "shared/tactics"};
 
 struct Klass { std::string name, file, parent, doc, kind; int from = 0, to = 0; };
 struct Func { int line = 0; std::string owner, method; };
@@ -107,32 +107,29 @@ bool TaxonomySync::run() {
             }
         }
     }
+    // ── listed: the engine's behaviour list = `enum class Beh` in the header generated from the rows (12/03,
+    // game-brains.md §10c slice 1; was game/src/ai/behaviours.list). It is one of `files` (game/src/taxonomy). ──
     std::set<std::string> listed;
     {
-        std::ifstream in(root / "game/src/ai/behaviours.list");
-        const std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        hash = fnv(hash, body);
-        for (const auto& raw : split(body)) {
-            const std::string l = trim(raw);
-            if (l.empty() || l[0] == '#') continue;
-            std::stringstream ss(l);
-            std::string code, flag;
-            ss >> code >> flag;
-            if (flag != "pending") listed.insert(code);
+        const auto gen = files.find("game/src/taxonomy/Taxonomy.gen.hpp");
+        static const std::regex enumRe(R"(enum\s+class\s+Beh\b[^{]*\{([^}]*)\})"), itemRe(R"(\b([a-z][a-z0-9_]*)\s*,)");
+        std::smatch m;
+        if (gen != files.end() && std::regex_search(gen->second, m, enumRe)) {
+            const std::string body = m[1];
+            for (std::sregex_iterator it(body.begin(), body.end(), itemRe), end; it != end; ++it) listed.insert((*it)[1]);
         }
     }
 
-    // ── tags: `// [behaviour: code]` → the first line of code after it ──
-    static const std::regex tagRe(R"(//\s*\[behaviour:\s*([a-z0-9_]+)\])");
+    // ── markers: FH_BEHAVIOUR(code) is the line that does it (the first one, if several) ──
+    static const std::regex tagRe(R"(FH_BEHAVIOUR\(\s*([a-z0-9_]+)\s*\))");
     std::map<std::string, std::pair<std::string, int>> tags;
     for (const auto& [rel, body] : files) {
+        if (rel.rfind("game/src/taxonomy/", 0) == 0) continue;   // the macro's own definition and the generated list
         const auto lines = split(body);
         for (std::size_t n = 0; n < lines.size(); ++n) {
             std::smatch m;
             if (!std::regex_search(lines[n], m, tagRe) || tags.count(m[1])) continue;
-            std::size_t k = n + 1;
-            while (k < lines.size() && (trim(lines[k]).rfind("//", 0) == 0 || trim(lines[k]).empty())) ++k;
-            tags[m[1]] = {rel, static_cast<int>(k) + 1};
+            tags[m[1]] = {rel, static_cast<int>(n) + 1};
         }
     }
 
@@ -241,7 +238,7 @@ bool TaxonomySync::run() {
     for (const auto& n : engineNums) if (!termNums.count(n)) engineNoRow.push_back(n);
     for (const auto& n : termNums) if (!engineNums.count(n)) rowNoEngine.push_back(n);
     const nlohmann::json diff = {
-        {"tag_not_listed", minus(tagged, listed)},      // in the code, not in behaviours.list
+        {"tag_not_listed", minus(tagged, listed)},      // marked in the code, not in the generated list (stale header)
         {"listed_not_tagged", minus(listed, tagged)},   // in the list, tagged nowhere
         {"code_not_db", minus(listed, rows)},           // in the engine, no database row
         {"db_not_code", minus(rows, listed)},           // a database row for nothing in the engine

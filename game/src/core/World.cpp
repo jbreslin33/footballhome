@@ -1,6 +1,7 @@
 // game/src/core/World.cpp
 
 #include "core/World.hpp"
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::core {
 
@@ -154,11 +155,12 @@ void World::tickPlayers() {
         if (math::lengthSquared(desire) > Fixed64::one()) {
             desire = desire.normalized();  // hostile overlong vector buys nothing
         }
-        // [behaviour: dead_ball_walk] G5.263 (§8.369): a stoppage is walked, not sprinted — while a restart is held a man
+        // G5.263 (§8.369): a stoppage is walked, not sprinted — while a restart is held a man
         // goes to his spot at physics.dead.pace_mps at most. DFL (benchmarks_tracking_deadmove.py): real players are still
         // moving when the throw is taken (last 5 s mean 1.10 m/s, 48% at 1 m/s+; 11-20 s after the ball went dead 0.9-1.2);
         // ours ran there at 2-2.7 m/s in the first 6 s and stood (0.1-0.3 by 11-20 s, ~0 by 21-30). No row = 0, off.
         if (dead_pace_.raw > 0 && restart_team_ != 0xFF && p.max_speed.raw > 0) {
+            FH_BEHAVIOUR(dead_ball_walk);
             const Fixed64 cap = dead_pace_ / p.max_speed, m = math::length(desire);
             if (m > cap) desire = Vec2{desire.x * cap / m, desire.y * cap / m};
         }
@@ -413,10 +415,11 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
             turnover_tick_ = clock_.tick();
             turnover_ball_x_ = ball_.pos.x;
             const Fixed64 r2 = detNoise(match_seed_, clock_.tick(), i, 14);
-            // [behaviour: tackle_squirt_share] G5.261 (§8.367): a real tackle knocks the ball loose more often than
+            // G5.261 (§8.367): a real tackle knocks the ball loose more often than
             // the tackler comes away with it (StatsBomb PL 15/16: next ball the tackler's side 57%, the carrier's 43%,
             // half of that his restart) — physics.tackle.clean of won tackles are his, the rest squirt.
             if ((r2 + Fixed64::one()) < tackle_clean_ * Fixed64::fromInt(2)) {
+                FH_BEHAVIOUR(tackle_squirt_share);
                 ball_.owner = i;  // clean
                 owned_at_tick_ = clock_.tick();
                 settleControl(i, Fixed64::zero());
@@ -430,11 +433,12 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
                 Vec2 n = cl.raw == 0 ? Vec2{Fixed64::zero(), Fixed64::one()}
                                      : Vec2{-cb.y / cl, cb.x / cl};
                 if (r2.raw & 1) n = Vec2{-n.x, -n.y};
-                // [behaviour: tackle_poke_away] G5.261 (§8.367): the ball goes away from the foot that plays it — the
+                // G5.261 (§8.367): the ball goes away from the foot that plays it — the
                 // squirt leaves on the far side from the tackler (by the line he stands inside, so it goes out:
                 // StatsBomb PL 15/16, tackles <5 m off the touchline 50.5% out). physics.tackle.poke_away of squirts;
                 // no row = 0, the side by noise as before.
                 if (tackle_away_.raw > 0) {
+                    FH_BEHAVIOUR(tackle_poke_away);
                     const Fixed64 r3 = detNoise(match_seed_, clock_.tick(), i, 15);
                     if ((r3 + Fixed64::one()) < tackle_away_ * Fixed64::fromInt(2)) {
                         const Vec2 tb{ball_.pos.x - tackler.pos.x, ball_.pos.y - tackler.pos.y};
@@ -892,13 +896,13 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                     if (stop.raw < 0) stop = Fixed64::zero();
                     sp = (Fixed64::one() - kBallRollDecayPerTick) * Fixed64::fromInt(kTickRate) * stop;
                 }
-                // [behaviour: dribble_touch_under_pressure]
                 // G5.258 (§8.364): his touch with a man on him. A real carrier with an opponent inside 1.5 m loses it off
                 // his feet from the side or behind nearly as often as from the front (DFL, THE TACKLER'S ANGLE, §8.363) —
                 // no body between the man and the ball, no sight of him: the touch is knocked off its line and runs on.
                 // A roll a touch by where the nearest opponent stands (in front = within 45 deg of his way to the goal he
                 // attacks / side / behind); rows physics.dribble.press_err_{front,side,behind} (0 = off).
                 if (press_err_on_ && !turning_back) {
+                    FH_BEHAVIOUR(dribble_touch_under_pressure);
                     int qn = -1; Fixed64 qd = press_err_m_ * press_err_m_;
                     for (SlotIndex j = 0; j < players_.size(); ++j) {
                         if (players_[j].team == o.team || keeper_[j]) continue;
@@ -939,7 +943,6 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             return;   // tickFreeBall sees it over the line this same tick
         }
 
-        // [behaviour: dispossess_by_angle]
         // G5.259 (§8.365): a man within nick_m of the carrier gets a foot to it and takes it off him — no tackle, no
         // foul (StatsBomb's Dispossessed, 13.8 a team-match beside 20.3 tackle duels). Real carriers lose it off their
         // feet from the side and behind nearly as often as from the front (DFL, THE TACKLER'S ANGLE, §8.363); ours
@@ -947,6 +950,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // stands (in front = within 45 deg of the carrier's way to the goal he attacks / side / behind); rows
         // physics.steal.nick_{front,side,behind}_per_s (0 = off). Each man in range rolls; lower slot first.
         if (nick_on_ && !keeper_[*ball_.owner]) {
+            FH_BEHAVIOUR(dispossess_by_angle);
             const SlotIndex car = *ball_.owner;
             const Fixed64 ax = o.team == 0 ? Fixed64::one() : -Fixed64::one(), c45 = Fixed64::fromFraction(7071, 10000);
             for (SlotIndex i = 0; i < players_.size(); ++i) {
@@ -993,9 +997,10 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             }
         }
         if (contested) {
-            // [behaviour: steal_front_ticks] G5.260 trial (§8.366): a man square in front of a carrier who
+            // G5.260 trial (§8.366): a man square in front of a carrier who
             // takes him on is a tackle in real football, not a touch-tight steal; physics.steal.front_ticks
             // (0 = kStealTicks, as before) is how long touch-tight from the front takes it.
+            FH_BEHAVIOUR(steal_front_ticks);
             int need = kStealTicks;
             if (steal_front_ticks_ > 0) {
                 const PlayerState& oc = players_[*ball_.owner];
@@ -1100,12 +1105,12 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // by the man beside the blocker within a tick, and a loose touch (the bobble) off each body in the cluster
         // took 60% off its pace three times in 0.1 s. Keepers, set for the shot, still play it.
         if (!gk && block_unread_ticks_ > 0 && block_tick_ != kNoTick && clock_.tick() < block_tick_ + block_unread_ticks_) continue;
-        // [behaviour: tackle_recover_no_touch] G5.261 (§8.367): the two men in a won tackle are off balance — the
+        // G5.261 (§8.367): the two men in a won tackle are off balance — the
         // carrier dispossessed (kDispossessedRecovery), the tackler down in it (kTackleWinRecovery) — and neither gets
         // a foot to the ball it squirted until he is up. Ours took it back the next tick, 0.2-1.5 m from the tackle,
         // so a tackle by the line never went out (StatsBomb PL 15/16: <5 m off the touchline 50.5% out, ours 0-8%).
         // physics.tackle.recover_no_touch; no row = 0, they can (as before).
-        if (tackle_no_touch_ && players_[i].recovery_ticks > 0 && (players_[i].recovery_kind == 1 || players_[i].recovery_kind == 2)) continue;
+        if (tackle_no_touch_ && players_[i].recovery_ticks > 0 && (players_[i].recovery_kind == 1 || players_[i].recovery_kind == 2)) { FH_BEHAVIOUR(tackle_recover_no_touch); continue; }
         // G5.5 (§8.103): the man a pass is for, set for it, reaches out a leg.
         // G5.11 (§8.108): their ball in our box, a defender sticks a leg out.
         const bool box_def = box_reach_m_.raw > 0 && !gk && ball_.last_kicker < players_.size() &&

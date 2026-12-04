@@ -1,6 +1,7 @@
 // game/src/ai/Formation.cpp
 
 #include "ai/Formation.hpp"
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai {
 
@@ -35,8 +36,8 @@ Fixed64 clampFx(Fixed64 v, Fixed64 lo, Fixed64 hi) {
 
 }  // namespace
 
-// [behaviour: form_base_shape]
 std::vector<Vec2> formationBases(std::uint8_t n) {
+    FH_BEHAVIOUR(form_base_shape);
     switch (n) {
         case 11:  // 4-4-2 [GRF]-style role spread
             return {
@@ -76,9 +77,9 @@ FormationSpec builtinFormation(std::uint8_t n) {
     return spec;
 }
 
-// [behaviour: form_anchor_slide]
 Vec2 anchorFor(const Vec2& base, int attack_sign, const Vec3& ball,
                Fixed64 half_x, Fixed64 half_y, bool is_keeper) {
+    FH_BEHAVIOUR(form_anchor_slide);
     // Normalized → pitch metres, mirrored for the attack direction.
     const Fixed64 sign = attack_sign >= 0 ? Fixed64::one() : -Fixed64::one();
     Fixed64 x = base.x * half_x * sign;
@@ -88,8 +89,8 @@ Vec2 anchorFor(const Vec2& base, int attack_sign, const Vec3& ball,
     x += clampFx(ball.x * kShiftX, -kShiftCapX, kShiftCapX);
     y += clampFx(ball.y * kShiftY, -kShiftCapY, kShiftCapY);
 
-    // [behaviour: keeper_leash]
     if (is_keeper) {
+        FH_BEHAVIOUR(keeper_leash);
         // The keeper holds the goal line area regardless of the slide.
         const Fixed64 line = half_x * sign * Fixed64::fromFraction(-95, 100);
         const Fixed64 lo = (sign.raw > 0) ? line : line - kKeeperLeash;

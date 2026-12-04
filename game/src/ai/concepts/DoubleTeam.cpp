@@ -3,6 +3,7 @@
 #include "ai/concepts/DoubleTeam.hpp"
 
 #include "core/PlayerSkill.hpp"
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai::concepts {
 
@@ -18,8 +19,8 @@ void DoubleTeam::read(std::uint8_t team, const core::World& w, const std::vector
         w.isKeeper(*ball.owner)) { read_[team & 1] = r; return; }
     const int car = *ball.owner;
     const auto& cp = w.player(static_cast<core::SlotIndex>(car)).pos;
-    // [behaviour: dt_trap_on_touchline]
     // recognise: the line is a defender — he is within trap_m of it, and our presser is on him.
+    FH_BEHAVIOUR(dt_trap_on_touchline);
     const Fixed64 to_line = w.pitchHalfY() - math::fx_abs(cp.y);
     if (to_line > p_.trap_m) { read_[team & 1] = r; return; }
     const auto& pp = w.player(static_cast<core::SlotIndex>(presser)).pos;
@@ -38,9 +39,9 @@ void DoubleTeam::read(std::uint8_t team, const core::World& w, const std::vector
     if (r.second < 0) { read_[team & 1] = r; return; }
     // His spot: inside the carrier, toward the middle of the pitch, level with him.
     r.spot = Vec2{cp.x, cp.y.raw >= 0 ? cp.y - p_.inside_m : cp.y + p_.inside_m};
-    // [behaviour: dt_roll_per_spell]
     // choose: one roll a spell of the carrier's (the tick he got it), per side — the dial is the share trapped.
-    // [behaviour: press_plan_intensity]
+    FH_BEHAVIOUR(dt_roll_per_spell);
+    FH_BEHAVIOUR(press_plan_intensity);
     const Fixed64 share = p_.team_share[team & 1].raw > 0 ? p_.team_share[team & 1] : p_.share;   // his plan's own trap share
     if (share.raw > 0) {
         const Fixed64 u = (core::detNoise(match_seed, w.ownedAtTick(), static_cast<std::uint8_t>(car), static_cast<std::uint8_t>(124 + (team & 1))) + Fixed64::one()) *

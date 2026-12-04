@@ -3,6 +3,7 @@
 
 #include "ai/DefendingBlock.hpp"
 #include "ai/Possession.hpp"
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai {
 
@@ -62,30 +63,34 @@ class Pick final : public PlayerState {
 public:
     std::uint8_t id() const override { return 0xFE; }
     const char* name() const override { return "pick"; }
-    // [behaviour: pick_one_job_per_man]
     void execute(PlayerAgent& a, const PlayerCtx& c) const override {
+        FH_BEHAVIOUR(pick_one_job_per_man);
         const auto& ball = c.world.ball();
         const std::uint8_t team = c.team.team;
         const PlayerState* next;
         if (ball.owner && *ball.owner == a.slot) next = Possession::onBall();
-        // [behaviour: keeper_goes_for_loose_ball]
         // His team's man for the loose ball — a keeper too: the pass back to him,
         // the ball he's first to (else a pass to the keeper rolled into the net).
-        else if (c.block.chaser(team) == a.slot)
+        else if (c.block.chaser(team) == a.slot) {
+            FH_BEHAVIOUR(keeper_goes_for_loose_ball);
             next = (ball.pass_to == a.slot && c.world.lastTouchTeam() == team) ? Possession::receive() : DefendingBlock::chaseBall();
-        // [behaviour: recv_always_meets]
+        }
         // The pass is his (G5.98, §8.199): while it is loose he goes to meet it, first on
         // the race read or not — the defender has to win it. Before, only a ball in behind
         // (G5.27) or the team's chaser did; a man the race read put second held shape and
         // walked back to his spot as the ball rolled to where he had stood.
         else if (!ball.owner && ball.pass_to == a.slot && c.world.lastTouchTeam() == team &&
-                 c.world.outStage() == 0 && c.world.restartTeam() == 0xFF)
+                 c.world.outStage() == 0 && c.world.restartTeam() == 0xFF) {
+            FH_BEHAVIOUR(recv_always_meets);
             next = Possession::receive();
-        // [behaviour: keeper_claims_ball_in_his_box]
+        }
         // 12/01 (physics.keeper.claim): their ball dropping into his box — not a strike at goal — that he can take there no later
         // than their first man (+ claim_margin): he comes for it. The block's rule "their pass, their man first: nobody chases"
         // sent him back to set position 0.2 s before a lofted pass dropped 3 m behind him and rolled in (sim v real, 12/01).
-        else if (c.world.isKeeper(a.slot) && keeperClaims(a.slot, c)) next = DefendingBlock::chaseBall();
+        else if (c.world.isKeeper(a.slot) && keeperClaims(a.slot, c)) {
+            FH_BEHAVIOUR(keeper_claims_ball_in_his_box);
+            next = DefendingBlock::chaseBall();
+        }
         else if (c.world.isKeeper(a.slot)) next = Possession::keeper();
         else if (defendingPhase(a.read.phase()))   // his own read of who has the ball
             next = c.block.presser(team) == a.slot ? DefendingBlock::pressBall()

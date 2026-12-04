@@ -7,6 +7,7 @@
 #include "math/FixedMath.hpp"
 
 #include <algorithm>
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai {
 
@@ -34,9 +35,9 @@ Fixed64 runToward(const World& world, SlotIndex slot, const Vec2& at, Fixed64 t)
     return world.body(slot).reach(v0, p.max_speed, t);
 }
 
-// [behaviour: read_chance_quality]
 Fixed64 chanceQuality(const World& world, const std::vector<std::uint8_t>& team_of_slot,
                       SlotIndex shooter, const Vec2& goal) {
+    FH_BEHAVIOUR(read_chance_quality);
     const Fixed64 half_w = Fixed64::fromFraction(732, 200);
     const auto& me = world.player(shooter);
     const Vec2 s{me.pos.x, me.pos.y};
@@ -60,8 +61,8 @@ Fixed64 chanceQuality(const World& world, const std::vector<std::uint8_t>& team_
     return q;
 }
 
-// [behaviour: read_loft_lead]
 Loft loftTo(const core::BallFlight& flight, const core::PlayerState& mate, const Vec3& from, Fixed64 max_m, int level) {
+    FH_BEHAVIOUR(read_loft_lead);
     Vec2 at{mate.pos.x, mate.pos.y};
     Fixed64 d{};
     for (int k = 0; k < 3; ++k) {
@@ -131,8 +132,8 @@ const Reads::FlightRead& Reads::flightRead(const World& world) const {
     return f;
 }
 
-// [behaviour: read_race]
 void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
+    FH_BEHAVIOUR(read_race);
     const SlotIndex n = world.playerCount();
     f.tick.assign(n, -1);
     f.at.assign(n, Vec2{});
@@ -193,29 +194,28 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
             if (f.tick[i] >= 0) continue;
             if (i == rb.kicker && k < rb.lockout) continue;
             const auto& p = world.player(i);
-            // [behaviour: read_offside_leave_it]
             // A man in an offside position leaves it (the flag decides).
-            if (flag_team != 0xFF && p.team == flag_team && ((flagged >> (i & 31)) & 1u)) continue;
+            if (flag_team != 0xFF && p.team == flag_team && ((flagged >> (i & 31)) & 1u)) { FH_BEHAVIOUR(read_offside_leave_it); continue; }
             const bool gk = world.isKeeper(i);
-            // [behaviour: read_header_point]
             // G5.11 (§8.108): an outfielder reads the HEAD-height point of a
             // ball coming down too (World::aerialWinner's window: min_z up to
             // his head, within the aerial radius, any speed) — reading only to
             // his chest sent every man to where a cross had already dropped
             // past heading, and none was ever headed (real: 25% of high
             // crosses end in a defender's headed clearance). No row = off.
+            FH_BEHAVIOUR(read_header_point);
             const bool header = read_header_ && !gk && vel.z.raw < 0 && pos.z > core::kOutfieldReachZ &&
                                 pos.z >= aerial_min_z_ && pos.z <= world.body(i).headReach();
             if (!header && pos.z > (gk ? world.keeperReachZ() : core::kOutfieldReachZ)) continue;   // G4.94 (12/01: his hands' height)
             const Fixed64 cap = gk ? core::kCaptureMaxSpeed + core::kKeeperHandsBonus : core::kCaptureMaxSpeed;
             if (!header && sp2 > cap * cap) continue;
-            // [behaviour: read_own_touch_pace]
             // Our own ball (G4.85): he takes it where it has come down to a
             // pace his first touch can hold — a man knows his touch. Met
             // early and hot it came off him (traced: 53 bad touches a match
             // at 15 m/s+ on passes meant for him once the read stopped
             // re-charging the reaction).
             if (!header && !gk && p.team == rb.ours) {
+                FH_BEHAVIOUR(read_own_touch_pace);
                 const std::int32_t c = world.skillOf(i).control_speed_mps;
                 const Fixed64 cs = core::controlSpeedAt(Fixed64::fromInt(c), pos.z);   // G4.94
                 if (c > 0 && sp2 > cs * cs) continue;
@@ -248,8 +248,8 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
 
 namespace { constexpr int kInLineSoonTicks = 15; }   // G5.98: 0.5 s — a ball this near he meets on time, not early
 
-// [behaviour: read_get_in_line]
 bool Reads::getInLine(SlotIndex slot, const World& world, Vec2& at) const {
+    FH_BEHAVIOUR(read_get_in_line);
     const Fixed64 early = early_s_;
     if (early.raw <= 0) return false;
     const auto& b = world.ball();
@@ -301,9 +301,9 @@ bool Reads::getInLine(SlotIndex slot, const World& world, Vec2& at) const {
     return false;
 }
 
-// [behaviour: read_pass_safe]
 bool Reads::passSafe(const World& world, SlotIndex passer, const Vec2& from, const Vec2& to,
                      Fixed64 speed, Fixed64 reach) const {
+    FH_BEHAVIOUR(read_pass_safe);
     const Vec2 ab{to.x - from.x, to.y - from.y};
     const Fixed64 len = math::length(ab);
     if (len.raw == 0) return true;

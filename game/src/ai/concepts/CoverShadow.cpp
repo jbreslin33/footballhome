@@ -3,6 +3,7 @@
 #include "ai/concepts/CoverShadow.hpp"
 
 #include <algorithm>
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai::concepts {
 
@@ -34,8 +35,8 @@ void CoverShadows::read(std::uint8_t team, const core::World& w, const std::vect
     const Vec2 ball{w.ball().pos.x, w.ball().pos.y};
     const int on_ball = w.ball().owner ? static_cast<int>(*w.ball().owner) : -1;
 
-    // [behaviour: cs_hidden_behind_him]
     for (int u = 0; u < n; ++u) {
+        FH_BEHAVIOUR(cs_hidden_behind_him);
         if (team_of_slot[u] != team) continue;
         std::uint32_t mask = 0;
         if (!w.isKeeper(static_cast<core::SlotIndex>(u)))
@@ -46,9 +47,9 @@ void CoverShadows::read(std::uint8_t team, const core::World& w, const std::vect
         hidden_[u] = mask;
     }
 
-    // [behaviour: cs_pick_nearest_receiver]
     // Which pass the man closing the ball down should block: the nearest of the carrier's
     // mates who is level with him or nearer our goal. Ties fall to the lower slot.
+    FH_BEHAVIOUR(cs_pick_nearest_receiver);
     int screen = -1;
     if (on_ball >= 0 && team_of_slot[on_ball] != team) {
         const Vec2 c = at(on_ball);

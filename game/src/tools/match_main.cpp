@@ -42,6 +42,8 @@
 #include <string>
 #include <vector>
 
+#include "taxonomy/Behaviour.hpp"
+
 using namespace fh::game;
 
 namespace {
@@ -6263,6 +6265,12 @@ int main(int argc, char** argv) {
             std::fprintf(f, "  }\n}\n");
             std::fclose(f);
         }
+    }
+    // 12/03 (game-brains.md §10c slice 1): how often each engine behaviour fired in these matches — FH_BEHAVIOUR
+    // markers' counts, zeros included. scripts/taxonomy/load_hits.py stores them for the taxonomy map.
+    if (const char* hp = std::getenv("GAME_HITS_OUT")) {
+        if (tax::writeHitsJson(hp, ticks * matches, matches)) std::printf("behaviour hits: %s\n", hp);
+        else std::fprintf(stderr, "behaviour hits: could not write %s\n", hp);
     }
     return 0;
 }

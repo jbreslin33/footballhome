@@ -1,6 +1,7 @@
 // game/src/ai/concepts/Marking.cpp — see Marking.hpp.
 
 #include "ai/concepts/Marking.hpp"
+#include "taxonomy/Behaviour.hpp"
 
 namespace fh::game::ai::concepts {
 
@@ -18,8 +19,8 @@ Fixed64 mix(Fixed64 a, Fixed64 b, Fixed64 t) { return a + (b - a) * math::fx_cla
 }  // namespace
 
 // EYES. Where he looks this tick, and so what he can see.
-// [behaviour: eyes_both]
 Eyes MarkingMind::look(const core::World& w, core::SlotIndex slot, Vec2& gaze) {
+    FH_BEHAVIOUR(eyes_both);
     const Vec2 me = v2(w.player(slot).pos);
     const Vec2 to_ball = unit(v2(w.ball().pos) - me), to_man = unit(v2(w.player(man_).pos) - me);
     // Ball and man both in front of one stance: open up, see both (the bisector).
@@ -29,10 +30,10 @@ Eyes MarkingMind::look(const core::World& w, core::SlotIndex slot, Vec2& gaze) {
         return Eyes::Both;
     }
     // He cannot see both: the ball, with a look over the shoulder at his man on a rhythm.
-    // [behaviour: eyes_man]
+    FH_BEHAVIOUR(eyes_man);
     const auto phase = static_cast<std::int32_t>((w.tickCount() + slot * 7u) % static_cast<std::uint64_t>(p_.scan_every));
     if (phase < p_.scan_for) { gaze = to_man; return Eyes::Man; }
-    // [behaviour: eyes_ball]
+    FH_BEHAVIOUR(eyes_ball);
     gaze = to_ball;
     return Eyes::Ball;
 }
@@ -58,8 +59,8 @@ void MarkingMind::see(const core::World& w, core::SlotIndex slot, Fixed64 sg, Ma
 
 // Where to stand on his man: goal-side, round to the ball's side and tighter the nearer the
 // ball is; tighter again near our own goal.
-// [behaviour: mark_position]
 Vec2 MarkingMind::spot(Vec2 goal) const {
+    FH_BEHAVIOUR(mark_position);
     const Vec2 m = mem_.man.pos;
     const Vec2 to_goal = unit(goal - m), to_ball = unit(mem_.ball.pos - m);
     const Fixed64 ball_d = math::length(mem_.ball.pos - m);
@@ -121,24 +122,17 @@ MarkView MarkingMind::think(const core::World& w, core::SlotIndex slot, Fixed64 
     // Execute.
     const Vec2 to_goal = unit(goal - m);
     switch (step_) {
-        // [behaviour: mark_pick_up]
-        case MarkStep::PickUp: out.target = ideal; out.full_pace = true; break;
+        case MarkStep::PickUp: FH_BEHAVIOUR(mark_pick_up); out.target = ideal; out.full_pace = true; break;
         case MarkStep::Position: out.target = ideal; break;
-        // [behaviour: mark_track_runner]
-        case MarkStep::TrackRunner: out.target = m + mem_.man.vel * p_.lead_s + to_goal * Fixed64::one(); out.full_pace = true; break;
-        // [behaviour: mark_follow_dropper]
-        case MarkStep::FollowDropper: out.target = m + to_goal * p_.tight_near; out.full_pace = true; break;
-        // [behaviour: mark_pass_on]
-        case MarkStep::PassOn: out.target = home_; break;
-        // [behaviour: mark_jump_pass]
-        case MarkStep::JumpPass: out.target = m + to_goal * p_.noturn_m; out.full_pace = true; break;
-        // [behaviour: mark_no_turn]
-        case MarkStep::NoTurn: out.target = m + to_goal * p_.noturn_m; break;
-        // [behaviour: mark_contain]
-        case MarkStep::Contain: out.target = m + to_goal * p_.contain_m; break;
+        case MarkStep::TrackRunner: FH_BEHAVIOUR(mark_track_runner); out.target = m + mem_.man.vel * p_.lead_s + to_goal * Fixed64::one(); out.full_pace = true; break;
+        case MarkStep::FollowDropper: FH_BEHAVIOUR(mark_follow_dropper); out.target = m + to_goal * p_.tight_near; out.full_pace = true; break;
+        case MarkStep::PassOn: FH_BEHAVIOUR(mark_pass_on); out.target = home_; break;
+        case MarkStep::JumpPass: FH_BEHAVIOUR(mark_jump_pass); out.target = m + to_goal * p_.noturn_m; out.full_pace = true; break;
+        case MarkStep::NoTurn: FH_BEHAVIOUR(mark_no_turn); out.target = m + to_goal * p_.noturn_m; break;
+        case MarkStep::Contain: FH_BEHAVIOUR(mark_contain); out.target = m + to_goal * p_.contain_m; break;
     }
-    // [behaviour: mark_kind_man]
-    // [behaviour: mark_kind_zonal]
+    FH_BEHAVIOUR(mark_kind_man);
+    FH_BEHAVIOUR(mark_kind_zonal);
     out.face = gaze_;
     return out;
 }

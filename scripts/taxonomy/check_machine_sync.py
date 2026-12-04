@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/taxonomy/check_machine_sync.py — the engine's machines/states and the database agree.
 
-The sibling check_engine_sync.py holds game/src/ai/behaviours.list against
+The sibling check_engine_sync.py holds the generated taxonomy header (FH_BEHAVIOUR codes) against
 game_engine_behaviours. Machines and their states were never brought under that
 contract, so game_machines / game_machine_states drifted from the engine unchecked.
 

@@ -1,46 +1,40 @@
 #!/usr/bin/env bash
 #
-# scripts/check_behaviours.sh — the engine's behaviours and src/ai/behaviours.list agree.
+# scripts/check_behaviours.sh — every engine behaviour the taxonomy has is marked in the code.
 #
-# Every `// [behaviour: <code>]` tag in src/ names a code listed in src/ai/behaviours.list,
-# and every code listed there (not marked "pending") is tagged at least once. One line per
-# code. See the list's own header for why (the taxonomy and the engine are one system).
+# Since 12/03 (game-brains.md §10c slice 1) a behaviour is code, not a comment: FH_BEHAVIOUR(<code>) where it happens
+# (src/taxonomy/Behaviour.hpp), and <code> must be a tax::Beh, generated from the game_engine_behaviours rows into
+# src/taxonomy/Taxonomy.gen.hpp by scripts/taxonomy/gen_taxonomy.py. A marker with no row does not compile; this
+# script catches the other way round — a row (so a generated Beh) that no FH_BEHAVIOUR uses: the behaviour was
+# removed (retire its row by migration and regenerate) or its marker was lost. And no old `// [behaviour:]` tags.
 #
-# Exits 0 (clean) or 1 (violation). Runs in the image build, beside check_no_floats.sh.
+# Exits 0 (clean) or 1 (violation). Runs in the image build, beside check_no_floats.sh. The header against the
+# database is checked on the host, where the DB is: `make game-deploy` runs gen_taxonomy.py --check first.
 
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-LIST=src/ai/behaviours.list
+GEN=src/taxonomy/Taxonomy.gen.hpp
 fail=0
 
-listed=$(grep -vE '^\s*(#|$)' "$LIST" | awk '{print $1}' | sort)
-pending=$(grep -vE '^\s*(#|$)' "$LIST" | awk '$2=="pending"{print $1}' | sort)
-tagged=$(grep -RhoE '//\s*\[behaviour:\s*[a-z0-9_]+\]' --include='*.cpp' --include='*.hpp' src \
-           | sed -E 's/.*\[behaviour:\s*([a-z0-9_]+)\]/\1/' | sort -u)
+rows=$(sed -n '/^enum class Beh /,/^};/p' "$GEN" | grep -oE '^\s+[a-z][a-z0-9_]*,' | tr -d ' ,' | sort -u)
+marked=$(grep -RhoE 'FH_BEHAVIOUR\(\s*[a-z0-9_]+\s*\)' --include='*.cpp' --include='*.hpp' src \
+           | sed -E 's/FH_BEHAVIOUR\(\s*([a-z0-9_]+)\s*\)/\1/' | grep -vx code | sort -u)
 
-dups=$(printf '%s\n' "$listed" | uniq -d)
-if [[ -n "$dups" ]]; then echo "ERROR: listed twice in $LIST:" >&2; echo "$dups" >&2; fail=1; fi
-
-unknown=$(comm -23 <(printf '%s\n' "$tagged") <(printf '%s\n' "$listed" | sort -u))
-if [[ -n "$unknown" ]]; then
-    echo "ERROR: tagged in the source but not in $LIST (add the line AND its game_engine_behaviours row):" >&2
-    echo "$unknown" >&2; fail=1
+unmarked=$(comm -23 <(printf '%s\n' "$rows") <(printf '%s\n' "$marked"))
+if [[ -n "$unmarked" ]]; then
+    echo "ERROR: behaviours with a database row but no FH_BEHAVIOUR in src/ (removed? retire the row by migration and" >&2
+    echo "       regenerate with scripts/taxonomy/gen_taxonomy.py — or restore the marker):" >&2
+    echo "$unmarked" >&2; fail=1
 fi
 
-missing=$(comm -23 <(comm -23 <(printf '%s\n' "$listed" | sort -u) <(printf '%s\n' "$pending")) <(printf '%s\n' "$tagged"))
-if [[ -n "$missing" ]]; then
-    echo "ERROR: in $LIST but tagged nowhere in src/ (the behaviour was removed — delete its line and retire its row — or its tag was lost):" >&2
-    echo "$missing" >&2; fail=1
-fi
-
-stale=$(comm -12 <(printf '%s\n' "$pending") <(printf '%s\n' "$tagged"))
-if [[ -n "$stale" ]]; then
-    echo "ERROR: marked pending in $LIST but tagged in the source — drop the word 'pending':" >&2
-    echo "$stale" >&2; fail=1
+old=$(grep -RnE '//\s*\[behaviour:' --include='*.cpp' --include='*.hpp' src | grep -v '^src/taxonomy/' || true)
+if [[ -n "$old" ]]; then
+    echo "ERROR: old comment tags — use FH_BEHAVIOUR(<code>) where the behaviour happens:" >&2
+    echo "$old" >&2; fail=1
 fi
 
 if [[ $fail -eq 0 ]]; then
-    echo "check_behaviours.sh: OK ($(printf '%s\n' "$tagged" | grep -c .) tagged, $(printf '%s\n' "$pending" | grep -c . || true) pending)"
+    echo "check_behaviours.sh: OK ($(printf '%s\n' "$marked" | grep -c .) behaviours marked in the code, all with rows)"
 fi
 exit $fail
