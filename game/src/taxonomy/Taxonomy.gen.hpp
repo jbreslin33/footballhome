@@ -738,7 +738,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 248. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 249. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -832,6 +832,7 @@ enum class Beh : std::uint16_t {
     mark_kind_zonal,
     mark_no_turn,
     mark_pass_on,
+    mark_pick_own,
     mark_pick_up,
     mark_pickup_in_zone,
     mark_position,
@@ -989,7 +990,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 248;
+inline constexpr int kBehCount = 249;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1085,6 +1086,7 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"mark_kind_zonal", 189, "zonal-marking", "concept"},
     {"mark_no_turn", 168, "defend-your-man", "concept"},
     {"mark_pass_on", 160, "direct-opponent", "concept"},
+    {"mark_pick_own", 189, "zonal-marking", "concept"},
     {"mark_pick_up", 50, "find-your-man", "concept"},
     {"mark_pickup_in_zone", 189, "zonal-marking", "concept"},
     {"mark_position", 158, "mark-position", "concept"},

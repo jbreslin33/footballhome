@@ -87,7 +87,7 @@ struct Stats {
     long rw_n[5] = {}, rw_back[5] = {}, rw_dead[5] = {}, rw_kn[3] = {}, rw_kb[3] = {}, rw_n1[5] = {}, rw_b1[5] = {}; std::vector<double> rw_dL, rw_dW, rw_kdL[3], rw_kdW[3], rw_d1[5];
     // Shots (G5.23): by distance band; how each ended (first thing after it).
     long shots[2] = {}, shot_band[4] = {}, shot_out[5] = {}, band_goal[4] = {};
-    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {};   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
+    long sbk[2][5] = {}; long np_k[2][5] = {}, np_dk[2][7][2] = {}, np_dg[2][7][2] = {}, np_rz[3][7] = {}; long lgs_n[4] = {}, lgs_k[4][5] = {}, lgs_le1[4][5] = {}; double lgs_g[4][5] = {}; long lr_cnt = 0, lr_n[6] = {}, lr_g[6] = {}; std::vector<double> tr_t[4]; long tr_none[4] = {}, tr_skip[4] = {}, tr_loss = 0; long trr_n[6][2] = {}, trr_none[6][2] = {}, trr_w1[6][2] = {}; long md_n[2] = {}, md_dbl[2] = {}, md_free[2] = {};   /* 12/04 MARK OVERLAP */   // §8.371 TURN REACTION (+ 12/04 by role, ahead / behind the ball)
  std::vector<double> lr_m[6], lr_y[6], lr_b[6], lr_bm, lr_by;   // §8.315 LOSS ROLES   // §8.314 LOSS THEN GOAL-SIDE   // §8.312 NO-PASS shots by goal-side 0-1 / 2+: rebound / off their clearance / off a deflection-block-keeper / regain <5 s / other   // §8.310 shots by aim (on / off target) ending: a defender's touch at <0.3 / 0.3-1 / 1-2 / 2+ s after the strike, out untouched
     long fr_n[4][4] = {}, fr_c[4][4] = {};   // §8.295 FOOT RELEASES by zone (own box / own third / mid / their third) x nearest opponent (<1.2 / 1.2-3 / 3-6 / 6+), clears
     long pwz_n[3] = {}, pwz_q[3] = {}, pwz_g[3] = {}; long pwz_k[2][6] = {};
@@ -3674,6 +3674,24 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        {   // 12/04 MARK OVERLAP (benchmarks_tracking_markdup.py): attackers within 35 m of the defending line, 15 m+ from the
+            // ball — 2+ defending outfielders within 3 m (doubled), none within 5 m (free)
+            for (const auto& f : fl_f) {
+                const int att = f.a, dfn = att ^ 1; const double gx = dfn == 0 ? -hx : hx;
+                for (std::uint8_t j = 0; j < N && j < 32; ++j) {
+                    if (W.player(j).team != att || W.isKeeper(j)) continue;
+                    const double off = std::fabs(gx - f.x[j]);
+                    if (off >= 35 || std::hypot(f.x[j] - f.bx, f.y[j] - f.by) < 15) continue;
+                    const int z = off < 18 ? 0 : 1; int n3 = 0; bool n5 = false;
+                    for (std::uint8_t q = 0; q < N && q < 32; ++q) {
+                        if (W.player(q).team != dfn || W.isKeeper(q)) continue;
+                        const double d = std::hypot(f.x[q] - f.x[j], f.y[q] - f.y[j]);
+                        n3 += d <= 3; n5 = n5 || d <= 5;
+                    }
+                    ++S.md_n[z]; S.md_dbl[z] += n3 >= 2; S.md_free[z] += !n5;
+                }
+            }
+        }
         static const bool turn_diag = std::getenv("GAME_TURN_DIAG") != nullptr;
         {   // §8.371 TURN REACTION (benchmarks_tracking_turnreact.py): a loss (the possession side changes between two
             // contiguous 5 Hz samples); each outfielder of the loser not already going home (<= 0.5 m/s toward his own
@@ -4439,6 +4457,8 @@ int main(int argc, char** argv) {
                     std::printf("\n     %s median %.1f s (%.1f) p25 %.1f p75 %.1f | within 1 s %.0f%% (%.0f), 2 s %.0f%% (%.0f), not in 5 s %.0f%% (%.0f) | n %.0f",
                                 bn[b], qq(S.tr_t[b], 0.5), rmed[b], qq(S.tr_t[b], 0.25), qq(S.tr_t[b], 0.75), 100 * w1 / n, rw1[b], 100 * w2 / n, rw2[b], 100 * S.tr_none[b] / n, rno[b], n);
                 }
+                std::printf("\n   MARK OVERLAP (attackers 15 m+ from the ball; real DFL benchmarks_tracking_markdup.py in brackets): 0-18 m doubled %.1f%% (15.4), free %.1f%% (21.5) | 18-35 m doubled %.1f%% (1.0), free %.1f%% (44.3)",
+                            100.0 * S.md_dbl[0] / std::max(1L, S.md_n[0]), 100.0 * S.md_free[0] / std::max(1L, S.md_n[0]), 100.0 * S.md_dbl[1] / std::max(1L, S.md_n[1]), 100.0 * S.md_free[1] / std::max(1L, S.md_n[1]));
                 // 12/04 by role (real: benchmarks_tracking_turnreact_roles.py, DFL PlayingPosition; HL/HR wing-backs left out)
                 static const double rn[6][2] = {{14, 45}, {15, 38}, {14, 44}, {32, 50}, {20, 42}, {43, 59}}, r1[6][2] = {{25, 7}, {23, 10}, {24, 7}, {15, 6}, {14, 7}, {6, 5}};
                 std::printf("\n     by role — not in 5 s %% / within 1 s %% (real), ahead of the ball | goal-side of it:");

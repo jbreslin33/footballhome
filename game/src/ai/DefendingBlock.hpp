@@ -36,6 +36,8 @@ struct BlockParams {
     // level with him again. physics.recover.stay_up_<role>, stay_up_s; no row = 0 = he goes back to the block.
     math::Fixed64 stay_up[kRoleCount]{};
     std::uint32_t stay_up_ticks = 150;
+    bool mark_own = false;                    // 12/04 slice 3: physics.mark.own — his copy of his job (each man picks alone)
+    math::Fixed64 mark_own_margin{};          // physics.mark.own_margin_m — a mate this much nearer to an attacker "has him"
     // G5.38 (§8.138): how much of his formation width he keeps, by role and the
     // ball's band — the real settled pair's gap over the standard formation gap.
     math::Fixed64 width[kRoleCount][kBandCount]{};

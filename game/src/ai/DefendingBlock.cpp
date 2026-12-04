@@ -385,6 +385,8 @@ void BlockParams::configure(const core::ModelParams& p) {
         }
     }
     mark_mind = p.fixed("physics.mark.mind", 0).raw > 0;   // the marking mind — no row = off
+    mark_own = p.fixed("physics.mark.own", 0).raw > 0;                 // 12/04 slice 3: each man picks his own man (0 = the team's greedy)
+    mark_own_margin = p.fixed("physics.mark.own_margin_m", 1000);    // ... a mate this much nearer to him "has him"
     press_hold = p.fixed("physics.pressdist.hold", 0);     // stay in pressing distance — no row = 0 = read only
     shadow_press = p.fixed("physics.shadow.press", 0);     // press on the cover shadow — no row = 0 = read only
     double_team.share = p.fixed("physics.press.double_team", 0);   // double-team — no row = 0 = read only
@@ -729,6 +731,32 @@ void DefendingBlock::assignMarks(std::uint8_t team, const core::World& world, co
             const Fixed64 real = math::length(Vec2{ap.x - dp.x, ap.y - dp.y});
             pairs.push_back({prev[d] == a ? real - params_.switch_m : real, d, a});
         }
+    }
+    if (params_.mark_own) {
+        // 12/04 slice 3, HIS copy of his job (game/CONCEPTS.md "The player's brain" slice 3): each man picks alone, from
+        // what he can see — never the others' picks. An attacker a mate stands own_margin_m nearer to looks taken ("he has
+        // him"); of the rest, his nearest (his own man kept: -switch_m). Two who both think they have him, or each thinking
+        // the other has, leave a duplicate or a gap — as on a real pitch. physics.mark.own; 0 = the team's greedy below.
+        FH_BEHAVIOUR(mark_pick_own);
+        bool elig[32] = {};
+        for (const auto& pr : pairs) elig[pr.d] = true;
+        for (const auto& pr : pairs) {
+            const auto& ap = world.player(static_cast<std::uint8_t>(pr.a)).pos;
+            const auto& dp = world.player(static_cast<std::uint8_t>(pr.d)).pos;
+            const Fixed64 mine = math::length(Vec2{ap.x - dp.x, ap.y - dp.y});
+            bool his = false;
+            for (int m = 0; m < 32 && !his; ++m) {
+                if (!elig[m] || m == pr.d) continue;
+                const auto& mp = world.player(static_cast<std::uint8_t>(m)).pos;
+                his = math::length(Vec2{ap.x - mp.x, ap.y - mp.y}) + params_.mark_own_margin < mine;
+            }
+            if (his) continue;
+            if (mk[pr.d] < 0) { mk[pr.d] = pr.a; continue; }
+            // keep the cheaper (pairs carry his cost: real distance, his own man -switch_m)
+            for (const auto& q : pairs)
+                if (q.d == pr.d && q.a == mk[pr.d]) { if (pr.cost < q.cost || (pr.cost == q.cost && pr.a < q.a)) mk[pr.d] = pr.a; break; }
+        }
+        return;
     }
     std::sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y) { return x.cost.raw != y.cost.raw ? x.cost.raw < y.cost.raw : (x.d != y.d ? x.d < y.d : x.a < y.a); });
     bool taken[32] = {};

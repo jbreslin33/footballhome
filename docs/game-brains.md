@@ -485,6 +485,13 @@ know a human's plan). First cut shipped 12/03: 🎮 TAKE OVER on the game page (
    concept) — every engine piece whose concept he lacks leaves his book: Marking (zonal-marking 189), DoubleTeam (12);
    Press stays the block's close-down rule (190, nobody sent). So a belief like "defending is the back four's job" now
    reaches every piece it names that the engine has. Test: pieces_book_from_missing_rows.
+   **12/04 (mig 5367): his copy of his marking job — measured, kept OFF.** `physics.mark.own` = 1: each man picks his own
+   man alone (a mate own_margin_m nearer "has him"; else his nearest, his own kept), never the others' picks. New harness
+   line MARK OVERLAP v DFL (`benchmarks_tracking_markdup.py`: attackers 15 m+ from the ball, 2+ defenders within 3 m =
+   doubled, none within 5 m = free): real box 15.4 % doubled / 21.5 % free, 18-35 m 1.0 / 44.3. Engine 4×90: team greedy
+   7.1 / 28.4, own pick 6.1 / 29.3; 18-35 m 2.7-2.9 / 43 both. Own pick does open gaps (marked share in the box 73 → 61 %)
+   but the missing box doubling is not assignment duplicates — it is men converging on a dangerous runner (cover, the
+   second defender), a piece neither pick has. That is the next defending piece to write.
 4. **Techniques** — the execution layer, 20 → what StatsBomb can measure.
 5. **Influence** — game models / styles choose and tune pieces (Simeone's 95 patterns first); the live coach (§4).
 6. **Attack, set pieces, calls** in the same pattern.
