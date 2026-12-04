@@ -1912,10 +1912,10 @@ class SocialPostCard {
       <div ${t.removeId != null ? `data-lineup-remove-starter="${this.escapeHtml(String(t.removeId))}" title="Move ${this.escapeHtml(t.name)}" ` : t.benchMoveId != null ? `data-lineup-remove-bench="${this.escapeHtml(String(t.benchMoveId))}" title="Move ${this.escapeHtml(t.name)}" ` : this._fillAttr(t)}style="flex:1 1 0;min-width:0;max-width:${n >= 5 ? 100 : n === 4 ? 112 : 132}px;${extra}display:flex;flex-direction:column;align-items:stretch;gap:2px;box-sizing:border-box;padding:4px 4px 5px;border-radius:8px;border:2px solid ${c};background:rgba(0,20,60,0.55);${t.removeId != null || t.benchMoveId != null || t.fillPosId != null ? 'cursor:pointer;' : ''}">
         <div style="display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;">
           ${String(t.number == null ? '' : t.number) !== '' ? `<span style="flex:0 0 auto;min-width:20px;height:20px;padding:0 3px;box-sizing:border-box;border-radius:5px;background:${t.name ? '#1d4ed8' : 'rgba(255,255,255,0.3)'};color:#facc15;font-weight:800;font-size:13px;line-height:20px;text-align:center;">${this.escapeHtml(String(t.number))}</span>` : ''}
-          <span style="font-size:${Math.min(nameSize, 13)}px;font-weight:800;line-height:1.1;color:#fff;overflow-wrap:anywhere;min-width:0;${t.boxColor ? `color:${c};` : (t.name && t.nameStyle ? t.nameStyle : '')}">${t.name ? this.escapeHtml(this._cardName(t.name, t.lastName)) : '—'}</span>
+          <span style="font-size:${t.name ? this._nameFit(this._cardName(t.name, t.lastName), this._slotW(t, n, true) - 12 - (String(t.number == null ? '' : t.number) !== '' ? 24 : 0), Math.min(nameSize, 13), 800) : Math.min(nameSize, 13)}px;font-weight:800;line-height:1.1;color:#fff;white-space:nowrap;min-width:0;${t.boxColor ? `color:${c};` : (t.name && t.nameStyle ? t.nameStyle : '')}">${t.name ? this.escapeHtml(this._cardName(t.name, t.lastName)) : '—'}</span>
         </div>
         ${t.noteHtml || ''}
-        ${(t.subs || []).map((sub, k) => `<div ${sub.moveId != null ? `data-lineup-remove-bench="${this.escapeHtml(String(sub.moveId))}" title="Move ${this.escapeHtml(sub.name)}" ` : this._tapAttr(sub.tapPersonId)}style="font-size:${nameSize - 4}px;font-weight:700;line-height:1.1;text-align:center;overflow-wrap:anywhere;margin-top:2px;padding-top:2px;border-top:1px solid rgba(255,255,255,0.2);${sub.style || ''}color:${split && k === 0 ? '#fdba74' : 'rgba(255,255,255,0.85)'};${sub.moveId != null ? 'cursor:pointer;' : ''}"><span style="opacity:0.7;font-size:0.85em;">${k + 2}</span> ${this.escapeHtml(this._cardName(sub.name, sub.lastName))}</div>${sub.noteHtml || ''}`).join('')}
+        ${(t.subs || []).map((sub, k) => `<div ${sub.moveId != null ? `data-lineup-remove-bench="${this.escapeHtml(String(sub.moveId))}" title="Move ${this.escapeHtml(sub.name)}" ` : this._tapAttr(sub.tapPersonId)}style="font-size:${this._nameFit(this._cardName(sub.name, sub.lastName), this._slotW(t, n, true) - 12 - (nameSize - 4), nameSize - 4, 700)}px;font-weight:700;line-height:1.1;text-align:center;white-space:nowrap;margin-top:2px;padding-top:2px;border-top:1px solid rgba(255,255,255,0.2);${sub.style || ''}color:${split && k === 0 ? '#fdba74' : 'rgba(255,255,255,0.85)'};${sub.moveId != null ? 'cursor:pointer;' : ''}"><span style="opacity:0.7;font-size:0.85em;">${k + 2}</span> ${this.escapeHtml(this._cardName(sub.name, sub.lastName))}</div>${sub.noteHtml || ''}`).join('')}
         ${t.badgeHtml || ''}
       </div>`;
     };
@@ -1924,9 +1924,9 @@ class SocialPostCard {
       : boxes ? box(t, n, extra) : `
       <div ${t.removeId != null ? `data-lineup-remove-starter="${this.escapeHtml(String(t.removeId))}" title="Move ${this.escapeHtml(t.name)}" ` : this._fillAttr(t)}style="flex:1 1 0;min-width:0;max-width:${n >= 5 ? 96 : n === 4 ? 100 : 128}px;${extra}display:flex;flex-direction:column;align-items:center;gap:3px;${t.removeId != null || t.fillPosId != null ? 'cursor:pointer;' : ''}">
         <div style="width:${chip}px;height:${chip}px;border-radius:50%;border:2px solid #fff;box-sizing:border-box;background:${t.name ? '#1d4ed8' : 'rgba(255,255,255,0.3)'};color:${t.name ? '#facc15' : '#fff'};font-weight:800;font-size:${tall ? 17 : 22}px;line-height:${chip - 4}px;text-align:center;">${this.escapeHtml(String(t.number))}</div>
-        <div style="font-size:${nameSize}px;font-weight:700;line-height:1.12;color:#fff;text-align:center;overflow-wrap:anywhere;max-width:100%;${t.name && t.nameStyle ? t.nameStyle : ''}">${t.name ? this.escapeHtml(this._cardName(t.name, t.lastName)) : '—'}</div>
+        <div style="font-size:${t.name ? this._nameFit(this._cardName(t.name, t.lastName), this._slotW(t, n, false), nameSize, 700) : nameSize}px;font-weight:700;line-height:1.12;color:#fff;text-align:center;white-space:nowrap;max-width:100%;${t.name && t.nameStyle ? t.nameStyle : ''}">${t.name ? this.escapeHtml(this._cardName(t.name, t.lastName)) : '—'}</div>
         ${t.noteHtml || ''}
-        ${(t.subs || []).map((sub, k) => `<div ${sub.moveId != null ? `data-lineup-remove-bench="${this.escapeHtml(String(sub.moveId))}" title="Move ${this.escapeHtml(sub.name)}" ` : this._tapAttr(sub.tapPersonId)}style="font-size:${nameSize - 3}px;font-weight:700;line-height:1.1;text-align:center;overflow-wrap:anywhere;max-width:100%;${sub.style || ''}color:${split && k === 0 ? '#fdba74' : 'rgba(255,255,255,0.8)'};${sub.moveId != null ? 'cursor:pointer;' : ''}"><span style="opacity:0.7;font-size:0.85em;">${k + 2}</span> ${this.escapeHtml(this._cardName(sub.name, sub.lastName))}</div>${sub.noteHtml || ''}`).join('')}
+        ${(t.subs || []).map((sub, k) => `<div ${sub.moveId != null ? `data-lineup-remove-bench="${this.escapeHtml(String(sub.moveId))}" title="Move ${this.escapeHtml(sub.name)}" ` : this._tapAttr(sub.tapPersonId)}style="font-size:${this._nameFit(this._cardName(sub.name, sub.lastName), this._slotW(t, n, false) - (nameSize - 3), nameSize - 3, 700)}px;font-weight:700;line-height:1.1;text-align:center;white-space:nowrap;max-width:100%;${sub.style || ''}color:${split && k === 0 ? '#fdba74' : 'rgba(255,255,255,0.8)'};${sub.moveId != null ? 'cursor:pointer;' : ''}"><span style="opacity:0.7;font-size:0.85em;">${k + 2}</span> ${this.escapeHtml(this._cardName(sub.name, sub.lastName))}</div>${sub.noteHtml || ''}`).join('')}
         ${t.badgeHtml || ''}
       </div>`;
     const line = '<div style="flex:1;height:2px;background:rgba(255,255,255,0.35);"></div>';
@@ -2008,6 +2008,27 @@ class SocialPostCard {
     `;
   }
 
+  // Names on the card never split onto two lines (owner 12/04 "dont split on 2
+  // lines. adjust the format elsewhere"): a name too wide for its chip gets a
+  // smaller font, just enough to fit, measured at the card's own font; 9px floor.
+  _nameFit(text, width, size, weight) {
+    if (typeof document === 'undefined' || !document.createElement || !text) return size;
+    const ctx = SocialPostCard._nameCtx || (SocialPostCard._nameCtx = document.createElement('canvas').getContext('2d'));
+    if (!ctx) return size;
+    ctx.font = `${weight} ${size}px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif`;
+    const w = ctx.measureText(text).width;
+    return w <= width ? size : Math.max(9, Math.floor(size * width / w * 10) / 10);
+  }
+
+  // A pitch chip's width: its row's share of the grass's 528px (540 card − 6px
+  // padding a side, 6px gaps), capped like the chip's own max-width.
+  _slotW(t, n, box) {
+    const cap = t.narrow ? 78 : t.wideMax ? t.wideMax
+      : box ? (n >= 5 ? 100 : n === 4 ? 112 : 132) : (n >= 5 ? 96 : n === 4 ? 100 : 128);
+    const k = Math.max(1, n);
+    return Math.min(cap, (528 - 6 * (k - 1)) / k);
+  }
+
   // Names on the card: last name only (owner 12/04 "just use last name anyway lol.
   // if there is conflict with same last name as a member then use first initial too"
   // · "or whatever is needed to differentiate a min").  Two people on the card with
@@ -2074,7 +2095,7 @@ class SocialPostCard {
         <span style="font-size:13px;letter-spacing:3px;color:${c};font-weight:700;text-transform:uppercase;">${this.escapeHtml(r.label)}</span>
         <div style="font-size:14px;font-weight:600;line-height:1.3;color:${c};margin-top:2px;">${r.names.map((n, i) => rd.editing && r.ids && r.ids[i] != null
           ? `<span data-lineup-remove-bench="${this.escapeHtml(String(r.ids[i]))}" title="Move ${this.escapeHtml(n)}" style="cursor:pointer;">${this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))}</span>`
-          : r.pids && r.pids[i] ? `<span ${this._tapAttr(r.pids[i])}>${this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))}</span>` : this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))).join(', ')}</div>
+          : r.pids && r.pids[i] ? `<span ${this._tapAttr(r.pids[i])}>${this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))}</span>` : this.escapeHtml(this._cardName(n, r.lastNames && r.lastNames[i]))).map(h => `<span style="white-space:nowrap;">${h}</span>`).join(', ')}</div>
       </div>`; }).join('');
   }
 
@@ -2094,6 +2115,10 @@ class SocialPostCard {
   // nameStyle is the live card's too (Game Center colours a name by
   // starter eligibility) and is likewise never set on the post.
   benchName(p) {
+    return `<span style="white-space:nowrap;">${this._benchNameInner(p)}</span>`;
+  }
+
+  _benchNameInner(p) {
     const name = this.escapeHtml(this._cardName(`${p.firstName} ${p.lastName}`.trim(), p.lastName));
     const style = p.nameStyle || '';
     // Game Center's live note (A:1 P:1 practices, Dues:52 for admins) — never on the post.
