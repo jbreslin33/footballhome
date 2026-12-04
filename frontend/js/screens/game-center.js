@@ -4142,7 +4142,7 @@ class GameCenterScreen extends EventScreen {
       let idx = 0;
       const lines = this._everyoneShape(byZone.starter.length).map(count =>
         byZone.starter.slice(idx, idx += count).map(p => {
-          const token = { number: p.jerseyNumber || '', name: p.name };
+          const token = { number: p.jerseyNumber || '', name: p.name, lastName: p.lastName || '' };
           // The practice box + mini calendar, as on a men's card (owner 11/20
           // "it shold look like men. it can even show attendance").
           if (live) { token.noteHtml = this._lineupNote(p.id); token.boxColor = this._lineupBoxColor(p.id); token.tapPersonId = this._cardTapPerson(p.id); }
@@ -4165,10 +4165,10 @@ class GameCenterScreen extends EventScreen {
         const tokens = row.map(pos => {
           if (pos === GAP_POS) return { gap: true };
           const occupant = rosterById.get(slotToPlayerId.get(pos.id));
-          const token = { number: pos.sortOrder, name: occupant ? occupant.name : '' };
+          const token = { number: pos.sortOrder, name: occupant ? occupant.name : '', lastName: occupant ? occupant.lastName || '' : '' };
           // The bench players sharing this spot, 2nd first (mig 763).
           const subs = this._sharersOf(pos.id).map(id => rosterById.get(id)).filter(Boolean);
-          if (subs.length) token.subs = subs.map(r => ({ name: r.name, moveId: editing ? r.id : null, style: '', noteHtml: live ? this._lineupNote(r.id) : '', tapPersonId: live ? this._cardTapPerson(r.id) : null }));
+          if (subs.length) token.subs = subs.map(r => ({ name: r.name, lastName: r.lastName || '', moveId: editing ? r.id : null, style: '', noteHtml: live ? this._lineupNote(r.id) : '', tapPersonId: live ? this._cardTapPerson(r.id) : null }));
           if (wideIds.has(pos.id)) token.wide = true;
           if (wideIds.has(pos.id) && tpl.wideMax) token.wideMax = tpl.wideMax;   // 5-4-1 wing backs (12/04)
           if (narrowIds.has(pos.id)) token.narrow = true;
