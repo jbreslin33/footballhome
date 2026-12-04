@@ -34,7 +34,8 @@ rm -f "$TMP"
 
 # The hand-written file this replaced (podman + "cat /etc/wireguard/*", a wildcard that reads any file):
 # once our rules are in, drop any OTHER sudoers.d file carrying that wildcard rule.
-for f in $(sudo grep -lF '/etc/wireguard/*' /etc/sudoers.d/* 2>/dev/null); do
+# (the glob must expand as root — /etc/sudoers.d isn't readable by the deploy user)
+for f in $(sudo sh -c "grep -lF '/etc/wireguard/*' /etc/sudoers.d/* 2>/dev/null"); do
   case "$(basename "$f")" in footballhome-*) continue ;; esac
   print_status "sudoers: removing the old hand-written rule file $f (now in $FILE)"
   sudo cp -p "$f" "/root/$(basename "$f").sudoers-bak" && sudo rm -f "$f"
