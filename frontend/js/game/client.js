@@ -904,8 +904,10 @@
         .then(([h, a]) => { idTeams = [h, a]; applyIdentities(); paintWatchList(); loadPlans(t.home, t.away, h, a); })
         .catch(() => { idTeams = null; applyIdentities(); });
       // The teams' own kits (mig 639): recolour and rebuild the figures.
-      if (t.kits && (t.kits[0] || t.kits[1])) {
-        PlayerFigure.setKits(t.kits[0], t.kits[1]);
+      if ((t.kits && (t.kits[0] || t.kits[1])) || t.officialKit || (t.keeperKits && (t.keeperKits[0] || t.keeperKits[1]))) {
+        // Law 4.3 (mig 5377): the keepers' and officials' kits ride along when the server sends them.
+        PlayerFigure.setKits(t.kits && t.kits[0], t.kits && t.kits[1],
+                             { homeGk: t.keeperKits && t.keeperKits[0], awayGk: t.keeperKits && t.keeperKits[1], official: t.officialKit });
         for (const f of (renderer.figures || [])) f.build(f.home, f.keeper);
       }
     },

@@ -82,6 +82,9 @@ struct DemoTeam {
     // kits in their order (game_demo_team_change_kits, mig 1923). Which one a side wears in a
     // match is server/Kits (chooseKits): the two sides are always told apart.
     std::vector<Kit> kits;
+    // Law 4.3 (mig 5377): the club's real goalkeeper kits in their order (game_demo_team_keeper_kits);
+    // which one the keeper wears is server/Kits (apart from both sides' shirts).
+    std::vector<Kit> keeper_kits;
     std::vector<DemoPlayer> players;  // lineup order (1-11 the formation slots), then the bench
 };
 std::optional<DemoTeam> loadDemoTeam(const DbConfig& cfg, const std::string& team_name);
@@ -161,6 +164,9 @@ struct CrewMember {
     std::map<std::string, int> ratings; // game_ref_attributes code → 0-100
 };
 std::vector<CrewMember> loadCrew(const DbConfig& cfg, const std::string& level);
+// Law 4.3 (mig 5377): the shirts the officials at this level may wear, in their order (game_official_kits);
+// server/Kits picks the first apart from all four players' shirts. Empty = none listed.
+std::vector<Kit> loadOfficialKits(const DbConfig& cfg, const std::string& level);
 
 // Every number the game's physics and player states read (game_model_params),
 // keyed "owner.code.param". Empty on any failure — code defaults, loudly logged.

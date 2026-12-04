@@ -92,6 +92,30 @@ std::vector<CrewMember> loadCrew(const DbConfig& cfg, const std::string& level) 
     return out;
 }
 
+std::vector<Kit> loadOfficialKits(const DbConfig& cfg, const std::string& level) {
+    std::vector<Kit> out;
+    try {
+        pqxx::connection conn{"host=" + cfg.host + " dbname=" + cfg.dbname + " user=" + cfg.user +
+                              " password=" + cfg.password + " connect_timeout=5"};
+        pqxx::work tx{conn};
+        if (tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_official_kits'").empty()) return out;
+        for (const auto& r : tx.exec_params(
+                 "SELECT shirt, shorts, socks, trim FROM game_official_kits WHERE level = $1 ORDER BY kit_order", level)) {
+            Kit k;
+            std::int32_t* part[4] = {&k.shirt, &k.shorts, &k.socks, &k.trim};
+            for (int c = 0; c < 4; ++c) {
+                if (r[c].is_null()) continue;
+                const std::string hex = r[c].as<std::string>();
+                if (hex.size() == 7 && hex[0] == '#') *part[c] = static_cast<std::int32_t>(std::stol(hex.substr(1), nullptr, 16));
+            }
+            out.push_back(k);
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "fh-game: official kits load failed: %s\n", e.what());
+    }
+    return out;
+}
+
 std::vector<std::int64_t> loadAdminUserIds(const DbConfig& cfg) {
     try {
         const std::string conn_str =
@@ -232,6 +256,11 @@ std::optional<DemoTeam> loadDemoTeam(const DbConfig& cfg, const std::string& tea
                      "SELECT shirt, shorts, socks, trim FROM game_demo_team_change_kits WHERE team_id = $1 ORDER BY kit_order",
                      team[0][0].as<int>()))
                 out.kits.push_back(kitOf(r, 0));
+        if (!tx.exec("SELECT 1 FROM pg_tables WHERE tablename = 'game_demo_team_keeper_kits'").empty())
+            for (const auto& r : tx.exec_params(
+                     "SELECT shirt, shorts, socks, trim FROM game_demo_team_keeper_kits WHERE team_id = $1 ORDER BY kit_order",
+                     team[0][0].as<int>()))
+                out.keeper_kits.push_back(kitOf(r, 0));
         // Mig 641: the lineup, not the shirts, decides who starts — index =
         // formation slot (1-11), then the bench by shirt.
         for (const auto& r : tx.exec_params(

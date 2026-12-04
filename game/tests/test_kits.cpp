@@ -50,4 +50,29 @@ FH_TEST(unknown_colours_never_clash) {
     FH_EXPECT(w.away_index == 0 && w.home.shirt == -1);
 }
 
+// Law 4.3 (mig 5377): each keeper apart from both sides (and from the other keeper when he can be),
+// then the officials apart from all four.
+FH_TEST(keepers_apart_from_both_sides) {
+    const std::int32_t kGreen = 0x2e9e44, kOrange = 0xff8a1f, kBlack = 0x111111;
+    // Liverpool (red) v Norwich (yellow): Liverpool's first keeper kit is yellow — clashes with Norwich, so green.
+    const auto w = chooseKits({k(kLiverpool)}, {k(kYellow)}, {k(kYellow), k(kGreen)}, {k(kGreen), k(kOrange)}, {k(kBlack), k(kRoyal)});
+    FH_EXPECT(w.home_keeper_index == 1);       // green
+    FH_EXPECT(w.away_keeper_index == 1);       // orange: his green would match the home keeper
+    FH_EXPECT(w.officials_index == 0);         // black is apart from red, yellow, green, orange
+}
+
+FH_TEST(two_keepers_may_match_when_neither_has_another) {
+    const std::int32_t kGreen = 0x2e9e44;
+    const auto w = chooseKits({k(kLiverpool)}, {k(kWhite)}, {k(kGreen)}, {k(kGreen)}, {});
+    FH_EXPECT(w.home_keeper_index == 0 && w.away_keeper_index == 0);
+    FH_EXPECT(w.officials_index == -1);        // no officials' kits listed
+}
+
+FH_TEST(officials_change_when_black_clashes) {
+    const std::int32_t kBlack = 0x111111, kGreen = 0x2e9e44;
+    // Newcastle-dark v white, keepers green and yellow: black clashes with the dark shirt → the next listed.
+    const auto w = chooseKits({k(0x241f20)}, {k(kWhite)}, {k(kGreen)}, {k(kYellow)}, {k(kBlack), k(kRoyal)});
+    FH_EXPECT(w.officials_index == 1);
+}
+
 FH_TEST_MAIN()

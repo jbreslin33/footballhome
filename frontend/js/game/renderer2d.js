@@ -22,29 +22,37 @@
 
   const INTERP_DELAY_TICKS = 4;  // ~133 ms behind live at 30 Hz, as renderer.js
   const NO_OWNER = 255;
-  const BALL_R = 0.109;          // the engine's kBallRadius (core/Ball.hpp), a size 5
+  let BALL_R = GameWire.law2Of(null).ballDiameter / 2;   // Law 2's ball; buildWorld takes the engine's (HELLO 2.5)
 
-  // Kits: the 3D figures' defaults (players.js KIT); the TEAMS frame overrides the outfield ones.
+  // Kits: the 3D figures' defaults (players.js KIT); the TEAMS frame overrides them (keepers and
+  // officials since 2.6, Law 4.3).
   const KIT = {
     home:   { shirt: 0x14326e, trim: 0xffcc00, shorts: 0xf4f6fb, socks: 0x14326e },
     away:   { shirt: 0xeef1f6, trim: 0x14326e, shorts: 0x14326e, socks: 0xeef1f6 },
     homeGk: { shirt: 0x2e9e44, trim: 0x111111 },
     awayGk: { shirt: 0xff8a1f, trim: 0x111111 },
+    official: { shirt: 0x111111, trim: 0xffd400 },
+  };
+  const KIT_DEFAULT = JSON.parse(JSON.stringify(KIT));   // a club with no keeper kit listed gets these back
+  const law4Kits = (law4) => {
+    for (const k of ['homeGk', 'awayGk', 'official']) Object.assign(KIT[k], KIT_DEFAULT[k], (law4 && law4[k]) || {});
   };
   const hex = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
   if (!window.PlayerFigure) {
     window.PlayerFigure = {
-      setKits(home, away) {
+      setKits(home, away, law4) {
         if (home) Object.assign(KIT.home, home);
         if (away) Object.assign(KIT.away, away);
+        law4Kits(law4);
       },
     };
   } else {
     const base = window.PlayerFigure.setKits;
-    window.PlayerFigure.setKits = (home, away) => {
-      base(home, away);
+    window.PlayerFigure.setKits = (home, away, law4) => {
+      base(home, away, law4);
       if (home) Object.assign(KIT.home, home);
       if (away) Object.assign(KIT.away, away);
+      law4Kits(law4);
     };
   }
 
@@ -184,6 +192,7 @@
     buildWorld(hello) {
       this.tickRate = hello.tickRate || 30;
       this.hx = hello.pitchHalfX; this.hy = hello.pitchHalfY; this.law1 = GameWire.law1Of(hello);
+      BALL_R = GameWire.law2Of(hello).ballDiameter / 2;
       const n = hello.slotCount || 22;
       this.halfN = Math.floor(n / 2);
       this.figures = [];
@@ -353,7 +362,7 @@
       c.fillRect(0, 0, this.W, this.H);
       this.drawPitch(c);
       const s = this.rig.scale || 1;
-      // Officials: small black discs.
+      // Officials: small discs in their shirt (Law 4.3: apart from all four kits), trim as the ring.
       if (a && b && a.snap.officials && b.snap.officials) {
         const oc = Math.min(a.snap.officials.length, b.snap.officials.length);
         for (let i = 0; i < oc; i++) {
@@ -361,8 +370,8 @@
           const q = this.toScreen(oa.x + (ob.x - oa.x) * alpha, oa.y + (ob.y - oa.y) * alpha);
           const r = Math.max(4, 0.4 * s);
           c.beginPath(); c.arc(q.x, q.y, r, 0, Math.PI * 2);
-          c.fillStyle = '#111'; c.fill();
-          c.lineWidth = Math.max(1, r * 0.3); c.strokeStyle = '#ffd400'; c.stroke();
+          c.fillStyle = hex(KIT.official.shirt); c.fill();
+          c.lineWidth = Math.max(1, r * 0.3); c.strokeStyle = hex(KIT.official.trim != null ? KIT.official.trim : 0xffd400); c.stroke();
         }
       }
       // Brain overlay lines under the men.

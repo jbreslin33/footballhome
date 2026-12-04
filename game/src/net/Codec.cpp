@@ -422,14 +422,17 @@ Bytes encodeTeams(const TeamsFrame& f) {
         w.u8(static_cast<std::uint8_t>(len));
         for (std::size_t i = 0; i < len; ++i) w.u8(static_cast<std::uint8_t>((*n)[i]));
     }
+    const auto colour = [&w](std::int32_t v) {
+        w.u8(v < 0 ? 0 : 1);
+        w.u8(static_cast<std::uint8_t>((v >> 16) & 0xff));
+        w.u8(static_cast<std::uint8_t>((v >> 8) & 0xff));
+        w.u8(static_cast<std::uint8_t>(v & 0xff));
+    };
     for (int t = 0; t < 2; ++t)
-        for (int c = 0; c < 4; ++c) {
-            const std::int32_t v = f.kit[t][c];
-            w.u8(v < 0 ? 0 : 1);
-            w.u8(static_cast<std::uint8_t>((v >> 16) & 0xff));
-            w.u8(static_cast<std::uint8_t>((v >> 8) & 0xff));
-            w.u8(static_cast<std::uint8_t>(v & 0xff));
-        }
+        for (int c = 0; c < 4; ++c) colour(f.kit[t][c]);
+    for (int t = 0; t < 2; ++t)   // 2.6: the keepers, then the officials
+        for (int c = 0; c < 4; ++c) colour(f.keeper_kit[t][c]);
+    for (int c = 0; c < 4; ++c) colour(f.official_kit[c]);
     return std::move(w.out);
 }
 
@@ -442,12 +445,18 @@ std::optional<TeamsFrame> decodeTeams(const Bytes& payload) {
     }
     if (!r.ok) return std::nullopt;
     // Kits are optional trailing bytes (G4.31).
+    const auto colour = [&r]() -> std::int32_t {
+        const std::uint8_t on = r.u8(), rr = r.u8(), gg = r.u8(), bb = r.u8();
+        return on ? (rr << 16) | (gg << 8) | bb : -1;
+    };
     if (r.remaining() >= 32) {
         for (int t = 0; t < 2; ++t)
-            for (int c = 0; c < 4; ++c) {
-                const std::uint8_t on = r.u8(), rr = r.u8(), gg = r.u8(), bb = r.u8();
-                f.kit[t][c] = on ? (rr << 16) | (gg << 8) | bb : -1;
-            }
+            for (int c = 0; c < 4; ++c) f.kit[t][c] = colour();
+    }
+    if (r.remaining() >= 48) {   // 2.6: the keepers' and the officials' kits (Law 4.3)
+        for (int t = 0; t < 2; ++t)
+            for (int c = 0; c < 4; ++c) f.keeper_kit[t][c] = colour();
+        for (int c = 0; c < 4; ++c) f.official_kit[c] = colour();
     }
     return f;
 }

@@ -213,7 +213,25 @@
         kits[t] = k;
       }
     }
-    return { home: out[0], away: out[1], kits };
+    // 2.6 (mig 5377, Law 4.3): each keeper's kit, then the officials' kit — same parts, chosen by the server
+    // to stand apart from both sides' shirts. null = none sent (older server or none listed).
+    const keeperKits = [null, null];
+    let officialKit = null;
+    const part4 = () => {
+      const k = {};
+      let any = false;
+      for (const part of ['shirt', 'shorts', 'socks', 'trim']) {
+        const on = view.getUint8(p);
+        const rgb = (view.getUint8(p + 1) << 16) | (view.getUint8(p + 2) << 8) | view.getUint8(p + 3);
+        p += 4;
+        if (on) { k[part] = rgb; any = true; }
+      }
+      return any ? k : null;
+    };
+    if (payloadLen != null && p + 48 <= at + payloadLen) {
+      keeperKits[0] = part4(); keeperKits[1] = part4(); officialKit = part4();
+    }
+    return { home: out[0], away: out[1], kits, keeperKits, officialKit };
   }
 
   // 1.5 admin: re-read both teams from the club DB (lineups, attributes…).

@@ -68,6 +68,7 @@ public:
         core::ModelParams model_params;
         // G4.88 (mig 822): the match officials — empty = a 50-rated crew.
         std::vector<persistence::CrewMember> crew;
+        std::vector<persistence::Kit> official_kits;   // Law 4.3 (mig 5377): the officials' shirts to pick from
         // G5.35 (2.1): every team a match can be made of (TEAM_LIST).
         std::vector<std::string> team_names;
         std::vector<persistence::ActConcept> acts;   // tactics trainer (mig 1199)

@@ -15,6 +15,13 @@
 // of -1 (the client's default) is never called a clash. When no pair is apart, the pair furthest
 // apart by the redmean distance [Riemersma, "Colour metric", compuphase.com] is worn.
 //
+// Law 4.3 (mig 5377) — the rest of the colours: "each goalkeeper must wear colours that are
+// distinguishable from the other players and the match officials", and the teams from the officials.
+// After the two sides, each keeper wears the first of his club's real goalkeeper kits whose shirt is
+// apart from both sides' shirts (the away keeper also apart from the home keeper when one of his is;
+// the Law lets two keepers match when neither has another shirt). Then the officials wear the first of
+// their shirts (game_official_kits) apart from all four. Nothing apart: the most apart, as above.
+//
 // Cosmetic, never the sim: integers only (the server lints out floating point), nothing the World reads.
 
 #pragma once
@@ -35,7 +42,14 @@ bool shirtsApart(const persistence::Kit& a, const persistence::Kit& b);
 struct WornKits {
     persistence::Kit home, away;
     int home_index = 0, away_index = 0;   // into each side's kits (0 = its home kit)
+    // Law 4.3: the keepers (index into each club's keeper kits, -1 = none listed) and the officials.
+    persistence::Kit home_keeper, away_keeper, officials;
+    int home_keeper_index = -1, away_keeper_index = -1, officials_index = -1;
 };
 WornKits chooseKits(const std::vector<persistence::Kit>& home, const std::vector<persistence::Kit>& away);
+// The whole of Law 4.3: the sides as chooseKits above, then each keeper, then the officials.
+WornKits chooseKits(const std::vector<persistence::Kit>& home, const std::vector<persistence::Kit>& away,
+                    const std::vector<persistence::Kit>& home_keeper, const std::vector<persistence::Kit>& away_keeper,
+                    const std::vector<persistence::Kit>& officials);
 
 }  // namespace fh::game::server

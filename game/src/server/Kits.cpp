@@ -71,4 +71,55 @@ WornKits chooseKits(const std::vector<persistence::Kit>& home, const std::vector
     return wear(bh, ba);
 }
 
+namespace {
+// The first of `from` whose shirt is apart from every shirt in `against` (index), else the one whose
+// nearest clash is furthest (redmean); -1 if `from` is empty.
+int firstApart(const std::vector<persistence::Kit>& from, const std::vector<const persistence::Kit*>& against) {
+    for (int i = 0; i < static_cast<int>(from.size()); ++i) {
+        bool ok = true;
+        for (const auto* k : against) ok = ok && shirtsApart(from[i], *k);
+        if (ok) return i;
+    }
+    int best = -1;
+    long best_gap = -1;
+    for (int i = 0; i < static_cast<int>(from.size()); ++i) {
+        long nearest = -1;
+        for (const auto* k : against) {
+            if (from[i].shirt < 0 || k->shirt < 0) continue;
+            const long g = colourGap2(from[i].shirt, k->shirt);
+            nearest = nearest < 0 ? g : std::min(nearest, g);
+        }
+        if (nearest > best_gap) { best_gap = nearest; best = i; }
+    }
+    return from.empty() ? -1 : best < 0 ? 0 : best;
+}
+bool allApart(const persistence::Kit& k, const std::vector<const persistence::Kit*>& against) {
+    for (const auto* o : against) if (!shirtsApart(k, *o)) return false;
+    return true;
+}
+}  // namespace
+
+WornKits chooseKits(const std::vector<persistence::Kit>& home, const std::vector<persistence::Kit>& away,
+                    const std::vector<persistence::Kit>& home_keeper, const std::vector<persistence::Kit>& away_keeper,
+                    const std::vector<persistence::Kit>& officials) {
+    WornKits w = chooseKits(home, away);
+    const std::vector<const persistence::Kit*> sides{&w.home, &w.away};
+    // Each keeper apart from both sides; the away keeper apart from the home keeper too when one of his is.
+    w.home_keeper_index = firstApart(home_keeper, sides);
+    if (w.home_keeper_index >= 0) w.home_keeper = home_keeper[w.home_keeper_index];
+    std::vector<const persistence::Kit*> vs_away = sides;
+    if (w.home_keeper_index >= 0) vs_away.push_back(&w.home_keeper);
+    w.away_keeper_index = firstApart(away_keeper, vs_away);
+    if (w.away_keeper_index >= 0 && !allApart(away_keeper[w.away_keeper_index], vs_away))
+        w.away_keeper_index = firstApart(away_keeper, sides);   // the Law allows the two keepers alike
+    if (w.away_keeper_index >= 0) w.away_keeper = away_keeper[w.away_keeper_index];
+    // The officials apart from all four.
+    std::vector<const persistence::Kit*> players = sides;
+    if (w.home_keeper_index >= 0) players.push_back(&w.home_keeper);
+    if (w.away_keeper_index >= 0) players.push_back(&w.away_keeper);
+    w.officials_index = firstApart(officials, players);
+    if (w.officials_index >= 0) w.officials = officials[w.officials_index];
+    return w;
+}
+
 }  // namespace fh::game::server

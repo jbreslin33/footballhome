@@ -34,6 +34,7 @@
     // G4.93: the match officials — black with yellow trim, no number.
     official: { shirt: 0x111111, trim: 0xffd400, shorts: 0x111111, socks: 0x111111, boots: 0x111111 },
   };
+  const KIT_DEFAULT = JSON.parse(JSON.stringify(KIT));   // Law 4.3: what setKits resets the keepers / officials to
   const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x5c3a1e, 0xffdbac, 0xa1665e];
   const HAIR = [0x2b1b10, 0x111111, 0x6b4423, 0xb8860b, 0x3d2817, 0x8a8a8a];
   const TAU = Math.PI * 2;
@@ -823,11 +824,13 @@
   }
 
   // Team kits from the DB (mig 639, TEAMS frame): { shirt, shorts, socks,
-  // trim } per side, outfield only (keepers keep their contrasting kit).
-  // Callers rebuild existing figures afterwards.
-  PlayerFigure.setKits = (home, away) => {
+  // trim } per side; law4 (mig 5377, Law 4.3) = { homeGk, awayGk, official }: the keepers' real club
+  // kits and the officials' shirt, picked by the server to stand apart. Callers rebuild figures after.
+  PlayerFigure.setKits = (home, away, law4) => {
     if (home) Object.assign(KIT.home, home);
     if (away) Object.assign(KIT.away, away);
+    // Back to the defaults first, so a club with no keeper kit listed never wears the last match's.
+    for (const k of ['homeGk', 'awayGk', 'official']) Object.assign(KIT[k], KIT_DEFAULT[k], (law4 && law4[k]) || {});
   };
   // Video-game identity (James: "names video game style last name over
   // player and their position number like 9 for striker"): the slot's

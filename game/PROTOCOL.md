@@ -49,6 +49,10 @@
   2.5 (mig 5374) appends Law 2's ball (core::MatchBall): `i64 ball_diameter`
   (Fixed64 raw, m).
 
+  TEAMS 2.6 (mig 5377, Law 4.3) appends, after the two sides' kits, each
+  keeper's kit (home, away) and the officials' kit — the same 4 x (u8 present |
+  r | g | b) per kit, chosen by server/Kits to stand apart from both sides.
+
   Team manifest and sim-speed fields are appended by later minor versions
   (decoders already ignore trailing bytes, §9).
 

@@ -74,6 +74,7 @@ bool loadMatchFromDb(GameServer::Config& cfg, const persistence::DbConfig& db,
     }
     // G4.88: the officials — the pro crew.
     cfg.crew = persistence::loadCrew(db, "pro");
+    cfg.official_kits = persistence::loadOfficialKits(db, "pro");   // Law 4.3 (mig 5377)
     say("fh-game: %zu official(s), %zu admin user(s)\n", cfg.crew.size(), cfg.admin_user_ids.size());
     // Law 3.1 (mig 5375): each side 7-11 players, exactly one the goalkeeper — the shape it will play.
     const core::TeamSize law3{cfg.model_params};

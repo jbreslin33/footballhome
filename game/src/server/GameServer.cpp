@@ -405,31 +405,32 @@ void GameServer::onConnect(ClientId id, const auth::JwtClaims& claims) {
 }
 
 namespace {
-TeamsFrame teamsFrame(const persistence::DemoTeam& home, const persistence::DemoTeam& away) {
+TeamsFrame teamsFrame(const persistence::DemoTeam& home, const persistence::DemoTeam& away,
+                      const std::vector<persistence::Kit>& officials) {
     TeamsFrame tf;
     tf.home = home.name;
     tf.away = away.name;
-    // Mig 639 kits, chosen so the two sides never look alike (server/Kits, mig 1923).
-    const WornKits worn = chooseKits(home.kits, away.kits);
-    const persistence::Kit* kk[2] = {&worn.home, &worn.away};
-    for (int t = 0; t < 2; ++t) {
-        tf.kit[t][0] = kk[t]->shirt;
-        tf.kit[t][1] = kk[t]->shorts;
-        tf.kit[t][2] = kk[t]->socks;
-        tf.kit[t][3] = kk[t]->trim;
-    }
+    // Mig 639 kits, chosen so the two sides never look alike (server/Kits, mig 1923); Law 4.3 (mig 5377)
+    // the keepers apart from both sides and the officials apart from all four.
+    const WornKits worn = chooseKits(home.kits, away.kits, home.keeper_kits, away.keeper_kits, officials);
+    const auto put = [](std::int32_t* to, const persistence::Kit& k) { to[0] = k.shirt; to[1] = k.shorts; to[2] = k.socks; to[3] = k.trim; };
+    put(tf.kit[0], worn.home);
+    put(tf.kit[1], worn.away);
+    if (worn.home_keeper_index >= 0) put(tf.keeper_kit[0], worn.home_keeper);
+    if (worn.away_keeper_index >= 0) put(tf.keeper_kit[1], worn.away_keeper);
+    if (worn.officials_index >= 0) put(tf.official_kit, worn.officials);
     return tf;
 }
 }  // namespace
 
 void GameServer::sendTeams(ClientId id) {
     transport_.send(id, encodeFrame(FrameType::Teams,
-                                    encodeTeams(teamsFrame(cfg_.roster_home, cfg_.roster_away))));
+                                    encodeTeams(teamsFrame(cfg_.roster_home, cfg_.roster_away, cfg_.official_kits))));
 }
 
 void GameServer::broadcastTeams() {
     const Bytes frame = encodeFrame(FrameType::Teams,
-                                    encodeTeams(teamsFrame(cfg_.roster_home, cfg_.roster_away)));
+                                    encodeTeams(teamsFrame(cfg_.roster_home, cfg_.roster_away, cfg_.official_kits)));
     for (const auto& [cid, _] : clients_) transport_.send(cid, frame);
 }
 

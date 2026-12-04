@@ -617,11 +617,12 @@ inline constexpr Ref wing_back{10, "wing-back"};   // Wing-back
 inline constexpr int kCount = 10;
 }  // namespace role
 
-// The Laws (game_ref_laws) — 13
+// The Laws (game_ref_laws) — 14
 namespace law {
 inline constexpr Ref law_1_field_of_play{1, "law-1-field-of-play"};   // The Field of Play
 inline constexpr Ref law_2_the_ball{2, "law-2-the-ball"};   // The Ball
 inline constexpr Ref law_3_the_players{3, "law-3-the-players"};   // The Players
+inline constexpr Ref law_4_players_equipment{4, "law-4-players-equipment"};   // The Players' Equipment
 inline constexpr Ref law_5_referee{5, "law-5-referee"};   // The Referee
 inline constexpr Ref law_6_other_officials{6, "law-6-other-officials"};   // The Other Match Officials
 inline constexpr Ref law_9_ball_in_out{9, "law-9-ball-in-out"};   // The Ball In and Out of Play
@@ -632,7 +633,7 @@ inline constexpr Ref law_14_penalty_kick{14, "law-14-penalty-kick"};   // The Pe
 inline constexpr Ref law_15_throw_in{15, "law-15-throw-in"};   // The Throw-in
 inline constexpr Ref law_16_goal_kick{16, "law-16-goal-kick"};   // The Goal Kick
 inline constexpr Ref law_17_corner_kick{17, "law-17-corner-kick"};   // The Corner Kick
-inline constexpr int kCount = 13;
+inline constexpr int kCount = 14;
 }  // namespace law
 
 // Formation families (game_formation_families) — 29

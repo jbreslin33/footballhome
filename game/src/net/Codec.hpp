@@ -197,6 +197,9 @@ struct TeamsFrame {
     // G4.31 (1.5, trailing — older decoders stop after the names): kit
     // colours per team, shirt / shorts / socks / trim, 0xRRGGBB or -1.
     std::int32_t kit[2][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    // 2.6 (mig 5377, trailing): Law 4.3 — each keeper's kit and the officials' kit, same parts, -1 = none.
+    std::int32_t keeper_kit[2][4] = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    std::int32_t official_kit[4] = {-1, -1, -1, -1};
 };
 Bytes encodeTeams(const TeamsFrame& f);
 std::optional<TeamsFrame> decodeTeams(const Bytes& payload);
