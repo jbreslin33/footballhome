@@ -754,6 +754,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             ball_.pass_to = pass_to_[kicker];
             touchedBy(players_[kicker].team, false);
             if (held) {
+                penalty_open_ = restart_kind_ == MatchEventType::Penalty;   // Law 7.4: open until completed
                 restart_team_ = 0xFF;   // played: the dead ball is live
                 // Law 11.3: no offside offence from a throw-in, goal kick
                 // or corner. Until G5.2 all three armed the flag.
@@ -1958,6 +1959,7 @@ void World::headIt(SlotIndex slot, bool duel) {
 }
 
 void World::touchedBy(std::uint8_t team, bool deflection, std::uint8_t kind) {
+    penalty_open_ = false;   // Law 7.4: played by anyone after the kick (the kick itself opens it after this)
     if (deflection && team != last_touch_team_) {
         deflected_kind_ = kind;
         deflected_team_ = team;
@@ -2170,6 +2172,7 @@ void World::giveBall(SlotIndex slot) {
     ball_.pos = Vec3{p.pos.x + p.face.x * kBallCarryLead, p.pos.y + p.face.y * kBallCarryLead, Fixed64::zero()};
     last_touch_team_ = p.team;
     restart_team_ = 0xFF;
+    penalty_open_ = false;
     out_stage_ = 0;
     box_clear_team_ = 0xFF;
     offside_mask_ = 0;
@@ -2182,6 +2185,7 @@ void World::awardKickoff(std::uint8_t team, std::vector<MatchEvent>& events) {
     restart_team_ = team;
     restart_kind_ = MatchEventType::Kickoff;
     restart_ready_tick_ = 0;
+    penalty_open_ = false;   // Law 7.4: in the goal or out of play = completed
     out_stage_ = 0;
     deflected_from_ = 0xFF;
     last_touch_team_ = team;   // kicking off isn't winning the ball
@@ -2206,6 +2210,7 @@ void World::setRestart(MatchEventType type, std::uint8_t team, const Vec3& spot,
     restart_team_ = team;
     restart_kind_ = type;
     restart_spot_ = spot;
+    penalty_open_ = false;   // Law 7.4: in the goal or out of play = completed
     deflected_from_ = 0xFF;
     // The dead ball is theirs: taking it isn't a turnover (no counter-press
     // on a goal kick — the old last toucher made it look like a lost ball).
@@ -2218,6 +2223,10 @@ void World::setRestart(MatchEventType type, std::uint8_t team, const Vec3& spot,
 }
 
 void World::tickClock(std::vector<MatchEvent>& events) {
+    // Law 7.4 / 14: a penalty is completed when the ball stops moving (or another touch, a goal or out of play,
+    // which clear it where they happen).
+    if (penalty_open_ && !ball_.owner && ball_.kick_alive == 0 && ball_.pos.z.raw <= 0 &&
+        ball_.vel.x.raw == 0 && ball_.vel.y.raw == 0) penalty_open_ = false;
     if (half_length_ticks_ == 0) return;  // untimed sandbox
     ++match_clock_;
     // G5.146 (§8.250, Law 7): each half runs its length plus the time lost to stoppages, the referee's
@@ -2230,6 +2239,7 @@ void World::tickClock(std::vector<MatchEvent>& events) {
         half_end_ = base_end + static_cast<std::uint32_t>(mins * 60 * kTickRate);
     }
     const std::uint32_t end = half_end_ > base_end ? half_end_ : base_end;
+    if (match_clock_ >= end && penaltyPending()) return;   // Law 7.4: the half is extended until the penalty is completed
     if (period_ == 1 && match_clock_ >= end) {
         period_ = 2;
         match_clock_ = half_length_ticks_;   // the second half starts at 45:00 whatever was added

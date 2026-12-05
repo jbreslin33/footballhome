@@ -288,6 +288,8 @@ public:
     // Law 14 (G5.40): a penalty awarded and not yet kicked — everyone but the
     // taker and the defending keeper outside the area and the arc, behind the ball.
     bool penaltySetup() const noexcept { return restart_team_ != 0xFF && restart_kind_ == MatchEventType::Penalty; }
+    // Law 7.4: a penalty awarded, or kicked and not yet completed — the half is extended until it is.
+    bool penaltyPending() const noexcept { return penaltySetup() || penalty_open_; }
     bool takingThrow(SlotIndex slot) const noexcept {
         return heldRestart() && restart_kind_ == MatchEventType::ThrowIn && ball_.owner && *ball_.owner == slot;
     }
@@ -536,6 +538,9 @@ private:
                                        math::Fixed64::fromFraction(2, 100), math::Fixed64::fromFraction(7, 100)};
     math::Fixed64 hold_under1_, hold_under2_, hold_under4_, hold_press_m_, cut_share_, carry_share_, stretch_m_;
     math::Fixed64 foul_p_[3]{}, foul_adv_{}, fk_dead_lo_{}, fk_dead_hi_{}, ko_dead_lo_{}, ko_dead_hi_{}, out_dead_lo_[3]{}, out_dead_hi_[3]{}, control_r_{}, stop_per_tick_{}, stop_lo_{}, stop_hi_{}, added_share_{};
+    // Law 7.4 (mig 5378): a penalty kicked and not yet completed — no one else has touched it, it has not gone
+    // out or in, it is still moving. The half does not end while one is awarded or open.
+    bool penalty_open_ = false;
     std::uint32_t lost_ticks_ = 0, half_end_ = 0;   // §8.250: this half's time lost to stoppages; this half's end on the match clock (with added time)
     std::uint32_t fouls_[2] = {0, 0};
     std::uint32_t deadRoll(math::Fixed64 lo, math::Fixed64 hi, std::uint8_t salt) const;

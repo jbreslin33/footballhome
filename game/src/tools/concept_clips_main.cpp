@@ -42,6 +42,7 @@
 //   POSTGRES_HOST=localhost POSTGRES_PASSWORD=… fh-concept-clips --out DIR [--concept 164] [--matches 8]
 //        [--jobs 4] [--seed 5000] [--good 5] [--bad 3] [--pool 30] [--engine <git sha>]
 
+#include "core/MatchDuration.hpp"
 #include "net/Codec.hpp"
 #include "net/INetworkTransport.hpp"
 #include "persistence/FormationStore.hpp"
@@ -473,7 +474,7 @@ int main(int argc, char** argv) {
     base.slot_count = 22;
     server::MatchNames names;
     server::loadMatchFromDb(base, db, names, false);
-    base.half_length_ticks = 45 * 60 * kHz;
+    base.half_length_ticks = core::MatchDuration{base.model_params}.halfLengthTicks();   // Law 7.1 (mig 5378)
     const auto dials = persistence::loadConceptDials(db, B.concept_id);
     for (const auto& [key, milli] : dials) base.model_params.setMilli(key, milli);
     std::printf("concept %d: %zu dial(s) on\n", B.concept_id, dials.size());

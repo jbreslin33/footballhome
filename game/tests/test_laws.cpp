@@ -1,16 +1,21 @@
 // game/tests/test_laws.cpp
 //
-// The Laws of the Game as the engine holds them (migs 5370 / 5374 / 5375):
-// Law 1 core::Pitch, Law 2 core::MatchBall, Law 3.1 core::TeamSize. With no DB
+// The Laws of the Game as the engine holds them (migs 5370 / 5374 / 5375 / 5378):
+// Law 1 core::Pitch, Law 2 core::MatchBall, Law 3.1 core::TeamSize, Law 7
+// core::MatchDuration and the World's clock (7.4). With no DB
 // rows each falls back to the Law's own numbers; with rows it takes them.
 
 #include "test_harness.hpp"
 #include "core/MatchBall.hpp"
+#include "core/MatchDuration.hpp"
 #include "core/Pitch.hpp"
 #include "core/TeamSize.hpp"
+#include "core/World.hpp"
 
 using namespace fh::game::core;
 using fh::game::math::Fixed64;
+using fh::game::math::Vec2;
+using fh::game::math::Vec3;
 
 FH_TEST(law1_pitch_areas_run_from_the_posts) {
     const Pitch p;
@@ -55,6 +60,32 @@ FH_TEST(law3_team_size) {
     FH_EXPECT(!t.check(6, 1).empty());    // fewer than seven: no match
     FH_EXPECT(!t.check(11, 0).empty());   // no goalkeeper
     FH_EXPECT(!t.check(11, 2).empty());   // two goalkeepers
+}
+
+FH_TEST(law7_halves_of_45_minutes) {
+    const MatchDuration d;
+    FH_EXPECT_EQ(d.halfMinutes(), 45);
+    FH_EXPECT_EQ(d.halfLengthTicks(), 45u * 60u * static_cast<std::uint32_t>(kTickRate));
+    ModelParams m;
+    m.setMilli("law.7.half_minutes", 40000);   // halves agreed shorter (7.1)
+    FH_EXPECT_EQ(MatchDuration{m}.halfLengthTicks(), 40u * 60u * static_cast<std::uint32_t>(kTickRate));
+}
+
+// Law 7.4: a penalty awarded as the half's time runs out — the half waits until it is completed.
+FH_TEST(law7_penalty_extends_the_half) {
+    const std::uint32_t half = 30;   // one second halves; no stoppages, nothing added
+    World w{2, Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), half};
+    w.setTeam(0, 0); w.placePlayer(0, Vec3{-Fixed64::fromInt(40), Fixed64::fromInt(30), Fixed64::zero()}, Vec2{Fixed64::one(), Fixed64::zero()});
+    w.setTeam(1, 1); w.placePlayer(1, Vec3{-Fixed64::fromInt(45), -Fixed64::fromInt(30), Fixed64::zero()}, Vec2{Fixed64::one(), Fixed64::zero()});
+    w.giveBall(0);
+    for (int t = 0; t < 10; ++t) w.tick();
+    w.setDeadBall(MatchEventType::Penalty, 0, Vec3{Fixed64::fromFraction(83, 2), Fixed64::zero(), Fixed64::zero()});
+    for (int t = 0; t < 3 * static_cast<int>(half); ++t) w.tick();
+    FH_EXPECT_EQ(w.period(), 1);   // time is up, the penalty is not taken: still the first half
+    FH_EXPECT(w.penaltyPending());
+    w.giveBall(1);                 // completed (here: played by someone)
+    w.tick();
+    FH_EXPECT_EQ(w.period(), 2);   // then half-time at once
 }
 
 FH_TEST_MAIN()

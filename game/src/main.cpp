@@ -13,6 +13,7 @@
 // Wall-clock pacing deliberately uses std::chrono here, outside the sim
 // loop; the World itself never sees time except as tick counts.
 
+#include "core/MatchDuration.hpp"
 #include "net/WebSocketTransport.hpp"
 #include "persistence/FormationStore.hpp"
 #include "server/GameServer.hpp"
@@ -49,11 +50,6 @@ int main() {
     cfg.match_id   = std::strtoull(envOr("GAME_MATCH_ID", "1"), nullptr, 10);
     cfg.slot_count = static_cast<std::uint8_t>(
         std::atoi(envOr("GAME_SLOT_COUNT", "22")));
-    // Real football: 2 x 45-minute halves at real time (James, 10/22:
-    // "it needs to be real football 90 minutes"). The clock is never
-    // compressed FIFA-style — scorelines stay calibrated to real play.
-    cfg.half_length_ticks = static_cast<std::uint32_t>(
-        std::atoi(envOr("GAME_HALF_MINUTES", "45")) * 60 * core::kTickRate);
     const int speed = std::atoi(envOr("GAME_SPEED", "1"));
 
     cfg.match_seed = std::strtoull(envOr("GAME_MATCH_SEED", "42"), nullptr, 10);
@@ -75,6 +71,15 @@ int main() {
             std::fprintf(stderr, "fh-game: the Laws do not allow this match (see above) — not starting\n");
             return 1;
         }
+    }
+    // Law 7.1: two equal halves of 45 minutes at real time (James, 10/22: "it needs to be real football
+    // 90 minutes"), from the Law's row (mig 5378, core::MatchDuration) — never compressed FIFA-style.
+    // GAME_HALF_MINUTES set = shorter halves agreed before the start (7.1), a dev choice.
+    {
+        const char* hm = std::getenv("GAME_HALF_MINUTES");
+        cfg.half_length_ticks = (hm && *hm) ? core::MatchDuration::ticksFor(std::atoi(hm))
+                                            : core::MatchDuration{cfg.model_params}.halfLengthTicks();
+        std::printf("fh-game: Law 7 halves of %u min\n", cfg.half_length_ticks / (60u * core::kTickRate));
     }
 
     auth::JwtVerifier verifier{secret};
