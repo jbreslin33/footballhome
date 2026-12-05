@@ -28,7 +28,7 @@
   // mig 5387: 12/05 the first real pages clicked Save as JPG and nothing was caught by the anchor/open hooks alone —
   // so catch every way a page can hand over a file, and log what happened (sent with a failure).
   const seen = [];
-  const note = t => { if (seen.length < 12) seen.push(String(t).slice(0, 120)); };
+  const note = t => { if (seen.length < 12) seen.push(String(t).slice(0, 300)); };
   const sendBlob = b => {
     caught = true;
     const fr = new FileReader();
@@ -46,7 +46,9 @@
     try { note('objectURL ' + (b && b.type) + ' ' + (b && b.size)); if (armed && !caught && b instanceof Blob && (/image/.test(b.type) || b.size > 200000)) sendBlob(b); } catch (e) {}
     return origCOU.apply(this, arguments);
   };
-  const isFile = a => a && a.href && (a.hasAttribute('download') || /^(blob|data):/.test(a.href));
+  // mig 5388: 12/05 the real Save as JPG clicks a plain link to https://img.newspapers.com/img/img?…&id=<image>… (no
+  // download attribute) — that link IS the page; the app fetches it with the browser's cookies.
+  const isFile = a => a && a.href && (a.hasAttribute('download') || /^(blob|data):/.test(a.href) || /\/\/img\.newspapers\.com\/img\//.test(a.href));
   const origClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
     note('a.click ' + (this.getAttribute('download') || '') + ' ' + (this.href || '').slice(0, 60));
