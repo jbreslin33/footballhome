@@ -317,6 +317,7 @@ void CarpoolController::registerRoutes(Router& router, const std::string& prefix
     router.post(prefix + "/departures/:id/retime", [this](const Request& r) { return handleDepartureAction(r, "retime"); });
     router.post(prefix + "/:fhEventId/need",       [this](const Request& r) { return handleNeed(r); });
     router.post(prefix + "/:fhEventId/suggest",    [this](const Request& r) { return handleSuggest(r); });
+    router.post(prefix + "/spots",                 [this](const Request& r) { return handleSpotSave(r); });   // mig 5253
 }
 
 Response CarpoolController::handleList(const Request& request) {
@@ -507,10 +508,28 @@ Response CarpoolController::handleList(const Request& request) {
         const bool canCreate = staff || allowedOnEvent(db, fhEventId, me);
         // The driver's "Leaving from" dropdown (mig 1377): club spots with
         // a street address, in the club's order.
+        // Mig 5253: the club's spots + this driver's own saved places (⭐).
         json spots = json::array();
-        for (const auto& s : db->query("SELECT id, name, address FROM carpool_spots "
-                                       " WHERE is_active AND address IS NOT NULL ORDER BY sort_order, id"))
-            spots.push_back({{"id", s["id"].as<long long>()}, {"name", str(s, "name")}, {"address", str(s, "address")}});
+        for (const auto& s : db->query("SELECT id, name, address, (owner_person_id IS NOT NULL) AS mine FROM carpool_spots "
+                                       " WHERE is_active AND address IS NOT NULL AND (owner_person_id IS NULL OR owner_person_id = $1::int) "
+                                       " ORDER BY (owner_person_id IS NOT NULL), sort_order, id", {pid}))
+            spots.push_back({{"id", s["id"].as<long long>()}, {"name", str(s, "name")}, {"address", str(s, "address")},
+                             {"mine", s["mine"].as<bool>()}});
+        // The driver's usual route = their latest car there, stops in order
+        // (owner: "always from house or from house then lh sports").
+        json myRoute = json::array();
+        for (const auto& s : db->query(R"SQL(
+            SELECT x.place, COALESCE(x.address, '') AS address
+              FROM (SELECT h.id FROM fh_event_departures h
+                     WHERE h.driver_person_id = $1::int AND h.stop_of IS NULL AND h.direction = 'there'
+                     ORDER BY h.created_at DESC LIMIT 1) last
+              JOIN fh_event_departures x ON (x.id = last.id OR x.stop_of = last.id) AND x.cancelled_at IS NULL
+             ORDER BY (x.stop_of IS NOT NULL), x.id)SQL", {pid}))
+            myRoute.push_back({{"place", str(s, "place")}, {"address", str(s, "address")}});
+        auto shareRow = db->query(R"SQL(
+            SELECT EXISTS (SELECT 1 FROM coaches co JOIN team_coaches tc ON tc.coach_id = co.id AND tc.ended_at IS NULL
+                            WHERE co.person_id = $1::int) AS coach)SQL", {pid});
+        const bool canShare = me.isAdmin || (!shareRow.empty() && shareRow[0]["coach"].as<bool>());
         // 🙋 One-tap ride needs (mig 5252), there and home.
         json needs = json::array();
         for (const auto& n : db->query(R"SQL(
@@ -533,7 +552,7 @@ Response CarpoolController::handleList(const Request& request) {
             if (!h.empty()) myHome = {{"name", str(h[0], "address1")}, {"address", str(h[0], "full_address")}};
         }
         return jsonOut(HttpStatus::OK, {{"success", true}, {"viewerPersonId", me.personId}, {"spots", spots},
-                                        {"needs", needs}, {"myHome", myHome},
+                                        {"needs", needs}, {"myHome", myHome}, {"myRoute", myRoute}, {"canShare", canShare},
                                         {"requests", requests}, {"riders", riders},
                                         {"carpools", departures}, {"staff", staff}, {"canCreate", canCreate}});
     } catch (const std::exception& e) {
@@ -822,7 +841,28 @@ std::string nyHhmm(Database* db, double epoch) {
 //   home:  the car leaves the field at the end; each drop-off is about one
 //          leg after the last.  Rounded up to 5 minutes.
 // false = a point or a route is missing; nothing is changed then.
-bool retimeCar(Database* db, long long headId) {
+// The times along a route there (points in order, last one → the venue):
+// the last stop so the car is at the meeting time buffer-early, each
+// earlier stop one leg before the next.  nullopt = a leg has no estimate.
+std::optional<std::vector<double>> chainThere(Database* db, long long eid, const std::vector<LatLon>& pts, const LatLon& venue) {
+    if (pts.empty()) return std::nullopt;
+    const double factor = timingPolicy(db).factor;
+    auto leg = [&](const LatLon& a, const LatLon& b) -> std::optional<double> {
+        auto m = CarpoolRouting::minutes(a, b); if (!m) return std::nullopt; return *m * factor * 60.0; };
+    auto deadline = eventDeadlineEpoch(db, eid);
+    auto last = leg(pts.back(), venue);
+    if (!deadline || !last) return std::nullopt;
+    std::vector<double> t(pts.size());
+    t.back() = std::floor((*deadline - leaveBufferMin(db) * 60.0 - *last) / 300.0) * 300.0;
+    for (int i = static_cast<int>(pts.size()) - 2; i >= 0; --i) {
+        auto l = leg(pts[i], pts[i + 1]); if (!l) return std::nullopt;
+        t[i] = std::floor((t[i + 1] - *l) / 300.0) * 300.0;
+    }
+    return t;
+}
+
+bool retimeCar(Database* db, long long headId, bool forward = false);
+bool retimeCar(Database* db, long long headId, bool forward) {
     try {
         auto h = db->query("SELECT fh_event_id, direction FROM fh_event_departures "
                            " WHERE id = $1::bigint AND stop_of IS NULL AND cancelled_at IS NULL", {std::to_string(headId)});
@@ -847,15 +887,18 @@ bool retimeCar(Database* db, long long headId) {
         auto leg = [&](const LatLon& a, const LatLon& b) -> std::optional<double> {
             auto m = CarpoolRouting::minutes(a, b); if (!m) return std::nullopt; return *m * factor * 60.0; };
         std::vector<double> t(ids.size());
-        if (!home) {
-            auto deadline = eventDeadlineEpoch(db, eid);
-            auto last = leg(pts.back(), *venue);
-            if (!deadline || !last) return false;
-            t.back() = std::floor((*deadline - leaveBufferMin(db) * 60.0 - *last) / 300.0) * 300.0;
-            for (int i = static_cast<int>(ids.size()) - 2; i >= 0; --i) {
-                auto l = leg(pts[i], pts[i + 1]); if (!l) return false;
-                t[i] = std::floor((t[i + 1] - *l) / 300.0) * 300.0;
+        if (!home && forward) {
+            // The driver typed the first stop's time: the rest follow it.
+            auto h0 = db->query("SELECT extract(epoch FROM depart_at) AS t FROM fh_event_departures WHERE id = $1::bigint", {ids[0]});
+            t[0] = h0[0]["t"].as<double>();
+            for (size_t i = 1; i < ids.size(); ++i) {
+                auto l = leg(pts[i - 1], pts[i]); if (!l) return false;
+                t[i] = std::ceil((t[i - 1] + *l) / 300.0) * 300.0;
             }
+        } else if (!home) {
+            auto c = chainThere(db, eid, pts, *venue);
+            if (!c) return false;
+            t = *c;
         } else {
             auto end = eventEndEpoch(db, eid);
             if (!end) return false;
@@ -868,7 +911,8 @@ bool retimeCar(Database* db, long long headId) {
         for (size_t i = 0; i < ids.size(); ++i)
             db->query("UPDATE fh_event_departures SET depart_at = to_timestamp($2::double precision) WHERE id = $1::bigint",
                       {ids[i], std::to_string(t[i])});
-        db->query("UPDATE fh_event_departures SET time_auto = true WHERE id = $1::bigint", {std::to_string(headId)});
+        db->query("UPDATE fh_event_departures SET time_auto = $2::bool WHERE id = $1::bigint",
+                  {std::to_string(headId), forward ? "false" : "true"});
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[carpool retimeCar] " << e.what() << std::endl;
@@ -903,21 +947,67 @@ Response CarpoolController::handleSuggest(const Request& request) {
             return jsonOut(HttpStatus::OK, {{"success", true}, {"place", location.substr(0, location.find(','))},
                                             {"address", location}, {"time", end ? nyHhmm(db, *end) : ""}});
         }
-        json out = {{"success", true}, {"buffer", buffer}, {"time", ""}, {"drive", nullptr}, {"meet", ""}};
+        json out = {{"success", true}, {"buffer", buffer}, {"time", ""}, {"drive", nullptr}, {"meet", ""},
+                    {"times", json::array()}, {"labels", json::array()}};
         auto deadline = eventDeadlineEpoch(db, fhEventId);
         if (deadline) out["meet"] = clockLabel(db, *deadline);
         auto venue = CarpoolRouting::eventVenue(fhEventId);
-        auto from = addressPoint(db, b.value("from", std::string()));
-        if (!deadline || !venue || !from) return jsonOut(HttpStatus::OK, out);
-        auto m = CarpoolRouting::minutes(*from, *venue);
-        if (!m) return jsonOut(HttpStatus::OK, out);
-        const double drive = *m * timingPolicy(db).factor;
-        out["drive"] = static_cast<long long>(std::round(drive));
-        out["time"]  = nyHhmm(db, std::floor((*deadline - buffer * 60.0 - drive * 60.0) / 300.0) * 300.0);
+        // The route: {stops: [address…]} (mig 5253), else the one {from}.
+        std::vector<std::string> addrs;
+        if (b.contains("stops") && b["stops"].is_array())
+            for (const auto& a : b["stops"]) if (a.is_string()) addrs.push_back(a.get<std::string>());
+        if (addrs.empty()) addrs.push_back(b.value("from", std::string()));
+        if (!deadline || !venue) return jsonOut(HttpStatus::OK, out);
+        std::vector<LatLon> pts;
+        for (const auto& a : addrs) { auto p = addressPoint(db, a); if (!p) return jsonOut(HttpStatus::OK, out); pts.push_back(*p); }
+        auto t = chainThere(db, fhEventId, pts, *venue);
+        if (!t) return jsonOut(HttpStatus::OK, out);
+        out["drive"] = static_cast<long long>(std::round((*deadline - buffer * 60.0 - t->front()) / 60.0));
+        out["time"]  = nyHhmm(db, t->front());
+        for (double x : *t) { out["times"].push_back(nyHhmm(db, x)); out["labels"].push_back(clockLabel(db, x)); }
+        out["arrive"] = clockLabel(db, *deadline - buffer * 60.0);
         return jsonOut(HttpStatus::OK, out);
     } catch (const std::exception& e) {
         std::cerr << "[GET /api/carpool/suggest] " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Database error");
+    }
+}
+
+// POST /spots {name?, address, shared} — "⭐ Save this place" (mig 5253):
+// the driver's own place, or (coach / admin, shared) one for every driver.
+Response CarpoolController::handleSpotSave(const Request& request) {
+    const long long userId = bearerUserId(request);
+    if (userId <= 0) return jsonError(HttpStatus::UNAUTHORIZED, "sign in");
+    json b;
+    try { b = json::parse(request.getBody().empty() ? "{}" : request.getBody()); } catch (...) { return jsonError(HttpStatus::BAD_REQUEST, "bad JSON"); }
+    const std::string address = b.value("address", "");
+    std::string name = b.value("name", "");
+    if (address.find_first_not_of(" \t") == std::string::npos) return jsonError(HttpStatus::BAD_REQUEST, "Type the address.");
+    if (name.find_first_not_of(" \t") == std::string::npos) name = address;
+    try {
+        auto* db = Database::getInstance();
+        Viewer me;
+        if (!loadViewer(db, userId, &me)) return jsonError(HttpStatus::FORBIDDEN, "No person on this account.");
+        bool shared = b.value("shared", false);
+        if (shared && !me.isAdmin) {
+            auto c = db->query("SELECT EXISTS (SELECT 1 FROM coaches co JOIN team_coaches tc ON tc.coach_id = co.id AND tc.ended_at IS NULL "
+                               " WHERE co.person_id = $1::int) AS ok", {std::to_string(me.personId)});
+            if (c.empty() || !c[0]["ok"].as<bool>()) shared = false;
+        }
+        // Already there (same address, same owner) → that one.
+        auto hit = db->query("SELECT id FROM carpool_spots WHERE is_active AND address = btrim($1) "
+                             "   AND owner_person_id IS NOT DISTINCT FROM NULLIF($2, '0')::int LIMIT 1",
+                             {address, shared ? "0" : std::to_string(me.personId)});
+        if (!hit.empty()) return jsonOut(HttpStatus::OK, {{"success", true}, {"id", hit[0]["id"].as<long long>()}});
+        auto p = addressPoint(db, address);
+        auto r = db->query("INSERT INTO carpool_spots (name, address, latitude, longitude, is_active, sort_order, owner_person_id) "
+                           "VALUES (btrim($1), btrim($2), NULLIF($3,'')::numeric, NULLIF($4,'')::numeric, true, 50, NULLIF($5, '0')::int) RETURNING id",
+                           {name, address, p ? std::to_string(p->lat) : std::string(), p ? std::to_string(p->lon) : std::string(),
+                            shared ? "0" : std::to_string(me.personId)});
+        return jsonOut(HttpStatus::CREATED, {{"success", true}, {"id", r[0]["id"].as<long long>()}});
+    } catch (const std::exception& e) {
+        std::cerr << "[POST /api/carpool/spots] " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Could not save that place.");
     }
 }
 
@@ -1019,6 +1109,20 @@ Response CarpoolController::handleDepartureAdd(const Request& request) {
                            {std::to_string(fhEventId), iso, hhmm.empty() ? "00:00" : hhmm, place, address, note,
                             std::to_string(me.personId), std::to_string(seats), dir, autoTime ? "true" : "false"});
         const long long newId = r[0]["id"].as<long long>();
+        // Stops on the way, sent with the car (mig 5253): in order after the first.
+        int extra = 0;
+        if (b.contains("stops") && b["stops"].is_array())
+            for (const auto& st : b["stops"]) {
+                if (!st.is_object()) continue;
+                const std::string sp = st.value("place", ""), sa = st.value("address", "");
+                if (sp.find_first_not_of(" \t") == std::string::npos) continue;
+                db->query("INSERT INTO fh_event_departures (fh_event_id, place, address, depart_at, created_by_person_id, stop_of, direction) "
+                          "SELECT $1::bigint, btrim($2), NULLIF(btrim($3), ''), d.depart_at, $4::int, $5::bigint, d.direction "
+                          "  FROM fh_event_departures d WHERE d.id = $5::bigint",
+                          {std::to_string(fhEventId), sp, sa, std::to_string(me.personId), std::to_string(newId)});
+                ++extra;
+            }
+        if (!autoTime && extra) retimeCar(db, newId, true);   // typed first time: the rest follow it
         if (autoTime && !retimeCar(db, newId)) {
             if (hhmm.empty() && iso.empty()) {
                 db->query("UPDATE fh_event_departures SET cancelled_at = now() WHERE id = $1::bigint", {std::to_string(newId)});

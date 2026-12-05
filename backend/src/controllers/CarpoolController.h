@@ -50,4 +50,6 @@ private:
     // POST /departures/:id/retime — re-work the car's stop times
     Response handleSuggest(const Request& request);
     Response handleNeed(const Request& request);
+    // mig 5253: POST /spots {name, address, shared} — ⭐ save a place (mine, or every driver's for staff)
+    Response handleSpotSave(const Request& request);
 };

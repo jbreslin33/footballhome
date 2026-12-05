@@ -146,6 +146,7 @@ class CarpoolPanel {
   _sugHint(sug) {
     if (!sug) return '…';
     if (sug.drive == null) return this._copy('auto_none') || 'No drive estimate for that address — set the time yourself.';
+    if ((sug.labels || []).length > 1) return `${(this.draft && this.draft.timeTouched) ? '' : sug.labels.join(' → ') + ' → '}${this._copy('route_arrive', { time: sug.arrive, buffer: sug.buffer }) || `there ${sug.arrive} (${sug.buffer} min early)`}`;
     return this._copy('auto_hint', { drive: sug.drive, buffer: sug.buffer, meet: sug.meet })
       || `≈ ${sug.drive} min drive + ${sug.buffer} min early for the ${sug.meet} meeting time`;
   }
@@ -185,7 +186,7 @@ class CarpoolPanel {
       <div data-gc-cp-dep-form="new" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px; padding:8px; border:1px dashed var(--border-color); border-radius:10px;">
         ${home
           ? lbl(this._copy('car_from_label') || 'Leaving from', `<span style="font-size:0.74rem; font-weight:700; padding:6px 0;">📍 ${esc((d.sug && d.sug.place) || '…')}</span>`)
-          : fromField('', d.other || '', d.from)}
+          : this._stopRowsHtml(d)}
         ${lbl(this._copy('car_time_label') || 'Departure time', inp('time', d.time || '', '', 'time'))}
         ${lbl(this._copy('car_seats_label') || 'Seats in the car (count the driver)', this._seatsSel(d.seats || 5))}
         ${btn('data-gc-cp="dep-save"', esc(this._copy('car_save') || 'Create carpool'), 'btn-primary')}
@@ -319,7 +320,7 @@ class CarpoolPanel {
   // The 📍 Leaving from control: a dropdown of the club spots + Other
   // address…; the typed box shows only while Other is picked (CSS :has —
   // no wiring).  An existing stop preselects its spot, else Other + its text.
-  _fromFieldHtml(place, address, selected) {
+  _fromFieldHtml(place, address, selected, withSave = false) {
     const esc = (t) => this._esc(t);
     const spots = (this.data && Array.isArray(this.data.spots)) ? this.data.spots : [];
     const myHome = this.data && this.data.myHome;   // mig 5252: 🏠 my house first
@@ -335,11 +336,16 @@ class CarpoolPanel {
         <select data-f="from" style="${style}">
           <option value="" ${!hit && !otherOn && !homeOn ? 'selected' : ''}>${esc(this._copy('car_from_pick') || 'Pick where you leave from…')}</option>
           ${myHome ? `<option value="home" ${homeOn ? 'selected' : ''}>${esc(this._copy('from_home', { address: myHome.address }) || `🏠 My house — ${myHome.address}`)}</option>` : ''}
-          ${spots.map(sp => `<option value="${sp.id}" ${hit && hit.id === sp.id ? 'selected' : ''}>${esc(sp.name)} — ${esc(sp.address)}</option>`).join('')}
+          ${spots.map(sp => `<option value="${sp.id}" ${hit && hit.id === sp.id ? 'selected' : ''}>${sp.mine ? esc(this._copy('from_mine', { name: sp.name }) || `⭐ ${sp.name}`) : esc(sp.name)} — ${esc(sp.address)}</option>`).join('')}
           <option value="other" ${otherOn ? 'selected' : ''}>${esc(this._copy('car_from_other') || 'Other address…')}</option>
         </select>
         <input data-f="from_other" class="cp-from-other" type="text" value="${esc(typed)}"
                placeholder="${esc(this._copy('car_from_other_ph') || 'Type the address')}" style="${style}">
+        ${withSave ? `<span class="cp-from-other" style="font-size:0.68rem;">
+            <input data-f="save_name" type="text" value="${esc(place || '')}" placeholder="${esc(this._copy('save_name_ph') || "Name it (e.g. Grandma's)")}" style="${style} width:100%; box-sizing:border-box; margin-bottom:3px;">
+            <label style="display:inline-flex; gap:4px; align-items:center; margin-right:10px;"><input data-f="save_mine" type="checkbox"> ${esc(this._copy('save_mine') || '⭐ Save this place for me')}</label>
+            ${this.data && this.data.canShare ? `<label style="display:inline-flex; gap:4px; align-items:center;"><input data-f="save_all" type="checkbox"> ${esc(this._copy('save_all') || '⭐ Save for every driver')}</label>` : ''}
+          </span>` : ''}
       </span>`;
   }
 
@@ -365,34 +371,65 @@ class CarpoolPanel {
   _openCreate(dir) {
     const cp = this.data || {};
     const firstSpot = (cp.spots || [])[0];
-    this.draft = { dir, from: dir === 'home' ? '' : (cp.myHome ? 'home' : (firstSpot ? String(firstSpot.id) : 'other')),
-                   other: '', time: '', timeTouched: false, seats: 5, sug: null };
+    // Mig 5253: open on the driver's usual route (their last car there),
+    // else 🏠 my house, else the first club spot.
+    const asStop = (r) => {
+      if (cp.myHome && (r.address === cp.myHome.address || r.place === cp.myHome.address)) return { from: 'home' };
+      const sp = (cp.spots || []).find(x => (r.address && x.address === r.address) || x.name === r.place);
+      return sp ? { from: String(sp.id) } : { from: 'other', other: r.address || r.place, name: r.address && r.place !== r.address ? r.place : '' };
+    };
+    const route = (cp.myRoute || []).map(asStop);
+    const stops = route.length ? route : [{ from: cp.myHome ? 'home' : (firstSpot ? String(firstSpot.id) : 'other') }];
+    this.draft = { dir, stops, time: '', timeTouched: false, seats: 5, sug: null };
     this.depAddOpen = dir;
     this.host.rerender();
     this._suggest();
   }
 
+  // One stop row of the draft → { place, address }.
+  _stopValue(st) {
+    const cp = this.data || {};
+    if (!st) return { place: '', address: '' };
+    if (st.from === 'home' && cp.myHome) return { place: cp.myHome.address, address: cp.myHome.address };
+    if (st.from === 'other') { const a = (st.other || '').trim(); return { place: (st.name || '').trim() || a, address: a }; }
+    const sp = (cp.spots || []).find(x => String(x.id) === String(st.from));
+    return sp ? { place: sp.name, address: sp.address } : { place: '', address: '' };
+  }
+
   async _suggest() {
     const d = this.draft;
     if (!d) return;
-    const cp = this.data || {};
-    let from = '';
+    let stops = [];
     if (d.dir === 'there') {
-      if (d.from === 'home') from = cp.myHome ? cp.myHome.address : '';
-      else if (d.from === 'other') from = d.other || '';
-      else { const sp = (cp.spots || []).find(x => String(x.id) === String(d.from)); from = sp ? sp.address : ''; }
-      if (!from) { d.sug = { drive: null }; this._paintDraft(); return; }
+      stops = d.stops.map(st => this._stopValue(st).address);
+      if (!stops.length || stops.some(a => !a)) { d.sug = { drive: null }; this._paintDraft(); return; }
     }
     const ask = d.ask = (d.ask || 0) + 1;
     try {
       const res = await this.auth.fetch(`/api/carpool/${this.host.fhEventId()}/suggest`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: d.dir, from }) });
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: d.dir, stops }) });
       const body = await res.json().catch(() => null);
       if (this.draft !== d || ask !== d.ask) return;    // a newer ask won
       d.sug = res.ok && body && body.success ? body : { drive: null };
       if (!d.timeTouched && d.sug.time) d.time = d.sug.time;
     } catch (e) { d.sug = { drive: null }; }
     this._paintDraft();
+  }
+
+  // The create form's route (mig 5253; owner: "from house then lh sports,
+  // or lh communtiy … but also add a custom spot"): Leaving from, then any
+  // stops on the way, each with its worked-out time; ＋ adds a row.
+  _stopRowsHtml(d) {
+    const esc = (t) => this._esc(t);
+    const labels = (d.sug && !d.timeTouched && d.sug.labels) || [];
+    const rows = d.stops.map((st, i) => `
+      <div data-cp-stop="${i}" style="grid-column:1/-1; display:flex; gap:6px; align-items:flex-end;">
+        <div style="flex:1; min-width:0;">${this._lbl(i === 0 ? (this._copy('car_from_label') || 'Leaving from') : (this._copy('stop_row_label', { n: i + 1 }) || `Stop ${i + 1}`),
+          this._fromFieldHtml(st.name || '', st.other || '', st.from, true))}</div>
+        <span data-cp-stop-time="${i}" style="font-size:0.74rem; font-weight:800; color:#93c5fd; padding-bottom:7px; min-width:58px;">${esc(labels[i] || '')}</span>
+        ${i > 0 ? this._btn(`data-gc-cp="stop-row-remove" data-i="${i}"`, esc(this._copy('stop_remove_row') || '✕'), 'btn-secondary', 'padding:4px 9px; margin-bottom:3px;') : ''}
+      </div>`).join('');
+    return rows + `<div style="grid-column:1/-1;">${this._btn('data-gc-cp="stop-row-add"', esc(this._copy('stop_add_way') || '＋ Add a stop on the way'))}</div>`;
   }
 
   // Patch the open create form in place (no re-render: the driver may be
@@ -405,6 +442,8 @@ class CarpoolPanel {
     if (time && !d.timeTouched) time.value = d.time || '';
     const hint = form.querySelector('[data-cp-sug-hint]');
     if (hint) hint.textContent = this._sugHint(d.sug);
+    const labels = (d.sug && !d.timeTouched && d.sug.labels) || [];
+    form.querySelectorAll('[data-cp-stop-time]').forEach(el => { el.textContent = labels[Number(el.dataset.cpStopTime)] || ''; });
     if (d.dir === 'home') this.host.rerender();   // the field's name comes with the answer
   }
 
@@ -418,11 +457,17 @@ class CarpoolPanel {
       const panel = CarpoolPanel.active;
       if (!form || !panel || !panel.draft) return;
       const d = panel.draft, f = el.dataset.f;
-      if (f === 'time') { d.time = el.value; d.timeTouched = true; return; }
+      if (f === 'time') { d.time = el.value; d.timeTouched = true; panel._paintDraft(); return; }
       if (f === 'seats') { d.seats = Number(el.value) || 5; return; }
-      if (f === 'from') { d.from = el.value; if (e.type === 'change') panel._suggest(); return; }
+      const row = el.closest('[data-cp-stop]');
+      const st = row && d.stops ? d.stops[Number(row.dataset.cpStop)] : null;
+      if (!st) return;
+      if (f === 'save_name') { st.name = el.value; return; }
+      if (f === 'save_mine') { st.saveMine = el.checked; return; }
+      if (f === 'save_all') { st.saveAll = el.checked; return; }
+      if (f === 'from') { st.from = el.value; if (e.type === 'change') panel._suggest(); return; }
       if (f === 'from_other') {
-        d.other = el.value;
+        st.other = el.value;
         clearTimeout(panel._sugTimer);
         panel._sugTimer = setTimeout(() => panel._suggest(), 800);
       }
@@ -614,6 +659,17 @@ class CarpoolPanel {
       this._openCreate(dir);
       return;
     }
+    if (action === 'stop-row-add' && this.draft) {
+      this.draft.stops.push({ from: '' });
+      this.host.rerender();
+      return;
+    }
+    if (action === 'stop-row-remove' && this.draft) {
+      this.draft.stops.splice(Number(btn.dataset.i), 1);
+      this.host.rerender();
+      this._suggest();
+      return;
+    }
     if (action === 'need-on' || action === 'need-off') {
       return this._post(`/api/carpool/${this.host.fhEventId()}/need`,
         { person_id: Number(btn.dataset.cpPerson), direction: btn.dataset.dir, on: action === 'need-on' });
@@ -645,13 +701,24 @@ class CarpoolPanel {
       const val = (f) => { const el = form && form.querySelector(`[data-f="${f}"]`); return el ? el.value.trim() : ''; };
       let body;
       if (action === 'dep-save') {
-        const d = this.draft || { dir: 'there' };
-        // Home: the car leaves the field (the suggestion's place).  An
-        // untouched time = worked out (auto); a typed one is the driver's.
+        const d = this.draft || { dir: 'there', stops: [] };
+        // Home: the car leaves the field (the suggestion's place).  There:
+        // the route's stops in order (mig 5253).  An untouched time =
+        // worked out (auto); a typed one is the driver's.
+        const route = d.dir === 'home' ? [] : (d.stops || []).map(st => this._stopValue(st)).filter(v => v.address);
+        // ⭐ Save this place: custom stops ticked to keep, before the car.
+        for (const st of (d.dir === 'home' ? [] : d.stops || [])) {
+          if (st.from !== 'other' || !(st.saveMine || st.saveAll) || !(st.other || '').trim()) continue;
+          try {
+            await this.auth.fetch('/api/carpool/spots', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: (st.name || '').trim(), address: st.other.trim(), shared: !!st.saveAll }) });
+          } catch (e) { /* the car still saves */ }
+        }
         const from = d.dir === 'home'
           ? { place: (d.sug && d.sug.place) || '', address: (d.sug && d.sug.address) || '' }
-          : this._fromValue(form);
-        body = { ...from, time: val('time'), seats: Number(val('seats')) || 0, direction: d.dir, auto: !d.timeTouched };
+          : (route[0] || { place: '', address: '' });
+        body = { ...from, time: val('time'), seats: Number(val('seats')) || 0, direction: d.dir, auto: !d.timeTouched,
+                 stops: route.slice(1) };
       } else {
         // Edit: send the time only when it changed — a typed time makes
         // the car's times the driver's own (mig 5252).
