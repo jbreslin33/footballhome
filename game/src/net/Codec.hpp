@@ -256,6 +256,8 @@ struct SpeedFrame {
     std::uint16_t pct = 100;
 };
 Bytes encodeSpeed(const SpeedFrame& f);
+// 2.13 INTERVAL (Law 7.2): the half-time interval's seconds left, 0 = over.
+Bytes encodeInterval(std::uint16_t seconds_left);
 std::optional<SpeedFrame> decodeSpeed(const Bytes& payload);
 
 }  // namespace fh::game::net

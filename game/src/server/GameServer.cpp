@@ -388,6 +388,7 @@ void GameServer::onConnect(ClientId id, const auth::JwtClaims& claims) {
     clients_.emplace(id, true);
     // G4.61 (1.10): the sim speed, so a late joiner's clock runs at it.
     transport_.send(id, encodeFrame(FrameType::Speed, encodeSpeed(SpeedFrame{speed_pct_})));
+    if (interval_left_) transport_.send(id, encodeFrame(FrameType::Interval, encodeInterval(static_cast<std::uint16_t>(interval_left_ / core::kTickRate))));
     {  // G4.41 (1.7): the brain overlay's decision names, index = why code.
         NamesFrame lf;
         for (int i = 0; i < ai::kWhyCount; ++i) lf.names.push_back(ai::kWhyNames[i]);
@@ -550,6 +551,7 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
             slot_owner_.clear();
             last_orders_.clear();
             last_events_.clear();
+            endInterval();
             startMatch();
             if (cfg_.practice) {   // a new practice match: its goal kick, paused
                 practiceStart();
@@ -576,6 +578,13 @@ void GameServer::handleFrame(ClientId id, const DecodedFrame& frame) {
             step_stage_ = (b.owner || dead) ? 1 : 2;
             step_cap_tick_ = world_.tickCount() + 20 * core::kTickRate;   // a step is at most 20 s
             setSpeedPct(st->pct);
+            return;
+        }
+        case FrameType::Interval: {
+            // Law 7.2 (2.13): ready for the second half — a human in the match, or an admin, ends the interval.
+            bool in_match = admins_.count(id) > 0;
+            for (const auto& [slot, owner] : slot_owner_) if (owner == id) in_match = true;
+            if (in_match) endInterval();
             return;
         }
         case FrameType::Speed: {
@@ -905,7 +914,40 @@ void GameServer::stepWatch() {
     setSpeedPct(0);
 }
 
+// Law 7.2 (mig 5379): the players' half-time interval. Humans holding a slot at the whistle get it (up to the Law's
+// fifteen minutes, from the row); brains alone play straight on. The World is frozen on the second half's kick-off,
+// the clock at 45:00; clients get the seconds left each second. Any human in the match (or an admin) may end it early.
+void GameServer::startInterval() {
+    interval_left_ = cfg_.half_time_interval_ticks;
+    const Bytes f = encodeFrame(FrameType::Interval, encodeInterval(static_cast<std::uint16_t>(interval_left_ / core::kTickRate)));
+    for (const auto& [id, _] : clients_) transport_.send(id, f);
+    std::printf("fh-game: half-time interval, %u min (Law 7.2)\n", interval_left_ / (60u * core::kTickRate));
+    std::fflush(stdout);
+}
+
+void GameServer::endInterval() {
+    if (interval_left_ == 0) return;
+    interval_left_ = 0;
+    const Bytes f = encodeFrame(FrameType::Interval, encodeInterval(0));
+    for (const auto& [id, _] : clients_) transport_.send(id, f);
+}
+
+bool GameServer::tickInterval() {
+    if (interval_left_ == 0) return false;
+    if (slot_owner_.empty()) { endInterval(); return false; }   // the humans left: brains alone play on
+    if (interval_left_ == 1) { endInterval(); return true; }
+    --interval_left_;
+    if (clients_.empty()) return true;
+    if (interval_left_ % core::kTickRate == 0) {
+        const Bytes f = encodeFrame(FrameType::Interval, encodeInterval(static_cast<std::uint16_t>(interval_left_ / core::kTickRate)));
+        for (const auto& [id, _] : clients_) transport_.send(id, f);
+    }
+    if (interval_left_ % 6 == 0) heartbeat();   // the frozen picture at 5 Hz, as paused
+    return true;
+}
+
 void GameServer::tickOnce() {
+    if (tickInterval()) return;   // Law 7.2: the players are off at half-time
     // AI drives every slot no human holds (claims always override; a
     // released slot reverts to its brain next tick).
     if (last_orders_.size() != cfg_.slot_count) last_orders_.assign(cfg_.slot_count, ai::Orders{});
@@ -925,6 +967,9 @@ void GameServer::tickOnce() {
     }
 
     last_events_ = world_.tick();
+    if (cfg_.half_time_interval_ticks && !slot_owner_.empty())
+        for (const core::MatchEvent& e : last_events_)
+            if (e.type == core::MatchEventType::HalfTime) startInterval();   // humans playing: their break
     recognizer_.update(world_, brain_, last_orders_, world_.tickCount());   // labels only (ai/concepts/Recognize)
     if (step_stage_) stepWatch();
     if (world_.restartTeam() == 0xFF) {

@@ -301,6 +301,31 @@ FH_TEST(admin_sets_the_sim_speed_everyone_hears_it) {
 
 // ── tactics trainer step 2: practice rooms (Rooms.hpp) ──────────────────
 
+// Law 7.2 (mig 5379): humans holding a man at the whistle get the half-time interval — the World waits on the
+// kick-off and clients count it down; a human in the match may end it early. Brains alone play straight on.
+FH_TEST(half_time_interval_only_when_humans_play) {
+    const std::uint32_t half = 30, interval = 3 * 30;   // one-second halves, a three-second break
+    for (const bool human : {true, false}) {
+        FakeTransport t;
+        server::GameServer s{{.match_id = 7, .slot_count = 4, .half_length_ticks = half, .half_time_interval_ticks = interval}, t};
+        t.scriptConnect(100);
+        if (human) t.scriptMessage(100, claimBytes(1));
+        while (s.world().period() == 1) s.tickOnce();
+        const auto at_ht = s.world().tickCount();
+        for (std::uint32_t k = 0; k < 2 * 30; ++k) s.tickOnce();
+        if (human) {
+            FH_EXPECT_EQ(s.world().tickCount(), at_ht);                 // frozen through the break
+            FH_EXPECT(!framesOf(t.sent[100], FrameType::Interval).empty());
+            t.scriptMessage(100, encodeFrame(FrameType::Interval, {}));   // ready: the second half now
+            s.tickOnce();
+            FH_EXPECT_EQ(s.world().tickCount(), at_ht + 1);
+        } else {
+            FH_EXPECT_EQ(s.world().tickCount(), at_ht + 2 * 30);       // played straight on
+            FH_EXPECT(framesOf(t.sent[100], FrameType::Interval).empty());
+        }
+    }
+}
+
 FH_TEST(practice_link_parses) {
     FH_EXPECT(!server::parsePracticeAsk("/game").has_value());
     FH_EXPECT(!server::parsePracticeAsk("/game?trainer=0&home=Arsenal").has_value());

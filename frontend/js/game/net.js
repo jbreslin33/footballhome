@@ -46,6 +46,8 @@
             if (this.handlers.onBrain) this.handlers.onBrain(GameWire.decodeBrain(view, f.payloadAt));
           } else if (f.type === T.SPEED) {
             if (this.handlers.onSpeed) this.handlers.onSpeed(GameWire.decodeSpeed(view, f.payloadAt));
+          } else if (f.type === T.INTERVAL) {   // 2.13 Law 7.2: half-time interval seconds left
+            if (this.handlers.onInterval) this.handlers.onInterval(GameWire.decodeInterval(view, f.payloadAt));
           } else if (f.type === T.BRAIN_LEGEND) {
             if (this.handlers.onBrainLegend) this.handlers.onBrainLegend(GameWire.decodeNames(view, f.payloadAt));
           } else if (f.type === T.CONCEPT_LEGEND) {
@@ -80,6 +82,7 @@
     release(slot) { this.send(GameWire.encodeClaim(slot, false)); }
     intent(slot, x, y, action) { this.send(GameWire.encodeIntent(slot, x, y, action)); }
     setSpeed(pct) { this.send(GameWire.encodeSpeed(pct)); }
+    readySecondHalf() { this.send(GameWire.encodeIntervalReady()); }   // Law 7.2: end the interval
     newMatch(home, away) { this.send(GameWire.encodeNewMatch(home, away)); }
   }
 

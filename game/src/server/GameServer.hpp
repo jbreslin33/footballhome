@@ -43,9 +43,13 @@ public:
         std::uint8_t  slot_count = 22;
         // 6 m/s shared max speed until attributes land (G2).
         std::int32_t  max_speed_mps = 6;
-        // 0 = untimed sandbox. The live daemon sets this from
-        // GAME_HALF_MINUTES (main.cpp).
+        // 0 = untimed sandbox. The live daemon sets it from Law 7.1
+        // (core::MatchDuration, mig 5378; main.cpp).
         std::uint32_t half_length_ticks = 0;
+        // Law 7.2 (mig 5379): the half-time interval, taken only when a human holds a slot at the
+        // whistle — they get their break; a match of brains alone plays straight on. 0 = never
+        // (the harness, tests). The daemon sets it from "law.7.interval_min" (core::MatchDuration).
+        std::uint32_t half_time_interval_ticks = 0;
         // Formation shapes (loaded from the club DB by main.cpp); empty =
         // built-ins. Config, not state: loaded once at boot.
         ai::FormationSpec formation_home;
@@ -164,6 +168,10 @@ protected:
 private:
     // slot → owning client. Absent key = AI-controlled (idle in G0).
     std::unordered_map<std::uint8_t, ClientId> slot_owner_;
+    std::uint32_t interval_left_ = 0;   // Law 7.2: ticks of the half-time interval left; the World waits
+    void startInterval();
+    void endInterval();
+    bool tickInterval();                // true = the interval ate this tick
     std::uint16_t speed_pct_ = 100;
     std::vector<std::string> slot_names_;   // served via ROSTER frames
     void applyRosters();

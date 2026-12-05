@@ -827,6 +827,10 @@
   // js/teach/concept.js: this page is the match and nothing else.
 
   const net = new GameNet({
+    onInterval(left) {   // Law 7.2 (2.13): the half-time interval's seconds left, 0 = the second half is on
+      intervalLeft = left;
+      paintReady();
+    },
     onSpeed(pct) {
       simSpeed = pct;
       if (pct > 0) resumeSpeed = pct;
@@ -859,8 +863,11 @@
         // say that in score label".
         const homeName = (teams && teams.home) || 'HOME';
         const awayName = (teams && teams.away) || 'AWAY';
-        boardEl.textContent =
-          `${homeName} ${m.score0} — ${m.score1} ${awayName}   ${mm}:${ss} ${m.period === 2 ? '2H' : '1H'}`;
+        // Law 7.2: during the half-time interval the clock gives way to the break's countdown (copy in the DB).
+        const clockText = intervalLeft > 0
+          ? say('board_half_time').replace('{left}', `${Math.floor(intervalLeft / 60)}:${String(intervalLeft % 60).padStart(2, '0')}`)
+          : `${mm}:${ss} ${m.period === 2 ? '2H' : '1H'}`;
+        boardEl.textContent = `${homeName} ${m.score0} — ${m.score1} ${awayName}   ${clockText}`;
       }
     },
     onRoster(r) {
@@ -1091,6 +1098,20 @@
   let intentTimer = null;
   input.onRelease = () => giveBack();
 
+  // Law 7.2 (mig 5379): a human in the match (or an admin) may end the half-time interval early.
+  let intervalLeft = 0;
+  const readyBtn = document.createElement('button');
+  readyBtn.type = 'button';
+  readyBtn.className = 'game-only';
+  readyBtn.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 48px);z-index:26;' +
+    'display:none;height:34px;padding:0 14px;border:0;border-radius:10px;cursor:pointer;' +
+    'font:700 12px system-ui,sans-serif;background:#ffcc00;color:#0b1c3d;';
+  document.body.appendChild(readyBtn);
+  readyBtn.addEventListener('click', () => net.readySecondHalf());
+  function paintReady() {
+    readyBtn.textContent = say('btn_ready_2h');
+    readyBtn.style.display = intervalLeft > 0 && (mySlot !== null || isAdmin) ? '' : 'none';
+  }
   const takeBtn = document.createElement('button');
   takeBtn.type = 'button';
   takeBtn.style.cssText = 'height:30px;border:0;border-radius:10px;cursor:pointer;display:none;' +
@@ -1104,6 +1125,7 @@
     paintTake();
   });
   function paintTake() {
+    paintReady();   // taking / giving back a man changes who may end the interval
     takeBtn.style.display = canPlay ? '' : 'none';
     takeBtn.textContent = mySlot !== null ? say('btn_give_back') : takePicking ? say('btn_take_pick') : say('btn_take');
     takeBtn.style.background = mySlot !== null ? '#ffcc00' : takePicking ? '#00e5ff' : 'rgba(10,14,20,.55)';

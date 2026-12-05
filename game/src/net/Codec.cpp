@@ -597,6 +597,12 @@ Bytes encodeSpeed(const SpeedFrame& f) {
     return std::move(w.out);
 }
 
+Bytes encodeInterval(std::uint16_t seconds_left) {
+    Writer w;
+    w.u16(seconds_left);
+    return std::move(w.out);
+}
+
 std::optional<SpeedFrame> decodeSpeed(const Bytes& payload) {
     Reader r{payload.data(), payload.size()};
     SpeedFrame f;

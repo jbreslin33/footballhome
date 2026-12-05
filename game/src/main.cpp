@@ -79,7 +79,10 @@ int main() {
         const char* hm = std::getenv("GAME_HALF_MINUTES");
         cfg.half_length_ticks = (hm && *hm) ? core::MatchDuration::ticksFor(std::atoi(hm))
                                             : core::MatchDuration{cfg.model_params}.halfLengthTicks();
-        std::printf("fh-game: Law 7 halves of %u min\n", cfg.half_length_ticks / (60u * core::kTickRate));
+        // Law 7.2 (mig 5379): the half-time interval, for humans playing (GameServer::startInterval).
+        cfg.half_time_interval_ticks = core::MatchDuration{cfg.model_params}.intervalTicks();
+        std::printf("fh-game: Law 7 halves of %u min, a %u-min interval when humans play\n",
+                    cfg.half_length_ticks / (60u * core::kTickRate), cfg.half_time_interval_ticks / (60u * core::kTickRate));
     }
 
     auth::JwtVerifier verifier{secret};
@@ -109,6 +112,7 @@ int main() {
         pc.roster_home = std::move(*home);
         pc.roster_away = std::move(*away);
         pc.practice = true;
+        pc.half_time_interval_ticks = 0;   // a drill, not a match: no Law 7.2 interval
         pc.goal_kick_team = ask.goal_kick == "home" ? 0 : 1;
         ++practice_n;
         pc.match_id = base.match_id * 1000 + practice_n;

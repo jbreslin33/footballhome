@@ -17,7 +17,7 @@ namespace fh::game::net {
 
 // Protocol version — major bumps reject at HELLO, minor is additive.
 inline constexpr std::uint8_t kProtoMajor = 2;
-inline constexpr std::uint8_t kProtoMinor = 6;  // 2.6 (mig 5377) keepers' + officials' kits on TEAMS; 2.5 (mig 5374) Law 2 ball diameter on HELLO; 2.4 (mig 5370) Law 1 markings on HELLO; 2.3 (G5.77) feet tail on SNAPSHOT; 2.0 (G5.23): the old brain's frames and fields gone; 2.1 (G5.35) TEAM_LIST + NEW_MATCH; 2.2 (G5.64) BRAIN concept + CONCEPT_LEGEND
+inline constexpr std::uint8_t kProtoMinor = 13;  // 2.13 (mig 5379) Law 7.2 INTERVAL (past the frame labels 2.7-2.12 below; 4-6 were reused by the Laws); 2.6 (mig 5377) keepers' + officials' kits on TEAMS; 2.5 (mig 5374) Law 2 ball diameter on HELLO; 2.4 (mig 5370) Law 1 markings on HELLO; 2.3 (G5.77) feet tail on SNAPSHOT; 2.0 (G5.23): the old brain's frames and fields gone; 2.1 (G5.35) TEAM_LIST + NEW_MATCH; 2.2 (G5.64) BRAIN concept + CONCEPT_LEGEND
 inline constexpr std::uint8_t kProtoPatch = 0;
 
 // Envelope: u16 payload_length | u8 frame_type | u8 flags | payload.
@@ -51,6 +51,7 @@ enum class FrameType : std::uint8_t {
     States         = 0x4F, // s→c (2.9): each man's state — u8 count, per slot u8 len + its game_engine_terms code (or the engine's own name when it has none); with PAIRS
     Machines       = 0x50, // s→c (2.10): the concept machines awake — u8 count, per slot u8 n then n × (u8 machine, u8 state, u8 other | 255); with PAIRS (ai/concepts/Machines)
     PossRead       = 0x51, // s→c (2.12): who has the ball as each man reads it — u8 count, per slot u8 his own phase (ai::Phase) | 0x80 the ball has turned and he has not read it yet; with PAIRS (PlayerAgent::read)
+    Interval       = 0x52, // both (2.13, Law 7.2, mig 5379): s→c u16 LE seconds of the half-time interval left (0 = over, the second half on), at its start, each second and on connect; c→s empty = ready, ends it (a client holding a slot, or admin)
     MindWatch      = 0x4A, // c→s (2.4): u8 slot — watch that player's mind (255 = stop)
     // Retired in 2.0 (G5.23) with the old brain — never reuse: 0x32 MATCH_SETTINGS,
     // 0x33 PLAYER_SETTINGS, 0x35 PRESETS, 0x36 APPLY_PRESET, 0x37 PLAYER_ATTRIBUTES,
