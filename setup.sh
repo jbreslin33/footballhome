@@ -50,12 +50,17 @@ echo -e "${BLUE}Football Home - First-Time Setup${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Order matters: base -> sudoers -> age -> podman -> node -> chrome -> env -> scraper -> vendor -> sim -> vpn -> nginx -> gcal -> jobs -> stack
-# (stack = build + start containers, restore the DB from the off-site backup if empty, migrate)
+# Order matters: base -> sudoers -> age -> podman -> node -> chrome -> env -> scraper -> vendor -> sim
+#                -> nginx -> stack -> gcal -> jobs -> vpn
+# (stack = build + start containers, restore the DB from the off-site backup if it is a new one, migrate)
 # (age must precede vpn so scrape-vpn.conf.age is decrypted before vpn step reads it)
-# (gcal runs before jobs — both need node deps + env decrypted + podman DB up so their unit files can be installed and fired once)
+# (stack BEFORE gcal + jobs: their timers post to Instagram, write the calendar and back the database up —
+#  until 12/05 they were switched on before a new box had its database back)
+# (vpn LAST: the scraper container joins the app's network, which only exists once stack ran — started
+#  earlier it came up outside it and the backend's TeamPass proxy was dead; and a VPN that won't come up
+#  no longer stops the steps after it)
 STEPS=(base sudoers age podman node chrome env scraper vendor sim)
-[ "$OS_TYPE" = "Linux" ] && STEPS+=(vpn nginx gcal jobs stack)
+[ "$OS_TYPE" = "Linux" ] && STEPS+=(nginx stack gcal jobs vpn)
 
 step_enabled() {
   local s="$1"
@@ -72,6 +77,42 @@ step_enabled() {
 if [ "$OS_TYPE" = "Linux" ] && [ "$EUID" -ne 0 ]; then
   print_status "Requesting sudo access..."
   sudo -v
+fi
+
+# ── New server? Say now what the database restore will need ───────────
+# A box with no database volume yet gets its data from the off-site backup (stack step).  That needs two
+# things no step can make: the backup key file, and a GitHub credential that can read the PRIVATE
+# jbreslin33/footballhome-backups repo.  Found out 25 minutes in, the site comes up on the image's seed
+# data — so check before starting (rebuild audit 12/05).
+if [ "$OS_TYPE" = "Linux" ] && step_enabled stack \
+   && ! { command -v podman > /dev/null && sudo podman volume exists footballhome_db_data 2>/dev/null; }; then
+  PF_USER="${SUDO_USER:-$USER}"; PF_HOME=$(getent passwd "$PF_USER" | cut -d: -f6)
+  PF_MISSING=0
+  print_status "New server (no database volume yet) — checking what the restore needs..."
+  if [ -s "$PF_HOME/.config/footballhome/backup-age-key.txt" ]; then
+    print_success "backup key file present"
+  else
+    print_warning "MISSING: $PF_HOME/.config/footballhome/backup-age-key.txt (password manager: 'database backup key')"
+    print_warning "    mkdir -p ~/.config/footballhome && chmod 700 ~/.config/footballhome"
+    print_warning "    nano ~/.config/footballhome/backup-age-key.txt && chmod 600 ~/.config/footballhome/backup-age-key.txt"
+    PF_MISSING=1
+  fi
+  if sudo -u "$PF_USER" -H env GIT_TERMINAL_PROMPT=0 git ls-remote -q https://github.com/jbreslin33/footballhome-backups.git HEAD > /dev/null 2>&1; then
+    print_success "GitHub: can read the backups repo"
+  else
+    print_warning "MISSING: a stored GitHub credential that can read jbreslin33/footballhome-backups (private):"
+    print_warning "    git config --global credential.helper store"
+    print_warning "    git ls-remote https://github.com/jbreslin33/footballhome-backups.git   # user jbreslin33 + a personal access token"
+    PF_MISSING=1
+  fi
+  if [ "$PF_MISSING" = 1 ]; then
+    print_warning "Without both, this run ends with the site on SEED data and no club database"
+    print_warning "(finish later with: ./setup.sh --only stack)."
+    if [ -t 0 ]; then
+      read -r -p "Go on anyway? [y/N] " PF_GO
+      [ "$PF_GO" = y ] || [ "$PF_GO" = Y ] || { echo "Stopped — nothing was changed."; exit 1; }
+    fi
+  fi
 fi
 
 # ── Run steps ─────────────────────────────────────────────────────────
@@ -93,9 +134,11 @@ for step in "${STEPS[@]}"; do
       fi
       ;;
     vpn)
-      # Pass through provider config hint from env (if set)
+      # Pass through provider config hint from env (if set).  Not fatal: without the VPN only the
+      # APSL/TeamPass pulls are down, the site itself is up.
       WIREGUARD_CONFIG_FILE="${WIREGUARD_CONFIG_FILE:-}" \
-        ./scripts/setup/setup-vpn.sh
+        ./scripts/setup/setup-vpn.sh \
+        || print_warning "vpn step failed — APSL/TeamPass pulls won't work until: ./setup.sh --only vpn"
       ;;
     *)
       ./scripts/setup/setup-${step}.sh

@@ -49,6 +49,32 @@ if [ "$OS_TYPE" = "Linux" ]; then
   fi
 fi
 
+# Time zone: the timers in systemd/ are written in club time ("backup at 3am", "CASA scores Sunday
+# 6pm") and a freshly installed server is on UTC — every job would run 4–5 hours off.  This box was set
+# by the desktop installer; nothing in setup did it (rebuild audit 12/05).
+if [ "$OS_TYPE" = "Linux" ] && command -v timedatectl > /dev/null; then
+  FH_TZ="${FH_TZ:-America/New_York}"
+  if [ "$(timedatectl show -p Timezone --value 2>/dev/null)" != "$FH_TZ" ]; then
+    print_status "Setting the time zone to $FH_TZ..."
+    sudo timedatectl set-timezone "$FH_TZ"
+  fi
+  print_success "time zone $FH_TZ"
+fi
+
+# Small host tools scripts call that a new server doesn't have: git (the clone was made with it, but
+# backups + the code-push timer need it too), ffmpeg (scripts/generate-keepers-badge.js, scripts/film/ —
+# on this box it was a link into a long-gone temp dir), flock/sha256sum come with the base system.
+if [ "$OS_TYPE" = "Linux" ]; then
+  MISSING=()
+  for pkg in git ffmpeg; do dpkg -s "$pkg" > /dev/null 2>&1 || MISSING+=("$pkg"); done
+  if [ ${#MISSING[@]} -gt 0 ]; then
+    print_status "Installing ${MISSING[*]}..."
+    sudo apt-get update -qq
+    sudo apt-get install -y "${MISSING[@]}"
+  fi
+  print_success "git + ffmpeg present"
+fi
+
 # Shared group for everyone who deploys (jbreslin, lbreslin): the repo,
 # backups/ and the off-site backup repo are group footballhome, setgid
 # dirs so new files keep the group.  Was made by hand (groupadd + chgrp)

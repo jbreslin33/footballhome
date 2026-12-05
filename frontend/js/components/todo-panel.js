@@ -266,6 +266,9 @@ class TodoPanel {
       const x = extras(t);
       const title = t.title || t.body;
       const open = this.openItem === t.id;
+      // mig 5220 (owner 12/01 "when clicked bring me to the working page"): an open item with a
+      // screen — the title IS the way there; Open › beside it unfolds the details.
+      const go = !!(t.link && !t.done_at);
       const tick = t.photo_proof
         ? (t.done_at && t.photo_id ? photoBtn(t, 'todo_photo_again', '📷 Replace', '#374151', '#4b5563') : photoBtn(t, 'todo_photo', '📷 Upload photo', '#16a34a', '#15803d'))
         : t.done_at
@@ -279,14 +282,17 @@ class TodoPanel {
             ${x.thumb}
             ${tick}
             ${x.guide}
-            ${t.link && !t.done_at ? `<button type="button" data-td-link="${esc(t.link)}" style="${btn} background:#2563eb; color:#fff; border:1px solid #1d4ed8;">${esc(cp('todo_open', {}, '➡ Go there'))}</button>` : ''}
+            ${go ? `<button type="button" data-td-link="${esc(t.link)}" style="${btn} background:#2563eb; color:#fff; border:1px solid #1d4ed8;">${esc(cp('todo_open', {}, '➡ Go there'))}</button>` : ''}
             ${t.mine === false || t.done_at || t.photo_proof ? '' : `<button type="button" data-td-act="remove" data-td-id="${t.id}" aria-label="Remove" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">✕</button>`}
           </div>
         </div>` : '';
       return `
       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:5px 8px; border-radius:8px; margin-bottom:4px;
                   border:1px solid ${t.due ? '#ef4444' : 'var(--border-color, #374151)'}; background:${t.due ? 'rgba(239,68,68,0.12)' : 'rgba(255,255,255,0.03)'};">
-        <div data-td-more="${t.id}" role="button" tabindex="0" style="flex:1 1 0; min-width:0; min-height:0; padding:2px 0; cursor:pointer; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}" title="${esc(title)}">${open ? '▾' : '▸'} ${esc(title)}</div>
+        ${go
+          ? `<div data-td-link="${esc(t.link)}" role="button" tabindex="0" style="flex:1 1 0; min-width:0; min-height:0; padding:2px 0; cursor:pointer; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(title)}">➡ ${esc(title)}</div>
+             <button type="button" data-td-more="${t.id}" style="${btn} background:transparent; color:inherit; border:1px solid var(--border-color, #374151);">${esc(cp(open ? 'todo_less' : 'todo_more', {}, open ? 'Close' : 'Open ›'))}</button>`
+          : `<div data-td-more="${t.id}" role="button" tabindex="0" style="flex:1 1 0; min-width:0; min-height:0; padding:2px 0; cursor:pointer; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${t.done_at ? 'text-decoration:line-through; opacity:0.6;' : ''}" title="${esc(title)}">${open ? '▾' : '▸'} ${esc(title)}</div>`}
         ${detail}
       </div>${this.openGuide === t.id ? this.guideHtml(this.guides[t.guide_id]) : ''}`;
     };

@@ -8,12 +8,11 @@ tool-specific bootstrap only.
 
 ## Repository Contract
 
-- **How we develop** is documented in `docs/dev-environment.md`: each coder
-  has a **per-developer stack on the production host**
-  (`/srv/footballhome-dev-<slug>`, `make dev-up DEV=…`) with its own DB
-  mirror + LeagueApps sync, opens a PR to `main`, then prod
-  (`/srv/footballhome`) gets `git pull` + `make migrate` / `make deploy`.
-  Merging to GitHub alone does not update footballhome.org.
+- **How we develop / migrate / deploy / rebuild** is ONE doc:
+  `docs/RUNBOOK.md`.  Everyone works in the live checkout
+  `/srv/footballhome` and commits to `main`; a change is live once its
+  migration is applied (`make migrate-one`), the backend is deployed if C++
+  changed, and the browser cache is busted.
 - Production workspace root is `/srv/footballhome`. Dev slots use
   `/srv/footballhome-dev-<slug>` and **own** Postgres volumes — never the
   production database volume.
@@ -300,8 +299,10 @@ rationale.
 - PostgreSQL is the database. Schema and data changes are raw SQL.
 - Bootstrap SQL lives in `database/data/` and is loaded alphabetically on fresh
   builds.
-- Live-preserving schema changes require a migration in `database/migrations/`
-  and a matching update to `database/data/00-schema.sql`.
+- Every schema/data/wording change is a migration in `database/migrations/`,
+  applied and recorded with `make migrate-one` (procedure: `docs/RUNBOOK.md`
+  → Migrations).  `database/data/00-schema.sql` is not maintained (since
+  2026-07); the live DB plus its backups is the schema of record.
 - League website data is regenerated and loaded via the idempotent scraper,
   parser, curation, and UPSERT pipeline.
 
@@ -361,8 +362,8 @@ rationale.
 
 ## AI Workflow
 
-- Default development loop: `docs/dev-environment.md` (mirror DB → test on
-  `:3000` → PR → prod `git pull` / deploy). Cursor Cloud details: `AGENTS.md`.
+- Default development loop: `docs/RUNBOOK.md` → "The order for any change".
+  Cursor Cloud details: `AGENTS.md`.
 - Start from the smallest relevant context set. Prefer the local subsystem README
   or design doc over broad repo exploration.
 - For simulator work, start with `sim/README.md`, then `sim/DESIGN.md`, then the
@@ -372,10 +373,11 @@ rationale.
   `scripts/enforce-la-sync.sh`.
 - For frontend screen work, start with `frontend/js/app.js`, the target screen,
   and adjacent screen classes.
-- For setup/deploy work, start with `docs/dev-environment.md`, then `setup.sh`,
+- For setup/deploy work, start with `docs/RUNBOOK.md`, then `setup.sh`,
   `scripts/setup/`, `scripts/dev/`, `Makefile`, and `docker-compose.yml`.
-- After substantive edits, validate on the **dev mirror stack**, not by assuming
-  footballhome.org updated. Run the narrowest check that can falsify the change.
+- After substantive edits, check the change on footballhome.org once it has
+  shipped (RUNBOOK order); never claim it is live before then. Run the
+  narrowest check that can falsify the change.
 
 ## Version Control
 

@@ -91,6 +91,22 @@ else
   print_success "podman-compose installed"
 fi
 
+# ── Boot + socket units ───────────────────────────────────────────────
+# podman-restart.service is what brings the restart:always containers back after a reboot, and the
+# backend bind-mounts the rootful API socket (/run/podman/podman.sock, docker-compose.yml) — without
+# podman.socket the backend container does not start.  Ubuntu's package happens to enable both; say it
+# here so a rebuild doesn't depend on that (rebuild audit 12/05).
+if [ "$OS_TYPE" = "Linux" ] && command -v systemctl &> /dev/null; then
+  for u in podman.socket podman-restart.service; do
+    if [ "$(systemctl is-enabled "$u" 2>/dev/null)" = enabled ] && { [ "$u" != podman.socket ] || systemctl is-active -q "$u"; }; then
+      print_success "$u enabled"
+    else
+      print_status "Enabling $u..."
+      if [ "$u" = podman.socket ]; then sudo systemctl enable --now "$u"; else sudo systemctl enable "$u"; fi
+    fi
+  done
+fi
+
 # ── Verify Podman is reachable ────────────────────────────────────────
 if ! run_podman ps; then
   if [ "$OS_TYPE" = "Darwin" ]; then

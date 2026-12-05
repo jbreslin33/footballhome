@@ -1,7 +1,9 @@
 [Unit]
 Description=Football Home — #apsl pyramid browser-only tables (weekly: Monday, Tuesday retry)
 Documentation=file:///srv/footballhome/scripts/pyramid-chrome-sync.js
-Requires=pyramid-chrome-sync.service
+# No Requires=pyramid-chrome-sync.service here: it made every `systemctl enable --now` (each setup run)
+# start the job at once — setup-jobs fired a full backup mid-day 2026-12-01.
+# Unit= below is all a timer needs.
 
 [Timer]
 # Monday, and Tuesday for a Monday that failed — the same weekly rule the

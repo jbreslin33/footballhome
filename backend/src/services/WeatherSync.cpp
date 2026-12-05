@@ -1,5 +1,6 @@
 #include "WeatherSync.h"
 
+#include <cctype>
 #include <cmath>
 #include <ctime>
 #include <iostream>
@@ -160,6 +161,53 @@ void refreshOne(const std::string& facility, double lat, double lon, std::string
     std::cerr << "[weather] " << (to.place ? "place " : "facility ") << facility << ": " << (n.empty() ? 0 : n[0][0].as<int>()) << " hours" << std::endl;
 }
 
+void stampObsFailure(const std::string& facility, const std::string& note) {
+    try {
+        Database::getInstance()->query("UPDATE facility_weather SET obs_note = $2 WHERE facility_id = $1::int", {facility, note});
+    } catch (const std::exception&) { /* logged by the caller */ }
+}
+
+// The measured past (mig 5342): the nearest station's observations over the
+// policy's hours — "when did it last rain" for wet-unplayable spots.  The
+// station is the first one the grid lists (<grid>/stations), found once.
+void refreshObserved(const std::string& facility, const std::string& gridUrl, std::string station) {
+    auto* db = Database::getInstance();
+    HttpClient http;
+    http.setTotalTimeoutSec(20);
+    const std::vector<std::pair<std::string, std::string>> headers = {{"User-Agent", kAgent}, {"Accept", "application/geo+json"}};
+    if (station.empty()) {
+        if (gridUrl.empty()) { stampObsFailure(facility, "no grid yet"); return; }
+        auto resp = http.get(gridUrl + "/stations", headers);
+        json body = resp.ok() ? json::parse(resp.body, nullptr, false) : json(json::value_t::discarded);
+        if (body.is_object() && body.contains("features") && body["features"].is_array() && !body["features"].empty()) {
+            const json& f = body["features"][0];
+            if (f.contains("properties") && f["properties"].contains("stationIdentifier") && f["properties"]["stationIdentifier"].is_string())
+                station = f["properties"]["stationIdentifier"].get<std::string>();
+        }
+        if (station.empty()) { stampObsFailure(facility, "no station for this grid (HTTP " + std::to_string(resp.status) + ")"); return; }
+    }
+    for (char c : station) if (!isalnum(static_cast<unsigned char>(c))) { stampObsFailure(facility, "bad station id"); return; }
+    auto pol = db->query("SELECT to_char((now() - make_interval(hours => observed_hours)) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM weather_wet_policy");
+    if (pol.empty()) return;
+    auto resp = http.get("https://api.weather.gov/stations/" + station + "/observations?start=" + pol[0][0].c_str(), headers);
+    json body = resp.ok() ? json::parse(resp.body, nullptr, false) : json(json::value_t::discarded);
+    if (!body.is_object() || !body.contains("features") || !body["features"].is_array()) { stampObsFailure(facility, "no observations (HTTP " + std::to_string(resp.status) + ")"); return; }
+    json obs = json::array();
+    for (const auto& f : body["features"]) {
+        if (!f.contains("properties") || !f["properties"].is_object()) continue;
+        const json& p = f["properties"];
+        if (!p.contains("timestamp") || !p["timestamp"].is_string()) continue;
+        json o = {{"at", p["timestamp"].get<std::string>()}};
+        if (p.contains("precipitationLastHour") && p["precipitationLastHour"].is_object() && p["precipitationLastHour"].contains("value")
+            && p["precipitationLastHour"]["value"].is_number())
+            o["precip_in"] = std::round(p["precipitationLastHour"]["value"].get<double>() / 25.4 * 100.0) / 100.0;
+        if (p.contains("textDescription") && p["textDescription"].is_string()) o["words"] = p["textDescription"].get<std::string>();
+        obs.push_back(o);
+    }
+    auto n = db->query("SELECT fh_weather_observed_load($1::int, $2, $3::jsonb)", {facility, station, obs.dump()});
+    std::cerr << "[weather] facility " << facility << ": " << (n.empty() ? 0 : n[0][0].as<int>()) << " observations from " << station << std::endl;
+}
+
 } // namespace
 
 void WeatherSync::refreshIfStale(bool force) {
@@ -167,7 +215,7 @@ void WeatherSync::refreshIfStale(bool force) {
     if (!lock.owns_lock()) return;
     try {
         auto due = Database::getInstance()->query(
-            "SELECT fw.facility_id, f.latitude, f.longitude, COALESCE(fw.grid_url, '') AS grid_url "
+            "SELECT fw.facility_id, f.latitude, f.longitude, COALESCE(fw.grid_url, '') AS grid_url, COALESCE(fw.obs_station, '') AS obs_station "
             "  FROM facility_weather fw JOIN facilities f ON f.id = fw.facility_id "
             " WHERE f.latitude IS NOT NULL AND f.longitude IS NOT NULL AND ($1::boolean OR fh_weather_due(fw.facility_id)) ORDER BY fw.facility_id",
             {force ? "true" : "false"});
@@ -175,11 +223,15 @@ void WeatherSync::refreshIfStale(bool force) {
             const std::string id = std::to_string(r["facility_id"].as<int>());
             try { refreshOne(id, r["latitude"].as<double>(), r["longitude"].as<double>(), r["grid_url"].c_str()); }
             catch (const std::exception& e) { std::cerr << "[weather] facility " << id << ": " << e.what() << std::endl; stampFailure(id, e.what()); }
+            // The station's past, after the forecast (which may have just found the grid).
+            try {
+                auto g = Database::getInstance()->query("SELECT COALESCE(grid_url, '') FROM facility_weather WHERE facility_id = $1::int", {id});
+                refreshObserved(id, g.empty() ? "" : g[0][0].c_str(), r["obs_station"].c_str());
+            } catch (const std::exception& e) { std::cerr << "[weather] facility " << id << " observations: " << e.what() << std::endl; stampObsFailure(id, e.what()); }
         }
     } catch (const std::exception& e) {
         std::cerr << "[weather] " << e.what() << std::endl;
     }
-}
     // A game's own field (mig 5372): every geocoded place a game in the next
     // 8 days is played at, due by place_weather.refresh_minutes.  Forecast
     // only — the station's past is for our wet-unplayable spots.
@@ -194,3 +246,4 @@ void WeatherSync::refreshIfStale(bool force) {
     } catch (const std::exception& e) {
         std::cerr << "[weather] places: " << e.what() << std::endl;
     }
+}

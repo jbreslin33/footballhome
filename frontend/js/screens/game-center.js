@@ -4229,7 +4229,14 @@ class GameCenterScreen extends EventScreen {
     const availHtml = live ? (this._availOnGraphic() ? this._myAvailBlockHtml() : '') + this._contactPillHtml() : '';
     // The key to the boxes' mini calendars (eligibility strip_legend, mig 1505).
     const legend = live ? this._cardLegend() : '';
-    return { players, selectedIds, zones, fieldSize: this.fieldSize, pitch, editing, live, title, sharedIds, split, info, rsvpOut, availHtml, legend };
+    // 📐 Formation dropdown on the grass, bottom right (owner 11/27 "it should
+    // be a drop down right in bottom right of grass").  Live card while
+    // editing only — never the post; the change handler is
+    // [data-lineup-formation-select] (picks by hand clear the match-up).
+    const formationPicker = editing && pitch
+      ? { current: this.formation, options: Object.keys(this._fieldSpec().formations),
+          labels: Object.fromEntries(Object.keys(this._fieldSpec().formations).map(f => [f, this._formationLabel(f)])) } : null;
+    return { players, selectedIds, zones, fieldSize: this.fieldSize, pitch, editing, live, title, sharedIds, split, info, rsvpOut, availHtml, legend, formationPicker };
   }
 
   // rosterById/slotToPlayerId/startingPositions — pure lookups from

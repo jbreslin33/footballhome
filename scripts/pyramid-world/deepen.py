@@ -74,13 +74,14 @@ ARTICLES = {
 def fetch_html(page, cache=None):
     u = 'https://en.wikipedia.org/w/api.php?' + urllib.parse.urlencode(
         {'action': 'parse', 'page': page, 'prop': 'text', 'redirects': 1, 'format': 'json', 'formatversion': 2})
-    f = cache and os.path.join(cache, hashlib.sha1(u.encode()).hexdigest() + '.json')
+    cache = cache or os.environ.get('FH_WIKI_CACHE') or os.path.expanduser('~/.cache/fh-pyramid-wiki')   # always cached (12/03)
+    f = os.path.join(cache, hashlib.sha1(u.encode()).hexdigest() + '.json')
     if f and os.path.exists(f): return json.load(open(f))['parse']['text']
     for _ in range(8):
         try:
             b = json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60))
             if f: os.makedirs(cache, exist_ok=True); json.dump(b, open(f, 'w'))
-            time.sleep(1.5)   # Wikipedia rate-limits bursts
+            time.sleep(3)   # Wikipedia rate-limits bursts; slow is fine (owner 12/03)
             return b['parse']['text']
         except urllib.error.HTTPError as e:
             if e.code != 429: raise

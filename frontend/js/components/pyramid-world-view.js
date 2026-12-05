@@ -163,7 +163,15 @@ class PyramidWorldView {
     } catch (e) { this.err = e.message || 'Failed to load.'; }
   }
 
-  _leagues(g) { return this.data ? this.data.leagues.filter((l) => l.gender === g) : []; }
+  // a league the season article plays in groups (season_clubs.py: "Regionalliga" → "Regionalliga Nord" …) keeps its
+  // bare row for reruns; with no club of its own it isn't drawn beside its groups
+  _leagues(g) {
+    if (!this.data) return [];
+    const ls = this.data.leagues.filter((l) => l.gender === g);
+    const held = new Set((this.data.clubs || []).map((c) => c.league));
+    return ls.filter((l) => held.has(l.id) || !ls.some((o) => o !== l && o.level === l.level && o.group && held.has(o.id)
+      && o.name.toLowerCase().startsWith(l.name.toLowerCase() + ' ')));
+  }
   // the sections this pyramid has (men, women; youth later) and those the All / Men / Women pills show
   sections() { return ['men', 'women'].filter((g) => this._leagues(g).length); }
   // one section at a time, never men and women together (mig 5293): the pick, else the one the pyramid has

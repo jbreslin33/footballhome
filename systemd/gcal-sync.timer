@@ -1,7 +1,9 @@
 [Unit]
 Description=Football Home — Google Calendar mirror timer (every 5 min)
 Documentation=file:///srv/footballhome/docs/calendar-design.md
-Requires=gcal-sync.service
+# No Requires=gcal-sync.service here: it made every `systemctl enable --now` (each setup run)
+# start the job at once — setup-jobs fired a full backup mid-day 2026-12-01.
+# Unit= below is all a timer needs.
 
 [Timer]
 # Fire ~30 s after boot (once the network + DB are up), then every 5 min.

@@ -213,6 +213,14 @@
       const panel = code ? PANEL[StatusBar.base(code)] : null;
       // ✅ a category's box opens the list on that category (todo:<id>)
       if (panel === 'todo' && this.todo) this.todo.category = String(code).includes(':') ? String(code).split(':')[1] : null;
+      // mig 5220 (owner 12/01 "when clicked bring me to the working page"): a box whose only due
+      // item has a screen goes straight there; the list is only for boxes with several items.
+      if (panel === 'todo' && this.todo && this.todo.category && window.TodoPanel) {
+        const cat = this.todo.category;
+        const due = ((this.todo.data && this.todo.data.todos) || [])
+          .filter(t => t.due && !t.done_at && (t.category ? String(t.category.id) : 'none') === cat);
+        if (due.length === 1 && due[0].link) { TodoPanel.go(due[0].link, this.ctx({ close: () => this.openPanel(null) })); return; }
+      }
       this.bar.openCode = panel ? code : null;
       this.$('#sb-modal').hidden = !panel;
       this.host.querySelectorAll('[data-sb-panel]').forEach(p => { p.hidden = p.getAttribute('data-sb-panel') !== panel; });

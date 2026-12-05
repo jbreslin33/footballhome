@@ -149,9 +149,34 @@ std::vector<std::string> tagValues(const std::string& desc, const std::string& t
 
 // What is this description missing?  Empty vector == fully tagged.
 // `aliases` is the gcal_team_aliases set as "club|team" keys.
+// The kind an event title names, as gcal titles are written ("Soccer Game
+// APSL at …", "Soccer Practice U9-U10"), or "" when the title names none.
+std::string titleKind(const std::string& summary) {
+    std::string t = summary;
+    std::transform(t.begin(), t.end(), t.begin(), [](unsigned char c) { return std::tolower(c); });
+    auto has = [&](const char* w) {
+        const std::string word(w);
+        for (size_t at = t.find(word); at != std::string::npos; at = t.find(word, at + 1)) {
+            const bool l = at == 0 || !std::isalnum(static_cast<unsigned char>(t[at - 1]));
+            const size_t e = at + word.size();
+            const bool r = e >= t.size() || !std::isalnum(static_cast<unsigned char>(t[e]));
+            if (l && r) return true;
+        }
+        return false;
+    };
+    if (has("pickup") || has("pick-up")) return "pickup";
+    if (has("practice") || has("training")) return "practice";
+    if (has("game") || has("match")) return "match";
+    if (has("meeting")) return "meeting";
+    if (has("camp")) return "camp";
+    return "";
+}
+
 std::vector<std::string> auditTags(const std::string& desc,
                                    const std::set<std::string>& aliases,
-                                   bool checkPairs) {
+                                   bool checkPairs,
+                                   const std::string& summary = "",
+                                   const std::string& kind = "") {
     std::vector<std::string> issues;
     if (desc.empty()) return issues;
 
@@ -173,7 +198,18 @@ std::vector<std::string> auditTags(const std::string& desc,
         issues.push_back("Missing `Club:` — Team: values only resolve as a "
                          "(Club, Team) pair, so none of them attach.");
     }
-    if (kinds.empty()) {
+    // No Type: is only worth a warning when the guess may be wrong: the
+    // title names a different kind, or names none to check against.  A
+    // "Soccer Game …" the classifier already made a match is fine (owner
+    // 11/27 "i like to get rid of warning messages but i like them to warn
+    // if somethnig wrong").
+    const std::string named = titleKind(summary);
+    if (kinds.empty() && !kind.empty() && !named.empty() && named != kind) {
+        issues.push_back("Missing `Type:` — the title says " + named + " but it is being "
+                         "treated as a " + kind + " (guessed from the team names). Add `Type: "
+                         + std::string(1, static_cast<char>(std::toupper(named[0]))) + named.substr(1)
+                         + "` (or the right one) to fix it.");
+    } else if (kinds.empty() && named.empty()) {
         issues.push_back("Missing `Type:` — kind is being GUESSED from the "
                          "team names. Add `Type: Practice` (or Pickup / Match / "
                          "Meeting / Camp / Other / Barn Night) to make it explicit.");
@@ -1276,6 +1312,17 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                             -- a title names only the caller's sections (owner 11/18 "it
                             -- should not say Men, Boys & Girls for Naranjo … same for everyone").
                             'section',         (SELECT cs.name FROM club_sections cs WHERE cs.id = t.club_section_id),
+                            -- 📣 Roll call on the event's 📇 CONTACT (owner 11/30 "what
+                            -- happended to the role caall into gm featuer. should be in
+                            -- contact for the event right?"): the section's policy
+                            -- (club_sections.rsvp_roll_call, mig 543) and whether it has
+                            -- a GroupMe to post to (rsvp_roll_call_chat_slug — Men).
+                            'roll_call',       COALESCE((SELECT cs.rsvp_roll_call FROM club_sections cs WHERE cs.id = t.club_section_id), false),
+                            'roll_call_groupme', EXISTS (SELECT 1 FROM club_sections cs
+                                                   JOIN chats c ON c.slug = cs.rsvp_roll_call_chat_slug
+                                                   JOIN chat_integrations ci ON ci.chat_id = c.id AND ci.post_messages
+                                                   JOIN chat_providers p ON p.id = ci.provider_id AND p.name = 'groupme' AND p.is_active
+                                                  WHERE cs.id = t.club_section_id),
                             'is_mine',         ($1::int > 0 AND (
                                                   EXISTS (SELECT 1 FROM team_persons tp
                                                            WHERE tp.team_id = t.id AND tp.removed_at IS NULL
@@ -1312,17 +1359,6 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                                   JOIN leagues       l   ON l.id  = s.league_id
                                   JOIN fh_event_leagues fel
                                        ON fel.organization_id = l.organization_id
-                            -- 📣 Roll call on the event's 📇 CONTACT (owner 11/30 "what
-                            -- happended to the role caall into gm featuer. should be in
-                            -- contact for the event right?"): the section's policy
-                            -- (club_sections.rsvp_roll_call, mig 543) and whether it has
-                            -- a GroupMe to post to (rsvp_roll_call_chat_slug — Men).
-                            'roll_call',       COALESCE((SELECT cs.rsvp_roll_call FROM club_sections cs WHERE cs.id = t.club_section_id), false),
-                            'roll_call_groupme', EXISTS (SELECT 1 FROM club_sections cs
-                                                   JOIN chats c ON c.slug = cs.rsvp_roll_call_chat_slug
-                                                   JOIN chat_integrations ci ON ci.chat_id = c.id AND ci.post_messages
-                                                   JOIN chat_providers p ON p.id = ci.provider_id AND p.name = 'groupme' AND p.is_active
-                                                  WHERE cs.id = t.club_section_id),
                                       AND fel.fh_event_id     = fe.id
                                  WHERE d.id = t.division_id
                             )
@@ -1969,7 +2005,9 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                 json issues = json::array();
                 if (!row["description"].is_null()) {
                     for (const auto& s : auditTags(row["description"].as<std::string>(),
-                                                   aliasKeys, auditPairs)) {
+                                                   aliasKeys, auditPairs,
+                                                   row["summary"].is_null() ? std::string() : row["summary"].as<std::string>(),
+                                                   row["kind"].is_null() ? std::string() : row["kind"].as<std::string>())) {
                         issues.push_back(s);
                     }
                 }

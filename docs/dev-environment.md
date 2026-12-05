@@ -1,4 +1,9 @@
-# How We Develop
+# How We Develop (dev stacks — not in use)
+
+> **Not the current path (2026-12-04).**  The per-developer stacks below were
+> never set up (no `/srv/footballhome-dev-*`).  Everyone works in the live
+> checkout `/srv/footballhome` and commits to `main`: the procedure is
+> **[`RUNBOOK.md`](RUNBOOK.md)**.  Kept for when a second stack is wanted.
 
 Canonical workflow for every coder (**jbreslin**, **lbreslin**, agents).
 

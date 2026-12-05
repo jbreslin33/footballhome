@@ -1,4 +1,4 @@
-.PHONY: all help clean build deploy up restart down rebuild logs test ps shell-db load load-apsl load-csl load-casa parse parse-apsl parse-csl parse-casa scrape scrape-apsl scrape-csl scrape-casa scrape-standings scrape-apsl-standings scrape-csl-standings scrape-casa-standings scrape-teams scrape-apsl-teams scrape-csl-teams scrape-rosters scrape-casa-rosters scrape-schedule scrape-casa-schedule events events-apsl events-csl init init-apsl init-csl init-casa backup restore dev-mirror restore-mirror dev-init dev-up dev-down dev-restore-mirror dev-nginx dev-ps safe-rebuild er emergency-rebuild sync sync-apsl sync-csl sync-casa sync-lighthouse migrate vpn-up vpn-down vpn-status scrape-vpn-up scrape-vpn-down scrape-vpn-status scrape-vpn-shell scrape-vpn-logs scrape-vpn-rebuild lighthouse lighthouse-apsl lighthouse-apsl-standings lighthouse-apsl-team lighthouse-casa lighthouse-casa-liga1 lighthouse-casa-liga2 check-la-sync
+.PHONY: all help clean build deploy up restart down rebuild logs test ps shell-db load load-apsl load-csl load-casa parse parse-apsl parse-csl parse-casa scrape scrape-apsl scrape-csl scrape-casa scrape-standings scrape-apsl-standings scrape-csl-standings scrape-casa-standings scrape-teams scrape-apsl-teams scrape-csl-teams scrape-rosters scrape-casa-rosters scrape-schedule scrape-casa-schedule events events-apsl events-csl init init-apsl init-csl init-casa backup restore dev-mirror restore-mirror dev-init dev-up dev-down dev-restore-mirror dev-nginx dev-ps safe-rebuild er emergency-rebuild sync sync-apsl sync-csl sync-casa sync-lighthouse migrate vpn-up vpn-down vpn-status scrape-vpn-up scrape-vpn-down scrape-vpn-status scrape-vpn-shell scrape-vpn-logs scrape-vpn-rebuild lighthouse lighthouse-apsl lighthouse-apsl-standings lighthouse-apsl-team lighthouse-casa lighthouse-casa-liga1 lighthouse-casa-liga2 check-la-sync deploy-status deploy-clean restart-backend migrate-status migrate-one migrate-record
 
 # Ensure Python user bin is in PATH (for podman-compose)
 PYTHON_USER_BIN := $(shell python3 -m site --user-base 2>/dev/null)/bin
@@ -163,6 +163,9 @@ builder-up:
 	@echo "✓ Builder up — make deploy is now incremental"
 
 deploy:
+	@scripts/deploy-lock.sh "make deploy" $(MAKE) --no-print-directory _deploy
+
+_deploy:
 	@$(MAKE) --no-print-directory check-la-sync
 	@if $(ENGINE) ps --format '{{.Names}}' | grep -q '^footballhome_builder$$'; then \
 		echo "🚀 Incremental build (builder container)..."; \
@@ -179,12 +182,18 @@ deploy:
 	fi
 
 deploy-clean:
+	@scripts/deploy-lock.sh "make deploy-clean" $(MAKE) --no-print-directory _deploy-clean
+
+_deploy-clean:
 	@echo "🚀 Full (clean) build and deploy..."
 	@$(MAKE) --no-print-directory check-la-sync
 	@flock $(BUILD_LOCK) $(ENGINE) build --build-context shared=$(CURDIR)/shared -t footballhome_backend ./backend
 	@$(MAKE) --no-print-directory restart-backend
 
 restart-backend:
+	@scripts/deploy-lock.sh "make restart-backend" $(MAKE) --no-print-directory _restart-backend
+
+_restart-backend:
 	# --depend is required because leagueapps-sync's `requires=footballhome_backend`
 	# in podman-compose creates a hard dependency; without --depend a plain
 	# `rm -f footballhome_backend` errors with 125 "has dependent containers"
@@ -611,8 +620,26 @@ load-user-data:
 # Development Helpers
 # ============================================================
 
+deploy-status:
+	@scripts/deploy-lock.sh --status
+
 migrate:
-	@./database/migrations/run-migrations.sh
+	@scripts/deploy-lock.sh "make migrate" $(MAKE) --no-print-directory _migrate
+
+_migrate:
+	@./database/migrations/run-migrations.sh < /dev/null
+
+# Procedure: docs/RUNBOOK.md → Migrations.
+migrate-status:
+	@./database/migrations/run-migrations.sh --status < /dev/null
+
+migrate-one:
+	@test -n "$(F)" || (echo "Usage: make migrate-one F=5372-name.sql"; exit 2)
+	@scripts/deploy-lock.sh "migrate $(F)" ./database/migrations/run-migrations.sh --only "$(F)" < /dev/null
+
+migrate-record:
+	@test -n "$(F)" -a -n "$(NOTE)" || (echo 'Usage: make migrate-record F=5372-name.sql NOTE="already applied by hand"'; exit 2)
+	@scripts/deploy-lock.sh "record $(F)" ./database/migrations/run-migrations.sh --record "$(F)" "$(NOTE)" < /dev/null
 
 ps:
 	@$(COMPOSE) --env-file env ps

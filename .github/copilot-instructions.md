@@ -3,8 +3,8 @@
 `CONVENTIONS.md` is the canonical source for repository rules. Read it before
 making code, setup, database, documentation, or workflow changes.
 
-**How we develop:** `docs/dev-environment.md` — DB mirror + LeagueApps sync →
-PR → prod `git pull` / `make migrate` / `make deploy`. Cursor Cloud: `AGENTS.md`.
+**How we develop / migrate / deploy:** `docs/RUNBOOK.md` (the one procedure
+doc). Cursor Cloud: `AGENTS.md`.
 
 ## Pre-Work Checks
 

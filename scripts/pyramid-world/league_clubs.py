@@ -144,6 +144,10 @@ def main():
     groups = collections.OrderedDict()
     for r in base_rows:
         if r['wiki']: groups.setdefault((r['pid'], r['pyr'], r['g'], re.sub(r'#.*$', '', r['wiki'])), []).append(r)
+    # a row whose page is the country's league-system article or a "List of …" page (Denmark's men's row → "Danish
+    # football league system"): those are deepen.py's / clubs.py's; reading one here deleted every row they wrote (12/03)
+    for k in [k for k in groups if re.search(r'league[ _]system|^List[ _]of', k[3])]:
+        del groups[k]
     # a women's row linked to the men's league's page (Italy's women's Serie C → "Serie C") would list the men's clubs
     men_arts = {(k[0], k[3]) for k in groups if k[2] == 'men'}
     for k in [k for k in groups if k[2] == 'women' and (k[0], k[3]) in men_arts and not WOMENWORD.search(k[3])]:
@@ -153,7 +157,7 @@ def main():
     # the league-system / club-list rows (deepen.py, clubs.py, ncaa.py) stay
     for pid in sorted({r['pid'] for r in rows}):
         for t in ('world_pyramid_clubs', 'world_pyramid_leagues'):
-            out.append(f"DELETE FROM {t} WHERE pyramid_id = {pid} AND source_url ~ '/wiki/' AND source_url !~ '(league_system|List_of)';")
+            out.append(f"DELETE FROM {t} WHERE pyramid_id = {pid} AND source_url ~ '/wiki/' AND source_url !~ '(league_system|List_of)' AND source_url !~ '/wiki/(19|20)[0-9]{{2}}';")   # season_clubs.py's
     stats = collections.Counter()
     for gi, ((pid, pyr, g, art), rs) in enumerate(groups.items()):
         print(f'[{gi + 1}/{len(groups)}] {pyr} {art}', file=sys.stderr)

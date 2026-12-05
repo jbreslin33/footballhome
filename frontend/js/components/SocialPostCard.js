@@ -2012,8 +2012,9 @@ class SocialPostCard {
         ${benchList}
       </div>` : '';
     return `
-      <div style="flex:1;min-height:0;align-self:stretch;margin:0 -28px;padding:10px 6px;box-sizing:border-box;background:#15803d;border-top:2px solid rgba(255,255,255,0.35);border-bottom:2px solid rgba(255,255,255,0.35);display:flex;flex-direction:column;justify-content:space-between;">
+      <div style="position:relative;flex:1;min-height:0;align-self:stretch;margin:0 -28px;padding:10px 6px;box-sizing:border-box;background:#15803d;border-top:2px solid rgba(255,255,255,0.35);border-bottom:2px solid rgba(255,255,255,0.35);display:flex;flex-direction:column;justify-content:space-between;">
         ${pitch.map(row => row ? pitchRow(row) : halfway).join('')}
+        ${this.formationPickerHtml()}
       </div>
       ${splitHtml}
       ${benchHtml}
@@ -2079,6 +2080,17 @@ class SocialPostCard {
     (rd.rsvpOut || []).forEach(r => (r.names || []).forEach((n, i) => add(n, r.lastNames && r.lastNames[i])));
     this._peersFor = rd; this._peers = [...seen.values()];
     return this._peers;
+  }
+
+  // 📐 Formation dropdown in the grass's bottom-right corner — Game Center's
+  // live card while a coach edits (rosterData.formationPicker); never the post.
+  formationPickerHtml() {
+    const fp = this.rosterData && this.rosterData.live && this.rosterData.formationPicker;
+    if (!fp || !Array.isArray(fp.options) || fp.options.length < 2) return '';
+    return `<select data-lineup-formation-select title="Formation"
+        style="position:absolute;right:6px;bottom:6px;z-index:2;font-size:13px;font-weight:800;padding:3px 4px;border-radius:5px;border:1px solid rgba(255,255,255,0.6);background:rgba(0,20,60,0.75);color:#fff;cursor:pointer;">
+        ${fp.options.map(f => `<option value="${this.escapeHtml(f)}" ${f === fp.current ? 'selected' : ''}>📐 ${this.escapeHtml((fp.labels && fp.labels[f]) || f)}</option>`).join('')}
+      </select>`;
   }
 
   // An empty pitch spot on Game Center's live card while editing: a tap asks

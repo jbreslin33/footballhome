@@ -8,8 +8,8 @@ or decision you are working on.
 - `../CONVENTIONS.md`: project-wide engineering rules and source-of-truth
   boundaries.
 - `../README.md`: product overview, quickstart, and common workflows.
-- `disaster-recovery.md`: THE rebuild doc — start the server on a new box
-  (clone → backup key → `./setup.sh` → `scripts/setup/check.sh`).
+- `RUNBOOK.md`: THE procedure doc — the order for any change, migrations,
+  deploy, health checks, and starting the server on a new box.
 - `../sim/README.md`: simulator entrypoint and context map.
 - `../sim/DESIGN.md`: simulator active design and roadmap.
 
@@ -17,8 +17,8 @@ or decision you are working on.
 
 - `calendar-design.md`: Google Calendar and RSVP layering design.
 - `operations-design.md`: active cross-cutting operational follow-ups.
-- `dev-environment.md`: permanent Cursor Cloud Environment (Docker stack +
-  secrets) vs production host deploy path.
+- `dev-environment.md`: per-developer dev stacks — designed, not in use
+  (see `RUNBOOK.md`).
 - `SCRAPER_VPN.md`: scraper VPN setup and operations.
 
 ## Aider Context Maps

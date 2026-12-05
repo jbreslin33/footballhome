@@ -79,6 +79,18 @@ def book_counter():
         c, img, b = counter()
         if c is None and COVER[0] and LAST[0] and LAST[0][0] <= 2 and reader_on_top():
             c = (1, COVER[0])   # "Cover" label = page 1 (only right after p1/p2)
+        elif c is None and not COVER[0] and LAST[0] and LAST[0][0] <= 45 and not said and reader_on_top():
+            # Paged back onto an unlabelled "Cover": step forward once to learn
+            # whether the cover is page 1 (next reads 2/N) or sits before 1/N.
+            tap(NEXT); time.sleep(2)
+            c2, _, _ = counter()
+            if c2 and c2[0] == 2:
+                COVER[0] = c2[1]; tap(PREV); time.sleep(2)
+                img, b = shot(); LAST[0] = c2
+                return (1, c2[1]), img, b
+            if c2 and c2[0] == 1:
+                img, b = shot(); LAST[0] = c2
+                return c2, img, b
         if c is not None:
             LAST[0] = c
             if said: print(time.strftime("%H:%M:%S ") + "counter readable again — carrying on", flush=True)

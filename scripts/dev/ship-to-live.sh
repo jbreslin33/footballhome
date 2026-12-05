@@ -1,40 +1,24 @@
 #!/usr/bin/env bash
-# Print the canonical "merged to main → live site" checklist.
-# Safe to run anywhere — it does not mutate production by itself.
+# Print the order for shipping a change on the live checkout.
+# Safe to run anywhere: it changes nothing.  Source of truth: docs/RUNBOOK.md.
 set -euo pipefail
 
-cat <<'EOF'
+cat <<'TXT'
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Football Home — ship merged main → live server
+Football Home — ship a change  (docs/RUNBOOK.md → The order for any change)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Prereq: PR merged into GitHub `main`.
+In /srv/footballhome (the live checkout):
 
-On the PRODUCTION host (/srv/footballhome):
+  1. DB change?      ls database/migrations | sort -V | tail -3   (next free number)
+                     write database/migrations/NNNN-what.sql
+                     make migrate-one F=NNNN-what.sql             (applies + records)
+  2. Backend C++?    make deploy        then verify the container is new
+  3. Frontend?       bump ?v= on the script in frontend/index.html
+  4. Hard-refresh footballhome.org and check it.
+  5. git add <your files> && git commit && git push origin main
 
-  cd /srv/footballhome
-  git fetch origin main
-  git checkout main
-  git pull origin main
-
-  # If database/migrations/* changed:
-  sudo make migrate
-
-  # If backend/ C++ changed:
-  sudo make deploy
-
-  # Frontend-only (js/html/css): pull is usually enough (bind mount).
-  # Hard-refresh the browser.
-
-  sudo make ps
-  # Smoke: https://footballhome.org → Membership → Sync now
-
-Optional — refresh the shared dev DB mirror for other coders:
-
-  sudo make backup
-  sudo make dev-mirror
-  # share backups/dev-mirror.sql.gz or update DEV_MIRROR_URL
-
-Docs: docs/dev-environment.md
+Health:  make migrate-status · make deploy-status · bash scripts/setup/check.sh
+Never:   psql < file by hand · make migrate without migrate-status · make rebuild
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-EOF
+TXT

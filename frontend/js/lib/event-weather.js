@@ -92,6 +92,8 @@ const EventWeather = {
     const n = (v) => Math.round(Number(v));
     const parts = [`${this.sky(h)} <b>${n(h.temp_f)}°</b>`];
     if (h.feels_f != null && Math.abs(n(h.feels_f) - n(h.temp_f)) >= 3) parts.push(esc(this._copy('feels', { t: n(h.feels_f) })));
+    // An event's coldest hour, start to end (mig 1983), when it drops below the start.
+    if (h.min_temp_f != null && n(h.min_temp_f) < n(h.temp_f)) parts.push(esc(this._copy('low', { t: n(h.min_temp_f) })));
     const pop = h.max_precip_pct != null ? h.max_precip_pct : h.precip_pct;
     const thunder = h.max_thunder_pct != null ? h.max_thunder_pct : h.thunder_pct;
     const snow = h.snow_in_total != null ? h.snow_in_total : h.snow_in;
@@ -99,7 +101,41 @@ const EventWeather = {
     if (thunder) parts.push(`⚡ ${n(thunder)}%`);
     if (snow && Number(snow) > 0) parts.push(`❄️ ${Number(snow).toFixed(1)}″`);
     if (h.wind_mph != null) parts.push(`💨 ${n(h.wind_mph)}${h.gust_mph && h.gust_mph - h.wind_mph >= 8 ? `–${n(h.gust_mph)}` : ''} mph`);
-    return `<span class="wx-chip" title="${esc(this.words(h))}">${parts.join(' · ')} ${this.badgeHtml(h)}</span>`;
+    return `<span class="wx-chip" title="${esc(this.words(h))}">${parts.join(' · ')} ${this.badgeHtml(h)}${this.wetHtml(h.wet)}</span>`;
+  },
+
+  // A spot that is unplayable wet (Sport Court, mig 5342): hours since the
+  // last rain before the start — measured at the NWS station, or forecast
+  // still to come — and rain forecast during, in its red / yellow / green
+  // (weather_wet_windows; owner 12/03 "under 12 red, 12–24 yellow, 24+ green").
+  wetHtml(w) {
+    if (!w) return '';
+    const l = this.level(w.level);
+    const ago = (hrs) => {
+      const t = Math.max(0, Math.round(Number(hrs)));
+      return t < 24 ? `${t}h` : `${Math.floor(t / 24)}d${t % 24 ? ` ${t % 24}h` : ''}`;
+    };
+    const tok = { spot: w.spot };
+    let text;
+    if (w.rain_during) text = this._copy('wet_during', tok);
+    else if (!l) text = this._copy('wet_unknown', tok);
+    else if (!w.last_wet_at) text = this._copy('wet_dry', { ...tok, days: Math.round((w.kept_hours || 72) / 24) });
+    else text = this._copy(w.forecast ? 'wet_last_forecast' : 'wet_last', { ...tok, ago: ago(w.hours_dry) });
+    const win = (this._data && this._data.wet_windows) || [];
+    const red = (win.find((x) => x.level === 'red') || {}).hours_below;
+    const yellow = (win.find((x) => x.level === 'yellow') || {}).hours_below;
+    const tip = this._copy('wet_tip', { spot: w.spot, red, yellow, station: w.station || '' });
+    const style = l ? `background:${this._esc(l.color)}; color:${this._esc(l.ink)};` : 'background:#6b7280; color:#fff;';
+    return ` <span class="wx-badge wx-wet" style="${style}" title="${this._esc(tip)}">💦 ${this._esc(text)}</span>`;
+  },
+
+  // The forecast line on a graphic — the game card (SocialPostCard) and the
+  // practice card (EventScreen._teamCardHtml); owner 12/04 "put weather on the
+  // graphic for games and practices".  The chip at the card's own size
+  // (.wx-card); '' when the event has no forecast (past, > 7 days, no place).
+  cardHtml(fhEventId, px = 15) {
+    const h = this._byEvent && this._byEvent.get(Number(fhEventId));
+    return h ? `<div class="wx-card" style="display:flex; justify-content:center; font-size:${Number(px) || 15}px; color:#fff; margin:0 0 8px;">${this.chipHtml(h)}</div>` : '';
   },
 
   // Fill every empty placeholder under `root`.
@@ -127,15 +163,6 @@ const EventWeather = {
     if (!h) return '';
     const time = new Date(2000, 0, 1, slot.local_hour).toLocaleTimeString('en-US', { hour: 'numeric' });
     return `<span class="wx-day"><span class="wx-time">${this._esc(time)}</span>${this.chipHtml(h)}</span>`;
-  },
-
-  // The forecast line on a graphic — the game card (SocialPostCard) and the
-  // practice card (EventScreen._teamCardHtml); owner 12/04 "put weather on the
-  // graphic for games and practices".  The chip at the card's own size
-  // (.wx-card); '' when the event has no forecast (past, > 7 days, no place).
-  cardHtml(fhEventId, px = 15) {
-    const h = this._byEvent && this._byEvent.get(Number(fhEventId));
-    return h ? `<div class="wx-card" style="display:flex; justify-content:center; font-size:${Number(px) || 15}px; color:#fff; margin:0 0 8px;">${this.chipHtml(h)}</div>` : '';
   },
 
   start() {

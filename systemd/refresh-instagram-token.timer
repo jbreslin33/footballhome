@@ -1,7 +1,9 @@
 [Unit]
 Description=Football Home — Instagram token refresh timer (1st + 20th, 3:30am)
 Documentation=file:///srv/footballhome/scripts/refresh-instagram-token.sh
-Requires=refresh-instagram-token.service
+# No Requires=refresh-instagram-token.service here: it made every `systemctl enable --now` (each setup run)
+# start the job at once — setup-jobs fired a full backup mid-day 2026-12-01.
+# Unit= below is all a timer needs.
 
 [Timer]
 # Crontab-equivalent of "30 3 1,20 * *" — no native systemd "every N

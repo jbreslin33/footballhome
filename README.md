@@ -11,32 +11,17 @@ This README is only the repo entrypoint. Project-wide rules live in
 
 - Rules and source-of-truth boundaries: `CONVENTIONS.md`
 - Documentation index: `docs/README.md`
-- **How we develop (mirror → PR → live):** `docs/dev-environment.md`
+- **How to change, migrate, deploy, rebuild — the one procedure doc:** [`docs/RUNBOOK.md`](docs/RUNBOOK.md)
 - Simulator entrypoint: `sim/README.md`
 - Simulator design/roadmap: `sim/DESIGN.md`
 - Setup scripts: `setup.sh` and `scripts/setup/`
 
 ## How We Develop
 
-Canonical path for **jbreslin** and **lbreslin** (same server, isolated stacks):
-
-```bash
-# once on the host
-cd /srv/footballhome && sudo make backup && sudo make dev-mirror
-sudo make dev-init DEV=jbreslin          # or DEV=lbreslin
-cd /srv/footballhome-dev-jbreslin
-sudo make dev-up DEV=jbreslin
-sudo make dev-restore-mirror DEV=jbreslin
-# browse http://SERVER:3010  (lbreslin → :3020)
-# → Membership → Sync now → code → PR → merge
-
-# ship to live
-cd /srv/footballhome && git pull && sudo make migrate && sudo make deploy
-```
-
-Slots/ports: `config/dev-slots.conf`.  
-Full guide: [`docs/dev-environment.md`](docs/dev-environment.md).  
-Ship checklist: `./scripts/dev/ship-to-live.sh`
+Everyone works in the live checkout `/srv/footballhome` and commits to
+`main`.  The order for any change (migration → deploy → cache bust → commit),
+the migration commands and the deploy table are in
+**[`docs/RUNBOOK.md`](docs/RUNBOOK.md)**.
 
 Merging to GitHub alone does **not** update footballhome.org.
 
@@ -75,7 +60,7 @@ there because backend containers mount `config/` read-only at `/app/config`.
 
 ## Setting Up / Rebuilding the Server
 
-**One doc: [`docs/disaster-recovery.md`](docs/disaster-recovery.md)** — clone, put the backup key
+**[`docs/RUNBOOK.md` → New server](docs/RUNBOOK.md#new-server-disaster-recovery)** — clone, put the backup key
 in place, `./setup.sh`, then `bash scripts/setup/check.sh`.  `setup.sh` restores the database from
 the off-site backup and is safe to re-run on the live box.  Never `make rebuild` on the server (it
 wipes the database).
@@ -95,7 +80,8 @@ sudo make ps                 # show running containers
 sudo make up                 # start the stack
 sudo make down               # stop the stack
 sudo make deploy             # rebuild and replace backend/frontend services
-sudo make migrate            # apply database migrations without wiping data
+make migrate-status          # pending / stale migrations (docs/RUNBOOK.md → Migrations)
+make migrate-one F=<file>    # apply + record ONE migration
 sudo make backup             # pg_dump snapshot under backups/
 sudo make dev-mirror         # latest backup → backups/dev-mirror.sql.gz
 sudo make restore            # restore latest backup, or BACKUP=file.sql
@@ -108,7 +94,7 @@ sudo make sim-deploy         # rebuild sim image, run sim tests, verify registry
 ```
 
 Destructive reset — wipes the database to an empty schema.  Not how to rebuild a
-server (that is `docs/disaster-recovery.md`, which restores the data):
+server (that is `docs/RUNBOOK.md` → New server, which restores the data):
 
 ```bash
 sudo make backup

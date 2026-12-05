@@ -2,18 +2,15 @@
 
 ## How we develop (read this first)
 
-Canonical workflow: [`docs/dev-environment.md`](docs/dev-environment.md).
+**The one procedure doc: [`docs/RUNBOOK.md`](docs/RUNBOOK.md)** — the order
+for any change, migrations, deploy, health checks, new server.
 
-**Default for humans:** per-developer stacks on the production **host**
-(`make dev-up DEV=jbreslin|lbreslin`) → browser `http://SERVER:3010` / `:3020`
-→ PR → prod `git pull` / migrate / deploy.
-
-```text
-/srv/footballhome-dev-<slug>  +  mirror DB  +  LA Sync
-        →  PR → merge main  →  /srv/footballhome pull + deploy
-```
-
-- Do **not** claim a UI change is live on footballhome.org until prod ship ran.
+- Everyone works in the live checkout `/srv/footballhome` and commits to
+  `main` (stage by path; other sessions' edits share the tree).
+- **Migrations:** `make migrate-one F=<file>` (applies + records).  Never
+  `psql < file` by hand, never `make migrate` without `make migrate-status`.
+- Do **not** claim a change is live on footballhome.org until it shipped
+  (migration applied, backend deployed if C++ changed, `?v=` bumped).
 - Never point a dev compose file at the production Postgres volume.
 
 ## Cursor Cloud specific instructions
@@ -55,18 +52,10 @@ docker compose --env-file env up -d --build backend   # after C++ changes
 make migrate
 ```
 
-### Ship reminder (human on prod — print anytime)
+### Ship reminder (print anytime)
 
 ```bash
-./scripts/dev/ship-to-live.sh
-```
-
-```bash
-cd /srv/footballhome
-git pull origin main
-sudo make migrate    # if migrations landed
-sudo make deploy     # if backend C++ changed
-# frontend-only: pull + hard refresh usually enough
+./scripts/dev/ship-to-live.sh      # the RUNBOOK order, one screen
 ```
 
 Backend builds are incremental since 2026-10-21: `make deploy` compiles
@@ -75,9 +64,14 @@ only what changed in the persistent `footballhome_builder` container
 build — use it when the binary misbehaves inexplicably, and rerun
 `make builder-up` after any backend/Dockerfile base-image or package
 change. Builds hold /tmp/footballhome-build.lock, so parallel sessions
-can't corrupt each other's compile — but ONE session deploys at a time
-(the restart isn't locked), and announce deploys when two sessions are
-live.
+can't corrupt each other's compile. Deploys/restarts/migrations are
+locked too (since 2026-11-29): `make deploy`, `deploy-clean`,
+`restart-backend` and `migrate` go through `scripts/deploy-lock.sh`,
+which writes "who running what since when" into `.deploy.lock` and
+refuses (exit 1, prints the holder) if someone else is mid-deploy.
+`make deploy-status` shows it. If you run deploy/restart/migration
+commands BY HAND (e.g. sudo podman because sudo make needs a password),
+wrap them: `scripts/deploy-lock.sh "hand restart" <command...>`.
 
 ### Do not
 

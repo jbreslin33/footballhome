@@ -21,9 +21,10 @@
 #      upload to GitHub ONCE, not every night.  At most $BLOB_BUDGET_MB of new
 #      blob files per push; the rest go in the next push (the script loops
 #      push by push until caught up, or stops at $BLOB_MAX_PUSHES).
-#   3. Each push is ONE fresh commit of the current tree, force-pushed: the
-#      repo keeps no history past these copies, and blobs already on GitHub
-#      (reachable from origin/main) are not sent again.
+#   3. On GitHub each day is its own branch (daily/<date>, weekly/<date>),
+#      the blob folders are branch blobs, main holds the README.  No single
+#      push carries more than $PUSH_BUDGET_MB of new files and nothing
+#      already there is sent again (publish below, and why).
 #   4. Heartbeat: sync_health 'backup_offsite' (mig 5219) — ok after a good
 #      push, failed (with the reason) on any error, stale if it stops running;
 #      shows on the sync line of the admin money/member screens.
@@ -43,8 +44,9 @@ OWNER=jbreslin
 DAILY_KEEP=3          # this box keeps 7 daily + 4 weekly plain dumps itself
 WEEKLY_KEEP=4
 PART_SIZE=45m
-BLOB_BUDGET_MB=${BLOB_BUDGET_MB:-600}
-BLOB_MAX_PUSHES=${BLOB_MAX_PUSHES:-6}
+BLOB_BUDGET_MB=${BLOB_BUDGET_MB:-2000}  # blob bytes exported per round (each round fingerprints the whole table)
+BLOB_MAX_PUSHES=${BLOB_MAX_PUSHES:-20}
+PUSH_BUDGET_MB=${PUSH_BUDGET_MB:-150}   # most new bytes in any ONE git push (publish)
 RECIPIENT_FILE="$PROJECT_DIR/scripts/backup-age-recipient.txt"
 # table:key column — rows that are written once and then only read.
 BLOB_TABLES=(coaching_book_pages:book_id match_official_rosters:match_id)
@@ -74,22 +76,132 @@ if [ ! -d "$OFFSITE/.git" ]; then
 fi
 fix_owner() { [ "$(id -u)" = 0 ] && chown -R "$OWNER":footballhome "$OFFSITE" || true; }
 
+# Runs as the owner (his git identity + GitHub credential), inside the repo dir.
+#
+# HOW it reaches GitHub (rewritten 12/05).  Until then every push was ONE
+# parentless commit of the whole tree, force-pushed to main.  git only leaves
+# out what the receiving side already has when the new commit has a PARENT
+# there; a parentless commit is sent whole.  So every night re-sent the
+# entire repo, and on 12/01 that passed GitHub's 2 GiB-per-push limit: HTTP
+# 500 every night from 12/02, nothing new off-site for four nights, while the
+# log blamed "big pushes".  Now:
+#   branch daily/<date>, weekly/<date>   one day's dump each; deleting the
+#                                        branch is the rotation
+#   branch blobs                         the write-once blob folders
+#   branch main                          README only
+# Inside a branch every commit is a child of the one before, and no commit
+# adds more than $budget bytes, so a push carries only its own new files.  A
+# run that dies part-way has still delivered every push before it; the next
+# run goes on from what GitHub holds.  A day's SHA256SUMS goes up in its last
+# push: restore-db.sh takes the newest day whose SHA256SUMS checks out.
+publish() {  # publish <stamp> <budget bytes>
+    set -euo pipefail
+    local stamp=$1 budget=$2 full
+    local -A remote=()
+    local ref sha
+    while read -r sha ref; do remote[${ref#refs/heads/}]=$sha; done < <(git ls-remote --heads origin)
+    git add -A
+    full=$(git write-tree)
+
+    commit_push() {  # commit_push <branch> <tree> <parent or ""> <message>  → sets TIP
+        local c try
+        if [ -n "$3" ]; then
+            c=$(git -c user.name='Football Home backup' -c user.email='backup@footballhome.org' commit-tree "$2" -p "$3" -m "$4" < /dev/null)
+        else
+            c=$(git -c user.name='Football Home backup' -c user.email='backup@footballhome.org' commit-tree "$2" -m "$4" < /dev/null)
+        fi
+        for try in 1 2 3; do
+            if git push -q --force origin "$c:refs/heads/$1"; then
+                git update-ref "refs/remotes/origin/$1" "$c"; TIP=$c; return 0
+            fi
+            echo "push try $try failed ($1: $4)" >&2; sleep $((try * 30))
+        done
+        return 1
+    }
+
+    # branch := exactly the files under <prefix> in the working tree
+    push_branch() {  # push_branch <branch> <prefix> [<commit to hang a NEW branch on: its files are on GitHub already>]
+        local branch=$1 prefix=$2 base="" mode type osha path size batch=0 n=0 sent=0 line
+        local -A have=()
+        local -a pending=()
+        # what GitHub has for this branch counts only if we hold that commit too
+        if [ -n "${remote[$branch]:-}" ] && git cat-file -e "${remote[$branch]}^{commit}" 2> /dev/null; then base=${remote[$branch]}
+        elif [ -n "${3:-}" ]; then base=$3; fi
+        if [ -n "$base" ]; then
+            while read -r mode type osha path; do have[$osha]=1; done < <(git ls-tree -r "$base")
+        fi
+        export GIT_INDEX_FILE="$PWD/.git/publish-index"
+        rm -f "$GIT_INDEX_FILE"; git read-tree --empty
+        while IFS= read -r line; do
+            read -r mode type osha path <<< "$line"
+            if [ -n "${have[$osha]:-}" ]; then git update-index --add --cacheinfo "$mode,$osha,$path"
+            else pending+=("$line"); fi
+        done < <(git ls-tree -r "$full" -- "$prefix" | { grep -v 'SHA256SUMS$' || true; }
+                 git ls-tree -r "$full" -- "$prefix" | { grep 'SHA256SUMS$' || true; })
+        TIP=$base
+        for line in "${pending[@]}"; do
+            read -r mode type osha path <<< "$line"
+            size=$(git cat-file -s "$osha")
+            if [ "$batch" -gt 0 ] && [ $((batch + size)) -gt "$budget" ]; then
+                n=$((n + 1))
+                commit_push "$branch" "$(git write-tree)" "$TIP" "backup $stamp part $n" || { rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE; return 1; }
+                sent=$((sent + batch)); batch=0
+            fi
+            git update-index --add --cacheinfo "$mode,$osha,$path"
+            batch=$((batch + size))
+        done
+        local tree; tree=$(git write-tree)
+        rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
+        # last push: the rest + anything deleted; skipped when GitHub's branch is this tree already
+        if [ -z "${remote[$branch]:-}" ] || [ "$TIP" != "${remote[$branch]}" ] || [ "$(git rev-parse "$TIP^{tree}")" != "$tree" ]; then
+            commit_push "$branch" "$tree" "$TIP" "backup $stamp" || return 1
+            sent=$((sent + batch))
+            echo "  $branch: $((sent / 1000000)) MB new in $((n + 1)) push(es)"
+        fi
+        remote[$branch]=$TIP
+    }
+
+    local d newest=""
+    local -a days=()
+    mapfile -t days < <(ls -1 daily 2> /dev/null | sort -r)
+    [ ${#days[@]} -gt 0 ] && newest=${days[0]}
+    # newest day first, then the blobs, then the older days and the weeklies
+    [ -n "$newest" ] && push_branch "daily/$newest" "daily/$newest/"
+    [ -d blobs ] && push_branch blobs blobs/
+    for d in "${days[@]:1}"; do push_branch "daily/$d" "daily/$d/"; done
+    for d in $(ls -1 weekly 2> /dev/null | sort -r); do
+        # a weekly is that Sunday's daily: hung on the daily's commit, its files are not sent twice
+        push_branch "weekly/$d" "weekly/$d/" "${remote[daily/$d]:-}"
+    done
+    # rotation: a day that is gone here goes from GitHub
+    for ref in "${!remote[@]}"; do
+        case "$ref" in
+            daily/*|weekly/*) [ -d "$ref" ] || { git push -q origin ":refs/heads/$ref" && git update-ref -d "refs/remotes/origin/$ref" && echo "  rotated out $ref"; } ;;
+        esac
+    done
+    # main: the README only (the old whole-tree main goes with this push)
+    local readme
+    export GIT_INDEX_FILE="$PWD/.git/publish-index"; rm -f "$GIT_INDEX_FILE"; git read-tree --empty
+    git update-index --add --cacheinfo "100644,$(git rev-parse "$full:README.md"),README.md"
+    readme=$(git write-tree); rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
+    if [ -z "${remote[main]:-}" ] || ! git cat-file -e "${remote[main]}^{commit}" 2> /dev/null \
+       || [ "$(git rev-parse "${remote[main]}^{tree}")" != "$readme" ]; then
+        commit_push main "$readme" "" "Football Home backups (see README)" || return 1
+    fi
+    git symbolic-ref HEAD refs/heads/main
+    git update-ref refs/heads/main "$(git rev-parse refs/remotes/origin/main)"
+    git reflog expire --expire=now --all && git gc -q --prune=now
+}
+
 push_tree() {  # push_tree <label>
     STEP="git push ($1)"
     fix_owner
-    as_owner "
-      set -e
-      cd '$OFFSITE'
-      git add -A
-      git -c user.name='Football Home backup' -c user.email='backup@footballhome.org' \
-          commit-tree \$(git write-tree) -m 'backup $STAMP ($1)' > .git/NEW_HEAD
-      git update-ref refs/heads/main \$(cat .git/NEW_HEAD)
-      git symbolic-ref HEAD refs/heads/main
-      git push -q --force origin main
-      git reflog expire --expire=now --all
-      git gc -q --prune=now
-    "
-    echo "Pushed ($1) → $REMOTE"
+    if as_owner "$(declare -f publish); cd '$OFFSITE' && publish '$STAMP' $((PUSH_BUDGET_MB * 1000000))"; then
+        echo "Pushed ($1) → $REMOTE"
+        return 0
+    fi
+    echo "A push failed 3 times; every push before it is on GitHub, the rest goes next run" >&2
+    return 1
 }
 
 EXCLUDES=()
@@ -108,6 +220,11 @@ if [ "$BLOBS_ONLY" = 0 ]; then
     [ "$SIZE" -gt 10000000 ] || { echo "ERROR: encrypted dump only $SIZE bytes — refusing to rotate" >&2; rm -rf "$TMP"; exit 1; }
     ( cd "$TMP" && split -b "$PART_SIZE" -d -a 2 footballhome.dump.age footballhome.dump.age.part- \
         && rm footballhome.dump.age && sha256sum footballhome.dump.age.part-* > SHA256SUMS )
+    # Database-level settings (ALTER DATABASE … SET, e.g. jit = off from mig 1458) are not in a dump of
+    # one database; restore-db.sh applies this file to the database it restores (@DB@ = its name).
+    echo "SELECT 'ALTER DATABASE @DB@ SET ' || split_part(c, '=', 1) || ' = ' || quote_literal(substr(c, strpos(c, '=') + 1)) || ';'
+            FROM pg_db_role_setting s JOIN pg_database d ON d.oid = s.setdatabase, unnest(s.setconfig) c
+           WHERE d.datname = current_database() AND s.setrole = 0;" | psql_q > "$TMP/db-settings.sql"
     cat > "$TMP/README.txt" <<EOF
 Football Home database, $(date '+%Y-%m-%d %H:%M %Z'), pg_dump -Fc, age-encrypted, split.
 Data of ${BLOB_TABLES[*]%%:*} is NOT in here — it is in ../../blobs/.
@@ -126,15 +243,19 @@ fi
 cat > "$OFFSITE/README.md" <<EOF
 # Football Home — encrypted database backups
 
-daily/<YYYYMMDD>/ (last $DAILY_KEEP) and weekly/<YYYYMMDD>/ (Sundays, last $WEEKLY_KEEP):
-pg_dump -Fc of the whole database except the data of the write-once blob
-tables, encrypted with age, split into 45 MB parts.
-blobs/<table>/<key>/: those tables' rows, one key per folder (COPY binary,
-age-encrypted, split), uploaded once.
-Only the owner's age private key opens them.  This repo is rewritten on
-every push (one commit) — no history is kept.
-Restore / start a new server: scripts/restore-db.sh and
-docs/disaster-recovery.md in the footballhome repo.
+Branches, not folders of one branch:
+
+- daily/<YYYYMMDD> (last $DAILY_KEEP) and weekly/<YYYYMMDD> (Sundays, last $WEEKLY_KEEP):
+  pg_dump -Fc of the whole database except the data of the write-once blob
+  tables, encrypted with age, split into 45 MB parts, under daily/<date>/.
+  A day is complete when its SHA256SUMS is there and checks out.
+- blobs: those tables' rows, one key per folder under blobs/<table>/<key>/
+  (COPY binary, age-encrypted, split), uploaded once.
+- main: this README.
+
+Only the owner's age private key opens them.
+Restore / start a new server: scripts/restore-db.sh and docs/RUNBOOK.md in
+the footballhome repo.
 EOF
 
 # ── 2. Blob tables, write-once per key ──────────────────────────────────

@@ -45,6 +45,8 @@ Response WeatherController::handleGet(const Request&) {
         out["cold_zones"] = built("SELECT COALESCE(json_agg(json_build_object('level', z.level, 'from', z.wct_from, 'below', z.wct_below, "
                                   "'conditions', z.conditions, 'action', z.action) ORDER BY l.rank), '[]'::json)::text "
                                   "FROM weather_cold_zones z JOIN weather_alert_levels l ON l.code = z.level");
+        // Wet-surface windows (mig 5342): dry hours before the start → level.
+        out["wet_windows"] = built("SELECT COALESCE(json_agg(json_build_object('level', level, 'hours_below', hours_below) ORDER BY hours_below NULLS LAST), '[]'::json)::text FROM weather_wet_windows");
         // A day with no event: whose forecast, at what local hour (mig 1840).
         out["day_slots"] = built("SELECT COALESCE(json_agg(json_build_object('dow', dow, 'facility_id', facility_id, 'local_hour', local_hour) ORDER BY dow), '[]'::json)::text FROM weather_day_slots");
         out["facilities"] = built(
@@ -55,26 +57,26 @@ Response WeatherController::handleGet(const Request&) {
             "  FROM facility_weather fw JOIN facilities f ON f.id = fw.facility_id");
         // Every event in the forecast window that is at a facility: its start
         // hour, and over its whole span the highest chances, the coldest
-        // wind chill, the hottest WBGT and the worst U.S. Soccer level.
+        // wind chill, the hottest WBGT, the lowest temperature and the worst
+        // U.S. Soccer level.  On a spot that is unplayable wet (Sport Court,
+        // mig 5342): 'wet' = fh_wet_surface — hours since the last rain and
+        // rain forecast during, with its red / yellow / green.
         out["events"] = built(
             "SELECT COALESCE(json_agg(json_build_object('fh_event_id', x.id, 'facility_id', x.facility_id, 'kind', x.kind, "
             "  'at', to_char(x.s AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), " + cols + ", "
-            "  'max_precip_pct', x.max_pop, 'max_thunder_pct', x.max_thunder, 'snow_in_total', x.snow, 'span_level', x.span_level) ORDER BY x.s), '[]'::json)::text "
-            "  FROM (SELECT e.id, e.facility_id, e.kind, t.s, sp.* "
+            "  'max_precip_pct', x.max_pop, 'max_thunder_pct', x.max_thunder, 'snow_in_total', x.snow, 'min_temp_f', x.min_temp, 'span_level', x.span_level, "
+            "  'wet', CASE WHEN x.wet_spot IS NOT NULL THEN json_build_object('spot', x.wet_spot, 'station', x.obs_station)::jsonb || fh_wet_surface(x.facility_id, x.s, x.en)::jsonb END) ORDER BY x.s), '[]'::json)::text "
+            "  FROM (SELECT e.id, e.facility_id, e.kind, t.s, t.en, ws.name AS wet_spot, fw.obs_station, sp.* "
             "          FROM fh_events e JOIN gcal_events g ON g.id = e.gcal_event_id AND g.deleted_at IS NULL AND g.status IS DISTINCT FROM 'cancelled' "
+            "          LEFT JOIN facility_spots ws ON ws.id = e.spot_id AND ws.wet_unplayable "
+            "          LEFT JOIN facility_weather fw ON fw.facility_id = e.facility_id "
             "         CROSS JOIN LATERAL (SELECT COALESCE(e.start_at, g.starts_at) AS s, COALESCE(e.end_at, g.ends_at, COALESCE(e.start_at, g.starts_at) + interval '90 minutes') AS en) t "
-            "         CROSS JOIN LATERAL (SELECT max(z.precip_pct) AS max_pop, max(z.thunder_pct) AS max_thunder, sum(z.snow_in) AS snow, "
+            "         CROSS JOIN LATERAL (SELECT max(z.precip_pct) AS max_pop, max(z.thunder_pct) AS max_thunder, sum(z.snow_in) AS snow, min(z.temp_f) AS min_temp, "
             "                                    (SELECT l.code FROM weather_alert_levels l WHERE l.code = ANY(array_agg(z.level)) ORDER BY l.rank DESC LIMIT 1) AS span_level "
             "                               FROM facility_weather_zoned z "
             "                              WHERE z.facility_id = e.facility_id AND z.hour_at >= date_trunc('hour', t.s) AND z.hour_at < t.en) sp "
             "         WHERE e.facility_id IS NOT NULL AND t.s >= now() - interval '3 hours' AND t.s < now() + interval '8 days') x "
             "  JOIN facility_weather_zoned h ON h.facility_id = x.facility_id AND h.hour_at = date_trunc('hour', x.s)");
-        return jsonOut(HttpStatus::OK, out);
-    } catch (const std::exception& e) {
-        std::cerr << "[weather] " << e.what() << std::endl;
-        return jsonOut(HttpStatus::INTERNAL_SERVER_ERROR, {{"error", e.what()}});
-    }
-}
         // A game, played at no facility of ours (mig 5372): the forecast at its
         // own field — its calendar location, geocoded (event_places) — the same
         // shape, keyed by place_id, so the game card and every chip read it.
@@ -94,3 +96,9 @@ Response WeatherController::handleGet(const Request&) {
                 "  JOIN place_weather_zoned h ON h.place_id = x.place_id AND h.hour_at = date_trunc('hour', x.s)");
             for (auto& g : games) out["events"].push_back(g);
         } catch (const std::exception& e) { std::cerr << "[weather] games: " << e.what() << std::endl; }
+        return jsonOut(HttpStatus::OK, out);
+    } catch (const std::exception& e) {
+        std::cerr << "[weather] " << e.what() << std::endl;
+        return jsonOut(HttpStatus::INTERNAL_SERVER_ERROR, {{"error", e.what()}});
+    }
+}

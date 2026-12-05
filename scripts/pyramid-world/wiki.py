@@ -1,4 +1,4 @@
-"""Wikipedia API for the world-pyramid scripts: polite (1.5 s between calls, waits out 429s) and cached on disk
+"""Wikipedia API for the world-pyramid scripts: polite (3 s between calls — slow is fine, owner 12/03, waits out 429s) and cached on disk
 (FH_WIKI_CACHE, default ~/.cache/fh-pyramid-wiki), so a rerun only fetches what it hasn't seen."""
 import hashlib, json, os, time, urllib.error, urllib.parse, urllib.request
 
@@ -16,7 +16,7 @@ def api(cache=True, **params):
             b = json.load(urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=60))
             os.makedirs(CACHE, exist_ok=True)
             json.dump(b, open(f, 'w'))
-            time.sleep(1.5)
+            time.sleep(3)
             return b
         except urllib.error.HTTPError as e:
             if e.code != 429: raise
