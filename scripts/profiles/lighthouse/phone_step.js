@@ -25,17 +25,50 @@
     } catch (e) { say('fail', 'reading the JPG: ' + e.message); }
   };
   window.__fhSend = href => { if (!caught) { caught = true; send(href); } };   // the app's download listener calls this
+  // mig 5387: 12/05 the first real pages clicked Save as JPG and nothing was caught by the anchor/open hooks alone —
+  // so catch every way a page can hand over a file, and log what happened (sent with a failure).
+  const seen = [];
+  const note = t => { if (seen.length < 12) seen.push(String(t).slice(0, 120)); };
+  const sendBlob = b => {
+    caught = true;
+    const fr = new FileReader();
+    fr.onload = () => {
+      const b64 = String(fr.result).split(',')[1] || '';
+      FH.begin(ID, b64.length);
+      for (let i = 0; i < b64.length; i += 1 << 20) FH.chunk(ID, b64.substr(i, 1 << 20));
+      FH.end(ID);
+    };
+    fr.onerror = () => say('fail', 'reading the JPG blob failed');
+    fr.readAsDataURL(b);
+  };
+  const origCOU = URL.createObjectURL;
+  URL.createObjectURL = function (b) {
+    try { note('objectURL ' + (b && b.type) + ' ' + (b && b.size)); if (armed && !caught && b instanceof Blob && (/image/.test(b.type) || b.size > 200000)) sendBlob(b); } catch (e) {}
+    return origCOU.apply(this, arguments);
+  };
+  const isFile = a => a && a.href && (a.hasAttribute('download') || /^(blob|data):/.test(a.href));
   const origClick = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
-    if (!caught && this.href && (this.hasAttribute('download') || /^(blob|data):/.test(this.href))) { window.__fhSend(this.href); return; }
+    note('a.click ' + (this.getAttribute('download') || '') + ' ' + (this.href || '').slice(0, 60));
+    if (armed && !caught && isFile(this)) { window.__fhSend(this.href); return; }
     return origClick.apply(this, arguments);
+  };
+  const origDispatch = EventTarget.prototype.dispatchEvent;
+  EventTarget.prototype.dispatchEvent = function (ev) {
+    if (this instanceof HTMLAnchorElement && ev && ev.type === 'click') {
+      note('a.dispatch ' + (this.getAttribute('download') || '') + ' ' + (this.href || '').slice(0, 60));
+      if (armed && !caught && isFile(this)) { window.__fhSend(this.href); return true; }
+    }
+    return origDispatch.apply(this, arguments);
   };
   document.addEventListener('click', e => {
     const a = e.target && e.target.closest && e.target.closest('a[download]');
-    if (a && !caught) { e.preventDefault(); window.__fhSend(a.href); }
+    if (a && armed && !caught) { e.preventDefault(); window.__fhSend(a.href); }
   }, true);
   const origOpen = window.open;
-  window.open = function (u) { if (!caught && u && /\.jpe?g|download|blob:/i.test(String(u))) { window.__fhSend(String(u)); return null; } return origOpen.apply(this, arguments); };
+  window.open = function (u) { note('open ' + u); if (armed && !caught && u) { window.__fhSend(String(u)); return null; } return origOpen.apply(this, arguments); };
+  document.addEventListener('submit', e => note('form ' + (e.target && e.target.action)), true);
+  let armed = false;                                 // only after Save as JPG is clicked
 
   let ok = false;
   for (let t = 0; t < 40; t++) {
@@ -58,7 +91,8 @@
   const ent = btn(/^Entire Page$/); if (!ent) { say('fail', 'no Entire Page button'); return; }
   ent.click(); await sleep(2000);
   const jpg = btn(/^Save as JPG$/); if (!jpg) { say('fail', 'no Save as JPG button'); return; }
+  armed = true;
   jpg.click();
   for (let t = 0; t < 90 && !caught; t++) await sleep(1000);
-  if (!caught) say('fail', 'Save as JPG gave no file in 90 s');
+  if (!caught) say('fail', 'Save as JPG gave no file in 90 s — saw: ' + (seen.join(' ; ') || 'nothing'));
 })('__ID__');
