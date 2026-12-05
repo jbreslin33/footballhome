@@ -18,8 +18,8 @@ window.GAME_VIEW = view;
 document.body.classList.add('view-' + view);
 
 const COMMON_HEAD = [
-  'js/game/wire.js?v=20261205law10',
-  'js/game/net.js?v=20261205law7',
+  'js/game/wire.js?v=20261205law12',
+  'js/game/net.js?v=20261205law12',
   'js/game/input.js?v=20261203take',   // taking over a player (12/03), off until you do
 ];
 const SCRIPTS_3D = [
@@ -27,14 +27,14 @@ const SCRIPTS_3D = [
   'js/game/bodies.js?v=20261113runup',
   'js/game/field.js?v=20261107ground',   // with no Lighthouse site data loaded it builds nothing: a plain pitch
   'js/game/camera.js?v=20261205ends',
-  'js/game/renderer.js?v=20261205law10',
+  'js/game/renderer.js?v=20261205law12',
   'js/game/view-menu.js?v=20261124pure',
 ];
 const SCRIPTS_2D = [
-  'js/game/renderer2d.js?v=20261204law4',
+  'js/game/renderer2d.js?v=20261205law12',
   'js/game/view-menu.js?v=20261124pure',   // ☰ Menu holds every control in 2D too (James 11/17)
 ];
-const CLIENT = 'js/game/client.js?v=20261205ends';
+const CLIENT = 'js/game/client.js?v=20261205law12';
 
 if (view === '3d') {
   const T = await import('three');

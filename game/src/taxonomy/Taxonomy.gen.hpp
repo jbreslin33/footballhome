@@ -745,7 +745,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 258. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 264. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -812,14 +812,20 @@ enum class Beh : std::uint16_t {
     keeper_reaction_hold,
     keeper_set_position,
     keeper_sets_under_the_drop,
+    law_abandoned_below_seven,
+    law_caution,
     law_change_ends,
     law_distance_at_restart,
     law_dropped_ball_keeper,
     law_dropped_ball_receiver,
+    law_foul_severity,
     law_goal_whole_ball,
+    law_keeper_sent_off,
     law_kickoff_own_half,
     law_kickoff_signal,
     law_out_of_their_box_goal_kick,
+    law_second_caution,
+    law_sent_off_leaves,
     law_woodwork,
     line_run_pace,
     machine_commit,
@@ -1006,7 +1012,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 258;
+inline constexpr int kBehCount = 264;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1075,14 +1081,20 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"keeper_reaction_hold", -1, "", "unnamed"},
     {"keeper_set_position", 73, "narrow-angle", "concept"},
     {"keeper_sets_under_the_drop", 75, "command-box", "concept"},
+    {"law_abandoned_below_seven", -1, "", "unnamed"},
+    {"law_caution", -1, "", "unnamed"},
     {"law_change_ends", -1, "", "unnamed"},
     {"law_distance_at_restart", -1, "", "unnamed"},
     {"law_dropped_ball_keeper", -1, "", "unnamed"},
     {"law_dropped_ball_receiver", -1, "", "unnamed"},
+    {"law_foul_severity", -1, "", "unnamed"},
     {"law_goal_whole_ball", -1, "", "unnamed"},
+    {"law_keeper_sent_off", -1, "", "unnamed"},
     {"law_kickoff_own_half", -1, "", "unnamed"},
     {"law_kickoff_signal", -1, "", "unnamed"},
     {"law_out_of_their_box_goal_kick", -1, "", "unnamed"},
+    {"law_second_caution", -1, "", "unnamed"},
+    {"law_sent_off_leaves", -1, "", "unnamed"},
     {"law_woodwork", -1, "", "unnamed"},
     {"line_run_pace", 5, "runs", "concept"},
     {"machine_commit", -1, "", "unnamed"},

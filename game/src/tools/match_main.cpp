@@ -71,7 +71,7 @@ const char* const kOutName[5] = {"goal", "keeper", "blocked", "off target", "oth
 // Everything counted, across all matches.
 struct Stats {
     std::vector<double> top_speed;   // mig 5096: each outfield man's best smooth 1-s speed a match (DFL benchmarks_tracking_topspeed.py)
-    long goals[2] = {}, w = 0, d = 0, l = 0, woodwork = 0, frame = 0;   // Law 10 (mig 5382): shots off the frame; every contact
+    long goals[2] = {}, w = 0, d = 0, l = 0, woodwork = 0, frame = 0, yel = 0, yel2 = 0, red = 0, abandoned = 0;   // Law 12.4 (mig 5384) cards   // Law 10 (mig 5382): shots off the frame; every contact
     // §8.198 REWIN: the win (side changes in play, the loser had it 1 s+) by the loser's nearest [5 bins] / the ball's kind [3]: n, given back by 3 s, dead by 3 s; the loser's nearest 1 s on
     long ct_loss[3] = {}, ct_win = 0, ct_back = 0;
     long bt_t[5] = {}, bt_e[5][4] = {}; std::vector<double> bt_len[5];   // §8.203 WHERE THE BALL LIVES
@@ -3975,6 +3975,8 @@ int main(int argc, char** argv) {
           for (int a = 0; a < 4; ++a) for (int q = 0; q < 5; ++q) { S.chb_k[a][q] += C.by_kicks[a][q]; S.chb_kept[a][q] += C.by_kept[a][q]; S.chb_loose[a][q] += C.by_loose[a][q]; } }   // §8.271
         S.aer_d += W.aerialDuels(); S.aer_l += W.aerialLone(); S.aer_c += W.headersClear(0) + W.headersClear(1); S.aer_g += W.headersAtGoal(0) + W.headersAtGoal(1);   // §8.172
         S.woodwork += W.woodworkShots(); S.frame += W.woodworkHits();   // Law 1/10 (mig 5382)
+        for (std::uint8_t t = 0; t < 2; ++t) { S.yel += W.yellowCards(t); S.yel2 += W.secondYellows(t); S.red += W.redCards(t); }
+        S.abandoned += W.abandonedMatches();   // Law 12.4 / Law 3 (mig 5384)
         const int hg = mg[0], ag = mg[1];
         if (hg > ag) ++S.w; else if (hg == ag) ++S.d; else ++S.l;
     }
@@ -4970,6 +4972,8 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("   PENALTIES (Law 14) %.3f a team-match (StatsBomb PL 15/16 0.120), scored %ld of %ld (81.3%%); tackles in his own area %.2f a team-match (tackle duels there 1.61)\n", S.pens / tm, S.pen_goals, S.pens, S.tkl_area / tm);
+    std::printf("   CARDS (Law 12.4) a team-match: fouls %.2f; cautions %.2f (%.1f%% of fouls), second cautions %.3f, straight reds %.3f; abandoned %ld (StatsBomb PL 15/16 from fouls: 12.45; 1.36 (10.9%%), 0.033, 0.038; besides misconduct 0.25 cautions + 0.007 reds not modelled)\n",
+                S.fouls / tm, S.yel / tm, 100.0 * S.yel / std::max(1L, S.fouls), S.yel2 / tm, S.red / tm, S.abandoned);
     std::printf("   THEIR MAN ON THE BALL IN OUR AREA a team-match (StatsBomb PL 15/16, benchmarks_statsbomb_area_duels.py): spells begun there %.2f (receipts 12.83), on the ball %.1f s (carries 10.7 s); tackles per second on it %.3f (0.151)\n", S.area_rec / tm, S.area_ticks / 30.0 / tm, S.tkl_area / std::max(1e-9, S.area_ticks / 30.0));
     {   // §8.254 FREE BALL v benchmarks_tracking_freeball.py (DFL)
         const double tmin = 2.0 * S.fb_live / 5.0 / 60.0; double fr = 0; long nn = 0;

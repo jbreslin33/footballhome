@@ -99,7 +99,7 @@ int zoneOf(const core::Pitch& pitch, const Vec2& p, Fixed64 sg) {
 
 int theirKeeper(const PlayerCtx& c, std::uint8_t team) {
     for (std::uint8_t j = 0; j < c.world.playerCount(); ++j)
-        if (c.team_of_slot[j] != team && c.world.isKeeper(j)) return j;
+        if (!c.world.sentOff(j) && c.team_of_slot[j] != team && c.world.isKeeper(j)) return j;
     return -1;
 }
 
@@ -146,6 +146,7 @@ Vec2 carryDir(const PlayerView& v, const PlayerCtx& c, const Vec2& sp, const Vec
     Vec2 dir = math::normalized(Vec2{goal.x - sp.x, goal.y - sp.y});
     int near = -1; Fixed64 nd = Fixed64::fromInt(16);
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (c.team_of_slot[j] == v.team) continue;
         const Fixed64 d2 = distSq(w.player(j).pos, w.player(v.slot).pos);
         if (d2 < nd) { nd = d2; near = j; }
@@ -266,7 +267,7 @@ public:
                     FH_BEHAVIOUR(poss_shot_crowd);
                     int g = 0;
                     for (std::uint8_t q = 0; q < w.playerCount(); ++q)
-                        if (c.team_of_slot[q] != v.team && !w.isKeeper(q) &&
+                        if (!w.sentOff(q) && c.team_of_slot[q] != v.team && !w.isKeeper(q) &&
                             math::length(Vec2{goal.x - w.player(q).pos.x, goal.y - w.player(q).pos.y}) < dgoal) ++g;
                     sp_eff = sp_eff * P.shot_crowd_k[db][ab][g <= 1 ? 0 : g <= 3 ? 1 : g <= 5 ? 2 : 3];
                 }
@@ -329,6 +330,7 @@ public:
                 int cands[16]; int nc2 = 0;
                 const Fixed64 lo2 = P.gk_long_min_m * P.gk_long_min_m, hi2 = P.gk_long_max_m * P.gk_long_max_m;
                 for (std::uint8_t j = 0; j < w.playerCount() && nc2 < 16; ++j) {
+                    if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                     if (j == v.slot || c.team_of_slot[j] != v.team || w.isKeeper(j)) continue;
                     const Fixed64 e = distSq(w.player(j).pos, me.pos);
                     if (e >= lo2 && e <= hi2 && ((w.player(j).pos.x - sp.x) * v.sg).raw > 0) cands[nc2++] = j;
@@ -358,6 +360,7 @@ public:
             Fixed64 nd2 = Fixed64::fromInt(10000);
             int crowd[2] = {0, 0};   // their outfielders on each side of the middle
             for (std::uint8_t q = 0; q < w.playerCount(); ++q) {
+                if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
                 if (c.team_of_slot[q] == v.team || w.isKeeper(q)) continue;
                 const Fixed64 e = distSq(w.player(q).pos, me.pos);
                 if (e < nd2) nd2 = e;
@@ -433,7 +436,7 @@ public:
         const bool gk_own = P.gk_on && !v.keeper;
         const int gkb = std::min(9, std::max(0, static_cast<int>(own_end.raw >> Fixed64::FRAC_BITS) / 10));
         for (std::uint8_t j = 0; j < w.playerCount() && j < 32; ++j)
-            if (j != v.slot && c.team_of_slot[j] == v.team && !(gk_own && w.isKeeper(j))) {
+            if (!w.sentOff(j) && j != v.slot && c.team_of_slot[j] == v.team && !(gk_own && w.isKeeper(j))) {
                 const Vec2 to = v2(w.player(j).pos);
                 const int ez = zoneOf(w.pitch(), to, v.sg);
                 ++in_zone[ez];
@@ -443,7 +446,7 @@ public:
                     FH_BEHAVIOUR(poss_pass_free_man);
                     Fixed64 nd2 = Fixed64::fromInt(10000);
                     for (std::uint8_t q = 0; q < w.playerCount(); ++q)
-                        if (c.team_of_slot[q] != v.team) { const Fixed64 e = distSq(w.player(q).pos, w.player(j).pos); if (e < nd2) nd2 = e; }
+                        if (!w.sentOff(q) && c.team_of_slot[q] != v.team) { const Fixed64 e = distSq(w.player(q).pos, w.player(j).pos); if (e < nd2) nd2 = e; }
                     const int qb = nd2 < Fixed64::fromInt(4) ? 0 : nd2 < Fixed64::fromFraction(49, 4) ? 1 : nd2 < Fixed64::fromInt(25) ? 2 : nd2 < Fixed64::fromInt(64) ? 3 : 4;
                     const Fixed64 off = w.pitchHalfX() + to.x * v.sg;
                     const int rb = off < Fixed64::fromInt(35) ? 0 : off < Fixed64::fromInt(70) ? 1 : 2;
@@ -477,6 +480,7 @@ public:
         {
             Fixed64 a{}, b{}; bool ha = false, hb = false;
             for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+                if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                 if (c.team_of_slot[j] == v.team) continue;
                 const Fixed64 x = w.player(j).pos.x * v.sg;
                 if (!ha || x > a) { b = a; hb = ha; a = x; ha = true; }
@@ -494,6 +498,7 @@ public:
         auto add = [&](const Cand& cd) { if (nc < 64 && cd.wgt.raw > 0) { cand[nc++] = cd; sum += cd.wgt; } };
         int gk_lo = -1, gk_hi = -1; Fixed64 gk_w{};   // G5.76: our keeper's candidates, at unit weight until the rest are in
         for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+            if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (j == v.slot || c.team_of_slot[j] != v.team) continue;
             const bool is_gk = gk_own && w.isKeeper(j);
             const int nc0 = nc; const Fixed64 s0 = sum;
@@ -728,6 +733,7 @@ public:
                     auto margin = [&](const Vec2& a) {
                         int bn = 1000, tn = 1000;
                         for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+                            if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                             if (j == v.slot || w.isKeeper(j)) continue;
                             const bool ours = c.team_of_slot[j] == v.team;
                             const Fixed64 run = math::length(Vec2{a.x - w.player(j).pos.x, a.y - w.player(j).pos.y});
@@ -739,6 +745,7 @@ public:
                     };
                     int bm = margin(at);
                     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+                        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                         if (j == v.slot || c.team_of_slot[j] != v.team || w.isKeeper(j)) continue;
                         const auto& mj = w.player(j);
                         const Vec2 pr{mj.pos.x + mj.vel.x * P.space_lead_s, mj.pos.y + mj.vel.y * P.space_lead_s};
@@ -757,6 +764,7 @@ public:
                 FH_BEHAVIOUR(poss_space_race_gate);
                 int best = -1, bn = 1000;
                 for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+                    if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                     if (j == v.slot || c.team_of_slot[j] != v.team || w.isKeeper(j)) continue;
                     // G5.58 (§8.159): a ground ball into space is played into a man's path —
                     // never to a mate already past the spot, sprinting back across its line
@@ -775,6 +783,7 @@ public:
                 if (!cross) {
                     int tn = 1000;
                     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+                        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
                         if (c.team_of_slot[j] == v.team) continue;
                         const Fixed64 run = math::length(Vec2{at.x - w.player(j).pos.x, at.y - w.player(j).pos.y});
                         int n = 9;
@@ -940,6 +949,7 @@ public:
         Fixed64 a{}, b{};   // their deepest two, in our attack direction
         bool ha = false, hb = false;
         for (std::uint8_t j = 0; j < c.world.playerCount(); ++j) {
+            if (c.world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (c.team_of_slot[j] == v.team) continue;
             const Fixed64 x = c.world.player(j).pos.x * v.sg;
             if (!ha || x > a) { b = a; hb = ha; a = x; ha = true; }
@@ -958,6 +968,7 @@ public:
             if (P.spread_r_m.raw > 0 && !v.keeper) {
                 Vec2 push{};
                 for (std::uint8_t j = 0; j < c.world.playerCount(); ++j) {
+                    if (c.world.sentOff(j)) continue;   // Law 12.4: he has left the field
                     if (j == v.slot || c.team_of_slot[j] != v.team || c.world.isKeeper(j)) continue;
                     const Vec2 d{t.x - c.world.player(j).pos.x, t.y - c.world.player(j).pos.y};
                     const Fixed64 L = math::length(d);
@@ -1051,7 +1062,7 @@ public:
         if (P.keeper_gs_on && d < Fixed64::fromInt(25) && their >= 0 && their < static_cast<int>(c.team_of_slot.size()) && c.team_of_slot[their] != v.team) {
             int gs = 0;
             for (std::uint8_t j = 0; j < w.playerCount(); ++j)
-                if (j != v.slot && c.team_of_slot[j] == v.team && !w.isKeeper(j) &&
+                if (!w.sentOff(j) && j != v.slot && c.team_of_slot[j] == v.team && !w.isKeeper(j) &&
                     math::length(Vec2{w.player(j).pos.x - g.x, w.player(j).pos.y - g.y}) < d) ++gs;
             const int db = d < Fixed64::fromInt(12) ? 0 : d < Fixed64::fromInt(18) ? 1 : 2;
             depth = P.keeper_gs_depth[db][gs <= 1 ? 0 : gs <= 3 ? 1 : 2];
@@ -1132,6 +1143,7 @@ public:
         // Law 11: no further on than their second-last man (or the ball), less a margin.
         Fixed64 a{}, b{}; bool ha = false, hb = false;
         for (std::uint8_t j = 0; j < c.world.playerCount(); ++j) {
+            if (c.world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (c.team_of_slot[j] == v.team) continue;
             const Fixed64 x = c.world.player(j).pos.x * v.sg;
             if (!ha || x > a) { b = a; hb = ha; a = x; ha = true; }
@@ -1199,7 +1211,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
                                const std::vector<Role>& role_of_slot, std::uint64_t match_seed) {
     FH_BEHAVIOUR(poss_box_runner_count);
     const auto& b = world.ball();
-    const std::uint32_t mine_mask = [&] { std::uint32_t m = 0; for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) if (team_of_slot[j] == team) m |= 1u << j; return m; }();
+    const std::uint32_t mine_mask = [&] { std::uint32_t m = 0; for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) if (!world.sentOff(j) && team_of_slot[j] == team) m |= 1u << j; return m; }();
     auto clear = [&] { runners_ &= ~mine_mask; chan_ &= ~mine_mask; zone_[team & 1] = -1; };
     const bool ours = b.owner ? team_of_slot[*b.owner] == team : world.lastTouchTeam() == team;
     {   // G5.46: the live spell on the ball (as DFL's BallPossession with the ball in play)
@@ -1256,6 +1268,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
         // in it 2 s before; ours 43-51%, gone as the ball went back a zone.
         int there = 0;
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (!((keep >> j) & 1u)) continue;
             const auto& q = world.player(j);
             if (world.pitchHalfX() - q.pos.x * sg < Fixed64::fromInt(18) && math::fx_abs(q.pos.y) < world.pitch().penaltyAreaHalfWidth()) ++there;
@@ -1266,11 +1279,12 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
     // Who: weight = his role's real mean count ÷ the men of that role in this team; nearest first among equals.
     int per_role[kRoleCount] = {};
     for (std::uint8_t j = 0; j < world.playerCount(); ++j)
-        if (team_of_slot[j] == team && !world.isKeeper(j)) ++per_role[static_cast<int>(role_of_slot[j])];
+        if (!world.sentOff(j) && team_of_slot[j] == team && !world.isKeeper(j)) ++per_role[static_cast<int>(role_of_slot[j])];
     const Vec2 box{sg * (world.pitchHalfX() - Fixed64::fromInt(12)), Fixed64::zero()};
     for (int pick = 0; pick < n; ++pick) {
         int best = -1; Fixed64 bw{}; bool bkept = false;
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (team_of_slot[j] != team || world.isKeeper(j) || ((runners_ >> j) & 1u)) continue;
             if (b.owner && *b.owner == j) continue;
             const int r = static_cast<int>(role_of_slot[j]);
@@ -1289,7 +1303,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
         // tried). By slot number the far winger got the near post: 72% of a runner's gap was across.
         std::uint8_t who[4]; int m = 0;
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32 && m < 4; ++j)
-            if (team_of_slot[j] == team && ((runners_ >> j) & 1u)) who[m++] = j;
+            if (!world.sentOff(j) && team_of_slot[j] == team && ((runners_ >> j) & 1u)) who[m++] = j;
         const Fixed64 side = at.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();
         static const int kSide[4] = {1, -1, 0, 1};
         Fixed64 dist[4][4];
@@ -1328,10 +1342,11 @@ void Possession::assignChannel(std::uint8_t team, const core::World& world, cons
     const Vec2 spot{sg * (world.pitchHalfX() - params_.chan_depth[z]), side * params_.chan_ay[z]};
     int per_role[kRoleCount] = {};
     for (std::uint8_t j = 0; j < world.playerCount(); ++j)
-        if (team_of_slot[j] == team && !world.isKeeper(j)) ++per_role[static_cast<int>(role_of_slot[j])];
+        if (!world.sentOff(j) && team_of_slot[j] == team && !world.isKeeper(j)) ++per_role[static_cast<int>(role_of_slot[j])];
     for (int pick = 0; pick < n; ++pick) {
         int best = -1; Fixed64 bw{}; bool bkept = false;
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (team_of_slot[j] != team || world.isKeeper(j) || ((runners_ >> j) & 1u)) continue;
             if (b.owner && *b.owner == j) continue;
             const int r = static_cast<int>(role_of_slot[j]);
@@ -1351,6 +1366,7 @@ Fixed64 Possession::offsideLine(std::uint8_t team, const core::World& world, con
     const Fixed64 sg = world.attackDir(team);
     Fixed64 a{}, b{}; bool ha = false, hb = false;
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+        if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] == team) continue;
         const Fixed64 x = world.player(j).pos.x * sg;
         if (!ha || x > a) { b = a; hb = ha; a = x; ha = true; }
@@ -1367,6 +1383,7 @@ Fixed64 Possession::offsideLineVelX(std::uint8_t team, const core::World& world,
     const Fixed64 sg = world.attackDir(team);
     Fixed64 a{}, b{}; bool ha = false, hb = false; std::uint8_t ja = 0xFF, jb = 0xFF;
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+        if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] == team) continue;
         const Fixed64 x = world.player(j).pos.x * sg;
         if (!ha || x > a) { b = a; hb = ha; jb = ja; a = x; ha = true; ja = j; }
@@ -1394,6 +1411,7 @@ void Possession::assignRuns(std::uint8_t team, const core::World& world, const s
     // which Support already does (ours 181 a team-match v real 209, §8.145).
     const bool still = b.vel.x * sg < P.run_ball_fwd;
     for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
+        if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] != team) continue;
         Run& r = run_[j];
         const Fixed64 gap = line - world.player(j).pos.x * sg;
@@ -1449,6 +1467,7 @@ void Possession::assignFront(std::uint8_t team, const core::World& world, const 
         const std::uint8_t above = k ? f[0] : 0xFF;
         std::uint8_t best = 0xFF; Fixed64 bx{};
         for (std::uint8_t j = 0; j < world.playerCount() && j < 32; ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (!ok(j) || j == above) continue;
             const Fixed64 x = world.player(j).pos.x * sg;
             if (best == 0xFF || x > bx) { best = j; bx = x; }

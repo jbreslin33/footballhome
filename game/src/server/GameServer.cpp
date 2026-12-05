@@ -390,6 +390,7 @@ void GameServer::onConnect(ClientId id, const auth::JwtClaims& claims) {
     clients_.emplace(id, true);
     // G4.61 (1.10): the sim speed, so a late joiner's clock runs at it.
     transport_.send(id, encodeFrame(FrameType::Speed, encodeSpeed(SpeedFrame{speed_pct_})));
+    transport_.send(id, disciplineFrame());   // 2.15 Law 12.4: who is cautioned, who sent off
     if (interval_left_) transport_.send(id, encodeFrame(FrameType::Interval, encodeInterval(static_cast<std::uint16_t>(interval_left_ / core::kTickRate))));
     {  // G4.41 (1.7): the brain overlay's decision names, index = why code.
         NamesFrame lf;
@@ -927,6 +928,12 @@ void GameServer::startInterval() {
     std::fflush(stdout);
 }
 
+Bytes GameServer::disciplineFrame() const {
+    std::vector<std::uint8_t> st(world_.playerCount(), 0);
+    for (std::uint8_t s = 0; s < st.size(); ++s) st[s] = world_.sentOff(s) ? 2 : world_.cautions(s) ? 1 : 0;
+    return encodeFrame(FrameType::Discipline, encodeDiscipline(st));
+}
+
 void GameServer::endInterval() {
     if (interval_left_ == 0) return;
     interval_left_ = 0;
@@ -972,6 +979,11 @@ void GameServer::tickOnce() {
     if (cfg_.half_time_interval_ticks && !slot_owner_.empty())
         for (const core::MatchEvent& e : last_events_)
             if (e.type == core::MatchEventType::HalfTime) startInterval();   // humans playing: their break
+    if (world_.disciplineVersion() != discipline_sent_) {   // Law 12.4 (2.15): a card shown, or a new match's clean slate
+        discipline_sent_ = world_.disciplineVersion();
+        const Bytes f = disciplineFrame();
+        for (const auto& [id, _] : clients_) transport_.send(id, f);
+    }
     recognizer_.update(world_, brain_, last_orders_, world_.tickCount());   // labels only (ai/concepts/Recognize)
     if (step_stage_) stepWatch();
     if (world_.restartTeam() == 0xFF) {

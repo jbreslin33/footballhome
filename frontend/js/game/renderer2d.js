@@ -281,6 +281,7 @@
       c.restore();
     }
     leadTicks() { return INTERP_DELAY_TICKS; }
+    setSentOff(slots) { this.sentOff = slots; }   // Law 12.4 (2.15)
     setMySlots(slots, activeSlot) { this.mySlots = slots; this.activeSlot = activeSlot; }
 
     // Pitch metres ↔ CSS pixels. Landscape: +x right, +y up. Portrait: rotated a quarter turn
@@ -343,6 +344,7 @@
         const count = Math.min(this.figures.length, b.snap.players.length, a.snap.players.length);
         for (let i = 0; i < count; i++) {
           const pa = a.snap.players[i], pb = b.snap.players[i];
+          if (this.sentOff && this.sentOff.has(i)) continue;   // Law 12.4: sent off, he has left the field
           const p = { i, x: lerp(pa.x, pb.x), y: lerp(pa.y, pb.y), vx: lerp(pa.vx, pb.vx), vy: lerp(pa.vy, pb.vy), fx: pb.fx, fy: pb.fy, flags: pb.flags };
           players.push(p);
           if (i === this.activeSlot) me = p;

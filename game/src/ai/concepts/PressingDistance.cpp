@@ -35,11 +35,13 @@ void PressingDistance::read(std::uint8_t team, const core::World& w, const std::
     // Each of theirs once: how far a man can cover while a pass to him travels.
     std::array<Fixed64, 32> reach_to{}, ball_s{};
     for (int t = 0; t < n; ++t) {
+        if (w.sentOff(t)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[t] == team || w.isKeeper(static_cast<core::SlotIndex>(t)) || t == on_ball) continue;
         reach_to[t] = reachFor(w, math::length(at(t) - ball), ball_s[t]);
     }
 
     for (int u = 0; u < n; ++u) {
+        if (w.sentOff(u)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[u] != team) continue;
         PressReach r;
         r.man = opp.of(static_cast<core::SlotIndex>(u));
@@ -82,6 +84,7 @@ void PressingDistance::read(std::uint8_t team, const core::World& w, const std::
             }
         }
         for (int t = 0; t < n; ++t) {
+            if (w.sentOff(t)) continue;   // Law 12.4: he has left the field
             FH_BEHAVIOUR(pd_help_on_others);
             if (t == r.man || team_of_slot[t] == team || w.isKeeper(static_cast<core::SlotIndex>(t)) || t == on_ball) continue;
             if (math::length(at(t) - me) <= reach_to[t] && r.help < 255) ++r.help;

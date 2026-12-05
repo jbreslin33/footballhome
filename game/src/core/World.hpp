@@ -80,6 +80,9 @@ enum class MatchEventType : std::uint8_t {
     FreeKick   = 12, // team = awarded (the fouled side)
     Penalty    = 13, // team = awarded (G5.40, Law 14: a foul in the fouler's own penalty area)
     DropBall   = 14, // team = awarded (G5.146, Law 8: the referee stopped play — injury, a stoppage — to the side that last touched it)
+    Caution    = 15, // team = the cautioned man's (Law 12.4, mig 5384); the man: World::cautions / DISCIPLINE
+    SendingOff = 16, // team = the dismissed man's (Law 12.4); a second caution or a straight red; he leaves when it is shown
+    Abandoned  = 17, // team = the side left with fewer than Law 3's minimum; the match ends there (then as FullTime)
 };
 
 struct MatchEvent {
@@ -231,6 +234,20 @@ public:
     // kick-off after a goal. Defaults are the real numbers; rows override.
     void configureFouls(const ModelParams& p);
     std::uint32_t fouls(std::uint8_t team) const noexcept { return fouls_[team & 1]; }
+    // Law 12.1/12.4 (mig 5384): each foul is careless (the free kick alone), reckless (a caution) or with excessive
+    // force (a sending-off), at the real shares of fouls carded (StatsBomb PL 15/16); a second caution sends him off.
+    // A man sent off leaves the field — no intents, no part in play; every loop over the men skips him (sentOff) —
+    // and if he was the keeper the outfielder nearest his goal takes the gloves (no substitutes). Fewer than Law 3's
+    // seven on a side and the match is abandoned. A sending-off stops play (Law 12.4: no advantage for serious foul play
+    // or a second caution).
+    std::uint8_t cautions(SlotIndex s) const noexcept { return s < cautions_.size() ? cautions_[s] : 0; }
+    bool sentOff(SlotIndex s) const noexcept { return s < sent_off_.size() && sent_off_[s]; }
+    int onField(std::uint8_t team) const;
+    std::uint32_t yellowCards(std::uint8_t team) const noexcept { return yellows_[team & 1]; }   // cautions, the second included
+    std::uint32_t secondYellows(std::uint8_t team) const noexcept { return second_yellows_[team & 1]; }
+    std::uint32_t redCards(std::uint8_t team) const noexcept { return reds_[team & 1]; }          // straight reds
+    std::uint32_t abandonedMatches() const noexcept { return abandoned_; }
+    std::uint32_t disciplineVersion() const noexcept { return discipline_ver_; }   // bumps on every card (the server resends DISCIPLINE)
     int aerialDuels() const { return aerial_duels_; }
     int aerialLone() const { return aerial_lone_; }
     const std::vector<ActionRecord>& actionLog() const noexcept { return action_log_; }   // R2: this tick's executed actions
@@ -580,6 +597,19 @@ private:
     std::uint64_t woodwork_flight_ = ~std::uint64_t{0};   // the flight a shot last hit the frame in (counted once)
     std::uint32_t lost_ticks_ = 0, half_end_ = 0;   // §8.250: this half's time lost to stoppages; this half's end on the match clock (with added time)
     std::uint32_t fouls_[2] = {0, 0};
+    // Law 12.4 (mig 5384)
+    std::vector<std::uint8_t> cautions_;
+    std::vector<bool> sent_off_;
+    std::uint32_t yellows_[2] = {0, 0}, second_yellows_[2] = {0, 0}, reds_[2] = {0, 0}, abandoned_ = 0, discipline_ver_ = 0;
+    math::Fixed64 card_yellow_p_{}, card_red_p_{};
+    int players_min_ = 7;
+    bool caution(SlotIndex s, std::vector<MatchEvent>& events);   // true: it was his second — sent off
+    void sendOff(SlotIndex s, std::vector<MatchEvent>& events);
+    void dismiss(SlotIndex s, std::vector<MatchEvent>& events);
+    void clearDiscipline();
+    void endMatch(std::vector<MatchEvent>& events);
+    std::vector<bool> keeper_at_start_;
+    bool match_ended_ = false;
     std::uint32_t deadRoll(math::Fixed64 lo, math::Fixed64 hi, std::uint8_t salt) const;
     math::Fixed64 cut_share_box_{}, box_reach_m_{};   // G5.11: their pass in our box, the share we take
     // G5.18 (§8.115): the drawn hold IS his time on the ball — a one-touch

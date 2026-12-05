@@ -98,6 +98,7 @@ Vec2 Officials::spotFor(int i, const World& w, Vec2* line_vel) const {
     const Fixed64 lag = byRating(ratings_[i].positioning, lag_[0], lag_[1], lag_[2]);
     Fixed64 d1 = Fixed64::fromInt(-1000), d2 = d1, v1{}, v2{};
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (w.player(j).team != defending) continue;
         const auto& q = w.player(j);
         const Fixed64 depth = (q.pos.x - q.vel.x * lag) * s;
@@ -183,6 +184,7 @@ std::uint32_t Officials::offsidePositionTruth(const World& w, std::uint8_t kicke
     const Fixed64 os = w.attackDir(kt);
     Fixed64 d1 = Fixed64::fromInt(-1000), d2 = d1;
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (w.player(j).team == kt) continue;
         const Fixed64 depth = w.player(j).pos.x * os;
         if (depth > d1) { d2 = d1; d1 = depth; }
@@ -191,6 +193,7 @@ std::uint32_t Officials::offsidePositionTruth(const World& w, std::uint8_t kicke
     const Fixed64 ball_depth = w.ball().pos.x * os;
     std::uint32_t mask = 0;
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (w.player(j).team != kt || j == kicker) continue;
         const Fixed64 depth = w.player(j).pos.x * os;
         if (depth > d2 && depth > ball_depth && depth > Fixed64::zero()) mask |= (1u << (j & 31));
@@ -217,6 +220,7 @@ OffsideCall Officials::judgeOffsidePosition(const World& w, std::uint8_t kicker)
     // The second-last defender (the man, not just his depth).
     int first = -1, second = -1;
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (w.player(j).team == kt) continue;
         const Fixed64 depth = w.player(j).pos.x * os;
         if (first < 0 || depth > w.player(static_cast<std::uint8_t>(first)).pos.x * os) {
@@ -240,6 +244,7 @@ OffsideCall Officials::judgeOffsidePosition(const World& w, std::uint8_t kicker)
     const Fixed64 noise = byRating(ratings_[ar].offside_judgement, noise_[0], noise_[1], noise_[2]);
     const Fixed64 ball_depth = w.ball().pos.x * os;
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         const auto& p = w.player(j);
         if (p.team != kt || j == kicker) continue;
         const Fixed64 depth = p.pos.x * os;

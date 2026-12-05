@@ -49,6 +49,7 @@ Fixed64 chanceQuality(const World& world, const std::vector<std::uint8_t>& team_
         return (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x);
     };
     for (SlotIndex j = 0; j < world.playerCount(); ++j) {
+        if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] == team_of_slot[shooter]) continue;
         if (world.isKeeper(j)) continue;
         const Vec2 o{world.player(j).pos.x, world.player(j).pos.y};
@@ -149,6 +150,7 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
     const Fixed64 since = Fixed64::fromInt(rb.since) * core::kTickDt;
     Fixed64 react[64];
     for (SlotIndex i = 0; i < n && i < 64; ++i) {
+        if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
         const Fixed64 full = world.body(i).reaction() +
                              Fixed64::fromInt(world.skillOf(i).perception_delay_ticks) * core::kTickDt;
         react[i] = full > since ? full - since : Fixed64::zero();
@@ -191,6 +193,7 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
         const Fixed64 sp2 = vel.x * vel.x + vel.y * vel.y;
         const Fixed64 t = core::kTickDt * Fixed64::fromInt(k);
         for (SlotIndex i = 0; i < n && i < 64; ++i) {
+            if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
             if (f.tick[i] >= 0) continue;
             if (i == rb.kicker && k < rb.lockout) continue;
             const auto& p = world.player(i);
@@ -240,6 +243,7 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
         if (rb.first_only && open < static_cast<int>(n)) break;
     }
     for (SlotIndex i = 0; i < n; ++i) {
+        if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
         if (f.tick[i] < 0) continue;
         int& first = f.first[(*team_of_slot_)[i]];
         if (first < 0 || f.tick[i] < f.tick[first]) first = i;

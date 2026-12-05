@@ -243,6 +243,7 @@ void Brain::think(const World& world) const {
             std::vector<Vec2> place(world.playerCount());
             Fixed64 sg_t = world.attackDir(t);
             for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
+                if (world.sentOff(s)) continue;   // Law 12.4: he has left the field
                 if (setup_.team_of_slot[s] != t || world.isKeeper(s)) continue;
                 const PlayerView v = viewOf(s, world);
                 sg_t = v.sg;
@@ -261,6 +262,7 @@ void Brain::think(const World& world) const {
                 std::vector<std::int16_t> number(world.playerCount(), 0);
                 std::vector<Fixed64> base_y(world.playerCount());
                 for (std::uint8_t s = 0; s < world.playerCount() && s < setup_.team_of_slot.size(); ++s) {
+                    if (world.sentOff(s)) continue;   // Law 12.4: he has left the field
                     const auto& pos = spec_[setup_.team_of_slot[s] & 1].positions[index_in_team_[s]];
                     number[s] = pos.number;
                     base_y[s] = pos.base.y;
@@ -276,6 +278,7 @@ void Brain::think(const World& world) const {
     }
     // Each man reads who has the ball himself: the team's reader, his own dwell (PlayerAgent::read).
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
+        if (world.sentOff(s)) continue;   // Law 12.4: he has left the field
         FH_BEHAVIOUR(read_possession_own);
         PhaseParams pp = phase_params_;
         if (player_react_ticks_ || player_per_10m_ticks_) {
@@ -327,6 +330,7 @@ void Brain::think(const World& world) const {
         else stayUpEnd(s, world);
     }
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
+        if (world.sentOff(s)) continue;   // Law 12.4: he has left the field
         const PlayerCtx c{world, setup_.team_of_slot, block_, poss_, reads_, teams_[setup_.team_of_slot[s] & 1], now, &books_[s]};
         players_[s].machine.update(players_[s], c);
     }
@@ -341,6 +345,7 @@ void Brain::think(const World& world) const {
         Fixed64 near[2] = {Fixed64::fromInt(999), Fixed64::fromInt(999)};
         const auto& bp = world.ball().pos;
         for (std::uint8_t q = 0; q < world.playerCount() && q < 32; ++q) {
+            if (world.sentOff(q)) continue;   // Law 12.4: he has left the field
             const auto& pq = world.player(q).pos;
             const Fixed64 d = math::length(Vec2{pq.x - bp.x, pq.y - bp.y});
             auto& n = near[setup_.team_of_slot[q] & 1];
@@ -358,10 +363,12 @@ void Brain::think(const World& world) const {
     Fixed64 dball[32] = {};
     const auto& bpos = world.ball().pos;
     for (std::uint8_t q = 0; q < world.playerCount() && q < 32; ++q) {
+        if (world.sentOff(q)) continue;   // Law 12.4: he has left the field
         const auto& pq = world.player(q).pos;
         dball[q] = math::length(Vec2{pq.x - bpos.x, pq.y - bpos.y});
     }
     for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
+        if (world.sentOff(s)) continue;   // Law 12.4: he has left the field
         const std::uint8_t t = setup_.team_of_slot[s];
         const Phase ph = players_[s].read.phase();   // his own read
         const PlayerState* st = players_[s].machine.current();
@@ -392,7 +399,7 @@ void Brain::think(const World& world) const {
         ms.d_ball = dball[s];
         ms.ball_rank = 1;
         for (std::uint8_t q = 0; q < world.playerCount() && q < 32; ++q)
-            if (q != s && setup_.team_of_slot[q] == t && !world.isKeeper(q) && (dball[q] < dball[s] || (dball[q] == dball[s] && q < s))) ++ms.ball_rank;
+            if (!world.sentOff(q) && q != s && setup_.team_of_slot[q] == t && !world.isKeeper(q) && (dball[q] < dball[s] || (dball[q] == dball[s] && q < s))) ++ms.ball_rank;
         if (ms.direct >= 0 && ms.direct < world.playerCount()) {
             const auto& dp = world.player(static_cast<SlotIndex>(ms.direct)).pos;
             ms.direct_pos = Vec2{dp.x, dp.y};
@@ -598,7 +605,7 @@ int Brain::restartTaker(const World& world, std::uint8_t team) const {
     const Vec3& sp = world.restartSpot();
     if (world.restartKind() == core::MatchEventType::GoalKick) {
         for (SlotIndex i = 0; i < world.playerCount(); ++i)
-            if (setup_.team_of_slot[i] == team && world.isKeeper(i)) return i;
+            if (!world.sentOff(i) && setup_.team_of_slot[i] == team && world.isKeeper(i)) return i;
     }
     if (hold_team_ == team)
         for (const auto& [s, mark] : hold_)
@@ -607,6 +614,7 @@ int Brain::restartTaker(const World& world, std::uint8_t team) const {
     int best = -1;
     Fixed64 bd{};
     for (SlotIndex i = 0; i < world.playerCount(); ++i) {
+        if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
         if (setup_.team_of_slot[i] != team || world.isKeeper(i)) continue;
         const Fixed64 d = distSq(world.player(i).pos, sp);
         if (best < 0 || d < bd) { best = i; bd = d; }
@@ -676,6 +684,7 @@ bool Brain::playThrow(SlotIndex slot, const World& world, Orders& out) const {
     Fixed64 bs{}, bfree{};
     Vec2 bat{};
     for (SlotIndex i = 0; i < world.playerCount(); ++i) {
+        if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
         if (i == slot || setup_.team_of_slot[i] != team || world.isKeeper(i)) continue;
         const auto& m = world.player(i);
         const Vec2 at{m.pos.x, m.pos.y};
@@ -683,6 +692,7 @@ bool Brain::playThrow(SlotIndex slot, const World& world, Orders& out) const {
         if (d < restart_play_.throw_min_m || d > reach) continue;
         Fixed64 free = restart_play_.throw_room_m;
         for (SlotIndex j = 0; j < world.playerCount(); ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (setup_.team_of_slot[j] == team) continue;
             const Fixed64 q = math::length(Vec2{world.player(j).pos.x - at.x, world.player(j).pos.y - at.y});
             if (q < free) free = q;
@@ -866,6 +876,7 @@ void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, b
     auto take = [&](Vec2 at, bool attackers) {   // the nearest free outfielder of that side
         int best = -1; Fixed64 bd{};
         for (SlotIndex i = 0; i < world.playerCount(); ++i) {
+            if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
             if (sps_.has[i & 31] || world.isKeeper(i) || static_cast<int>(i) == taker || (setup_.team_of_slot[i] == rt) != attackers) continue;
             const Fixed64 q = math::lengthSquared(Vec2{world.player(i).pos.x - at.x, world.player(i).pos.y - at.y});
             if (best < 0 || q < bd) { best = static_cast<int>(i); bd = q; }
@@ -918,6 +929,7 @@ bool Brain::boxDelivery(SlotIndex slot, const World& world, Orders& out, Fixed64
     int best = -1;
     Fixed64 bf{};
     for (SlotIndex i = 0; i < world.playerCount(); ++i) {
+        if (world.sentOff(i)) continue;   // Law 12.4: he has left the field
         if (i == slot || setup_.team_of_slot[i] != team || world.isKeeper(i)) continue;
         const auto& m = world.player(i);
         const Fixed64 depth = half_x_ - m.pos.x * end;
@@ -926,6 +938,7 @@ bool Brain::boxDelivery(SlotIndex slot, const World& world, Orders& out, Fixed64
             continue;
         Fixed64 free = Fixed64::fromInt(100);
         for (SlotIndex j = 0; j < world.playerCount(); ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (setup_.team_of_slot[j] == team) continue;
             const Fixed64 q = math::length(Vec2{world.player(j).pos.x - m.pos.x, world.player(j).pos.y - m.pos.y});
             if (q < free) free = q;
@@ -1058,6 +1071,7 @@ void Brain::namePass(SlotIndex slot, const World& world, Orders& o) const {
         o.other >= 0 && world.ball().owner && *world.ball().owner == slot &&
         world.tickCount() < world.controlUntilTick()) {
         for (SlotIndex j = 0; j < world.playerCount(); ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (setup_.team_of_slot[j] == setup_.team_of_slot[slot]) continue;
             if (distSq(world.player(j).pos, world.player(slot).pos) < kPressureRadius * kPressureRadius) {
                 o.first_time = true;

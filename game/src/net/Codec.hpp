@@ -260,6 +260,9 @@ struct SpeedFrame {
 Bytes encodeSpeed(const SpeedFrame& f);
 // 2.13 INTERVAL (Law 7.2): the half-time interval's seconds left, 0 = over.
 Bytes encodeInterval(std::uint16_t seconds_left);
+// 2.15 DISCIPLINE (Law 12.4, mig 5384): each slot's record this match — 0 clean, 1 cautioned, 2 sent off.
+Bytes encodeDiscipline(const std::vector<std::uint8_t>& state);
+std::optional<std::vector<std::uint8_t>> decodeDiscipline(const Bytes& payload);
 std::optional<SpeedFrame> decodeSpeed(const Bytes& payload);
 
 }  // namespace fh::game::net

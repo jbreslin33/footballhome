@@ -124,6 +124,16 @@ FH_TEST(hello_law1_post_width_round_trip) {   // 2.14 (mig 5382)
     FH_EXPECT_EQ(o->post_width.raw, 0);
 }
 
+FH_TEST(discipline_round_trip) {   // 2.15 (mig 5384, Law 12.4)
+    const std::vector<std::uint8_t> st{0, 1, 2, 0};
+    const Bytes p = encodeDiscipline(st);
+    FH_EXPECT_EQ(p.size(), 5u);
+    auto d = decodeDiscipline(p);
+    FH_EXPECT(d.has_value());
+    FH_EXPECT(*d == st);
+    FH_EXPECT(!decodeDiscipline(Bytes{4, 0, 1}).has_value());   // short
+}
+
 FH_TEST(hello_from_2_3_server_has_no_markings) {
     Bytes p = encodeHello(HelloFrame{});
     p.resize(30);   // a 2.3 HELLO ends at pitch_half_y

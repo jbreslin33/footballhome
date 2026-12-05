@@ -20,6 +20,7 @@
   let viewMenu = null;    // ☰ View (view-menu.js), set once the controls exist
   let hello = null;
   let toastTimer = null;
+  let discipline = [];    // Law 12.4 (2.15): each slot's record this match, from DISCIPLINE
 
   // Names for EVENT frames (PROTOCOL.md §7 / MatchEventType).
   const EVENT_NAMES = { 1: 'GOAL!', 2: 'Throw-in', 3: 'Goal kick',
@@ -829,6 +830,17 @@
   // js/teach/concept.js: this page is the match and nothing else.
 
   const net = new GameNet({
+    onDiscipline(st, late) {   // Law 12.4 (2.15): 0 clean, 1 cautioned, 2 sent off — a card is shown as the picture gets there
+      const lag = renderer.leadTicks() * 1000 / ((renderer.tickRate || 30) * (renderer.speed || 1));
+      if (lag > 50 && !late) { setTimeout(() => this.onDiscipline(st, true), lag); return; }
+      st.forEach((s, i) => {
+        const was = discipline[i] || 0;
+        if (s === 1 && was === 0) toast(say('ev_caution').replace('{name}', slotName(i)), 2500);
+        else if (s === 2 && was !== 2) toast(say(was === 1 ? 'ev_second_caution' : 'ev_sending_off').replace('{name}', slotName(i)), 3500);
+      });
+      discipline = st.slice();
+      if (renderer.setSentOff) renderer.setSentOff(new Set(st.map((s, i) => (s === 2 ? i : -1)).filter((i) => i >= 0)));
+    },
     onInterval(left) {   // Law 7.2 (2.13): the half-time interval's seconds left, 0 = the second half is on
       intervalLeft = left;
       paintReady();
@@ -922,7 +934,8 @@
       }
     },
     onEvent(ev) {
-      // Tackles (8/9) fire dozens of times a match — not toast-worthy.
+      if (ev.eventType === 17) { whistle(0.5); toast(say('ev_abandoned'), 4000); return; }   // Law 3: a side below seven
+      // Tackles (8/9) fire dozens of times a match — not toast-worthy. Cards (15/16) come with DISCIPLINE (onDiscipline).
       if (!EVENT_NAMES[ev.eventType]) return;
       // G5.113: shown when the picture gets there — it runs leadTicks behind live (0.67 s watching).
       const lag = renderer.leadTicks() * 1000 / ((renderer.tickRate || 30) * (renderer.speed || 1));

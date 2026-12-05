@@ -608,6 +608,18 @@ Bytes encodeInterval(std::uint16_t seconds_left) {
     return std::move(w.out);
 }
 
+Bytes encodeDiscipline(const std::vector<std::uint8_t>& state) {
+    Writer w;
+    w.u8(static_cast<std::uint8_t>(state.size()));
+    for (std::uint8_t s : state) w.u8(s);
+    return std::move(w.out);
+}
+
+std::optional<std::vector<std::uint8_t>> decodeDiscipline(const Bytes& payload) {
+    if (payload.empty() || payload.size() < 1u + payload[0]) return std::nullopt;
+    return std::vector<std::uint8_t>(payload.begin() + 1, payload.begin() + 1 + payload[0]);
+}
+
 std::optional<SpeedFrame> decodeSpeed(const Bytes& payload) {
     Reader r{payload.data(), payload.size()};
     SpeedFrame f;

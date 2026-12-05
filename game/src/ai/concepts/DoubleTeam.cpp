@@ -30,6 +30,7 @@ void DoubleTeam::read(std::uint8_t team, const core::World& w, const std::vector
     // The second man: our nearest other outfielder to him, inside join_m.
     Fixed64 bd{};
     for (std::uint8_t j = 0; j < w.playerCount() && j < team_of_slot.size(); ++j) {
+        if (w.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] != team || w.isKeeper(j) || j == presser) continue;
         const auto& jp = w.player(j).pos;
         const Fixed64 d = math::lengthSquared(Vec2{jp.x - cp.x, jp.y - cp.y});

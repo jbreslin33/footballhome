@@ -427,6 +427,7 @@
     // short delay (input feel first). 11/12.
     leadTicks() { return this.activeSlot === null || this.activeSlot === undefined ? 20 : INTERP_DELAY_TICKS; }
 
+    setSentOff(slots) { this.sentOff = slots; }   // Law 12.4 (2.15)
     setMySlots(slots, activeSlot) {
       this.mySlots = slots;
       this.activeSlot = activeSlot;
@@ -613,7 +614,8 @@
       // the match — no players, no ball.
       const showMatch = this.showMatch !== false;
       for (const f of this.figures)
-        f.root.visible = showMatch && !(this.rig.mode === 'first' && f.slot === firstSlot);
+        f.root.visible = showMatch && !(this.rig.mode === 'first' && f.slot === firstSlot) &&
+          !(this.sentOff && this.sentOff.has(f.slot));   // Law 12.4: sent off, he has left the field
       if (this.ballMesh) this.ballMesh.visible = showMatch;
       if (this.ring && !showMatch) this.ring.visible = false;
       if (this.watchRing) this.watchRing.visible = showMatch && this.watchSlot !== null && this.watchSlot !== undefined;

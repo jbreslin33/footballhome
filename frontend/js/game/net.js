@@ -46,6 +46,8 @@
             if (this.handlers.onBrain) this.handlers.onBrain(GameWire.decodeBrain(view, f.payloadAt));
           } else if (f.type === T.SPEED) {
             if (this.handlers.onSpeed) this.handlers.onSpeed(GameWire.decodeSpeed(view, f.payloadAt));
+          } else if (f.type === T.DISCIPLINE) {   // 2.15 Law 12.4: cautions and sending-offs
+            if (this.handlers.onDiscipline) this.handlers.onDiscipline(GameWire.decodeDiscipline(view, f.payloadAt));
           } else if (f.type === T.INTERVAL) {   // 2.13 Law 7.2: half-time interval seconds left
             if (this.handlers.onInterval) this.handlers.onInterval(GameWire.decodeInterval(view, f.payloadAt));
           } else if (f.type === T.BRAIN_LEGEND) {

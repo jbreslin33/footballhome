@@ -171,6 +171,8 @@ protected:
 private:
     // slot → owning client. Absent key = AI-controlled (idle in G0).
     std::unordered_map<std::uint8_t, ClientId> slot_owner_;
+    std::uint32_t discipline_sent_ = 0;   // Law 12.4: the World's discipline version last sent (DISCIPLINE)
+    net::Bytes disciplineFrame() const;
     std::uint32_t interval_left_ = 0;   // Law 7.2: ticks of the half-time interval left; the World waits
     void startInterval();
     void endInterval();

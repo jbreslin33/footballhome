@@ -209,3 +209,109 @@ FH_TEST(law10_ball_inside_the_post_goes_in) {
 }
 
 FH_TEST_MAIN()
+
+// ---- Law 12.1 / 12.4 (mig 5384): cautions and sending-offs ---------------------------------------------------------
+// Every challenge a foul, no advantage, and the card shares as given: careless (none), reckless (a caution) or with
+// excessive force (sent off). Team 0 is slots 0..n-1 (keeper 0), team 1 n..2n-1 (keeper n, by its goal at +x).
+static World foulWorld(int per_side, int caution_milli, int red_milli) {
+    World w{static_cast<std::size_t>(2 * per_side), Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), 0};
+    for (int s = 0; s < 2 * per_side; ++s) {
+        const int t = s < per_side ? 0 : 1, k = s % per_side;
+        w.setTeam(static_cast<SlotIndex>(s), static_cast<std::uint8_t>(t));
+        w.setKeeper(static_cast<SlotIndex>(s), k == 0);
+        const Fixed64 x = t == 0 ? (k == 0 ? -Fixed64::fromInt(50) : -Fixed64::fromInt(5 + 3 * k))
+                                 : (k == 0 ? Fixed64::fromInt(50) : Fixed64::fromInt(5 + 3 * k));
+        w.placePlayer(static_cast<SlotIndex>(s), Vec3{x, Fixed64::fromInt(-20 + 4 * k), Fixed64::zero()}, Vec2{Fixed64::one(), Fixed64::zero()});
+    }
+    ModelParams m;
+    for (const char* k : {"physics.foul.p_own_third", "physics.foul.p_middle_third", "physics.foul.p_their_third", "physics.foul.p_own_area"})
+        m.setMilli(k, 1000);
+    m.setMilli("physics.foul.advantage", 0);
+    m.setMilli("physics.foul.p_caution", caution_milli);
+    m.setMilli("physics.foul.p_sending_off", red_milli);
+    w.configureFouls(m);
+    return w;
+}
+
+// The tackler (team 1) dives in on the carrier (team 0) on the halfway line; the events of that tick.
+static std::vector<MatchEvent> foulBy(World& w, SlotIndex carrier, SlotIndex tackler) {
+    for (int k = 0; k < 2 * kTackleMissRecovery; ++k) w.tick();   // up off the turf from the last one
+    w.placePlayer(carrier, Vec3{Fixed64::zero(), Fixed64::zero(), Fixed64::zero()}, Vec2{Fixed64::one(), Fixed64::zero()});
+    w.placePlayer(tackler, Vec3{Fixed64::one(), Fixed64::zero(), Fixed64::zero()}, Vec2{-Fixed64::one(), Fixed64::zero()});
+    w.giveBall(carrier);
+    w.setAction(tackler, Action::Tackle);
+    return w.tick();
+}
+
+static bool has(const std::vector<MatchEvent>& ev, MatchEventType t) {
+    for (const auto& e : ev) if (e.type == t) return true;
+    return false;
+}
+
+FH_TEST(law12_careless_foul_is_the_free_kick_alone) {
+    World w = foulWorld(11, 0, 0);
+    const auto ev = foulBy(w, 5, 16);
+    FH_EXPECT(has(ev, MatchEventType::FreeKick));
+    FH_EXPECT(!has(ev, MatchEventType::Caution));
+    FH_EXPECT_EQ(w.cautions(16), 0);
+    FH_EXPECT_EQ(w.yellowCards(1), 0u);
+}
+
+FH_TEST(law12_reckless_foul_is_a_caution) {
+    World w = foulWorld(11, 1000, 0);
+    const auto ev = foulBy(w, 5, 16);
+    FH_EXPECT(has(ev, MatchEventType::Caution));
+    FH_EXPECT(has(ev, MatchEventType::FreeKick));
+    FH_EXPECT_EQ(w.cautions(16), 1);
+    FH_EXPECT(!w.sentOff(16));
+    FH_EXPECT_EQ(w.yellowCards(1), 1u);
+}
+
+FH_TEST(law12_second_caution_sends_him_off) {
+    World w = foulWorld(11, 1000, 0);
+    foulBy(w, 5, 16);
+    const auto ev = foulBy(w, 5, 16);
+    FH_EXPECT(has(ev, MatchEventType::SendingOff));
+    FH_EXPECT(w.sentOff(16));
+    FH_EXPECT_EQ(w.secondYellows(1), 1u);
+    FH_EXPECT_EQ(w.redCards(1), 0u);              // straight reds only
+    FH_EXPECT_EQ(w.onField(1), 10);
+    FH_EXPECT(fh::game::math::fx_abs(w.player(16).pos.y) > w.pitchHalfY());   // he has left the field
+}
+
+FH_TEST(law12_excessive_force_is_sent_off_and_stays_off) {
+    World w = foulWorld(11, 0, 1000);
+    const auto ev = foulBy(w, 5, 16);
+    FH_EXPECT(has(ev, MatchEventType::SendingOff));
+    FH_EXPECT(w.sentOff(16));
+    FH_EXPECT_EQ(w.redCards(1), 1u);
+    const Vec3 at = w.player(16).pos;
+    MoveIntent run; run.move = Vec2{Fixed64::zero(), Fixed64::one()};   // his brain or a human pushes him back on
+    for (int k = 0; k < 60; ++k) { w.setIntent(16, run); w.setAction(16, Action::Tackle); w.tick(); }
+    FH_EXPECT_EQ(w.player(16).pos.x.raw, at.x.raw);
+    FH_EXPECT_EQ(w.player(16).pos.y.raw, at.y.raw);
+}
+
+FH_TEST(law12_keeper_sent_off_the_nearest_man_takes_the_gloves) {
+    World w = foulWorld(11, 0, 1000);
+    foulBy(w, 5, 11);                             // team 1's keeper fouls on halfway
+    FH_EXPECT(w.sentOff(11));
+    FH_EXPECT(!w.isKeeper(11));
+    // team 1 defends +x: its man nearest x = 52.5 is slot 21 (x = 35)
+    FH_EXPECT(w.isKeeper(21));
+    int keepers = 0;
+    for (SlotIndex s = 11; s < 22; ++s) keepers += w.isKeeper(s) ? 1 : 0;
+    FH_EXPECT_EQ(keepers, 1);
+}
+
+FH_TEST(law3_below_seven_the_match_is_abandoned) {
+    World w = foulWorld(7, 0, 1000);              // seven a side: the first man off leaves six
+    const auto ev = foulBy(w, 3, 9);
+    FH_EXPECT(has(ev, MatchEventType::SendingOff));
+    FH_EXPECT(has(ev, MatchEventType::Abandoned));
+    FH_EXPECT(has(ev, MatchEventType::FullTime));
+    FH_EXPECT_EQ(w.abandonedMatches(), 1u);
+    FH_EXPECT(!w.sentOff(9));                     // the next match: everyone back, a clean record
+    FH_EXPECT_EQ(w.onField(1), 7);
+    FH_EXPECT(w.isKeeper(7));
+}

@@ -73,6 +73,7 @@ void DirectOpponents::assign(std::uint8_t team, const core::World& w, const std:
     const int n = static_cast<int>(std::min<std::size_t>({team_of_slot.size(), static_cast<std::size_t>(w.playerCount()), 32}));
     std::vector<int> ours, theirs;
     for (int s = 0; s < n; ++s) {
+        if (w.sentOff(s)) continue;   // Law 12.4: he has left the field
         if (w.isKeeper(static_cast<core::SlotIndex>(s))) continue;
         (team_of_slot[s] == team ? ours : theirs).push_back(s);
     }

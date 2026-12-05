@@ -37,6 +37,7 @@
     PHASE: 0x4E,          // 2.8 s→c: each team's phase — u8 home, u8 away (0 in possession … 5 their set piece); with PAIRS
     STATES: 0x4F,         // 2.9 s→c: each man's state — u8 count, per slot u8 len + game_engine_terms code (or the engine's name); with PAIRS
     MACHINES: 0x50,       // 2.10 s→c: the concept machines awake — u8 count, per slot u8 n then n × (u8 machine, u8 state, u8 other | 255); with PAIRS
+    DISCIPLINE: 0x53,     // 2.15 s→c (Law 12.4, mig 5384): u8 count, per slot u8 0 clean / 1 cautioned / 2 sent off
     INTERVAL: 0x52,       // 2.13 both (Law 7.2): s→c u16 seconds of the half-time interval left (0 = over); c→s empty = ready
     POSS_READ: 0x51,      // 2.12 s→c: who has the ball as each man reads it — u8 count, per slot u8 his own phase | 0x80 the ball turned, he has not read it yet; with PAIRS
     MIND_WATCH: 0x4A,     // 2.4 c→s: u8 slot — watch that player's mind (255 = stop)
@@ -361,6 +362,12 @@
   // 2.13 INTERVAL (Law 7.2): ready for the second half — empty payload.
   function encodeIntervalReady() { return envelope(FrameType.INTERVAL, new ArrayBuffer(0)); }
   function decodeInterval(view, at) { return view.getUint16(at, true); }
+  // 2.15 DISCIPLINE (Law 12.4): each slot's record this match.
+  function decodeDiscipline(view, at) {
+    const n = view.getUint8(at), out = [];
+    for (let i = 0; i < n; i++) out.push(view.getUint8(at + 1 + i));
+    return out;
+  }
   function decodeSpeed(view, at) {
     return view.getUint16(at, true);
   }
@@ -421,6 +428,7 @@
     decodeSpeed,
     encodeIntervalReady,
     decodeInterval,
+    decodeDiscipline,
     decodeRoster,
     decodeNames,
     decodeConceptLegend,

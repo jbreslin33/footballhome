@@ -31,6 +31,7 @@ World::World(SlotIndex player_count, Fixed64 max_speed,
       half_length_ticks_{half_length_ticks} {
     for (auto& p : players_) p.max_speed = max_speed;
     skill_.assign(player_count, PlayerSkill::perfect());   // the server sets the real numbers
+    cautions_.assign(player_count, 0); sent_off_.assign(player_count, false);   // Law 12.4
     for (int i = 0; i < kOfficialCount; ++i)
         officials_.setOfficial(static_cast<OfficialRole>(i), OfficialRatings{}, Body{}, max_speed);
     officials_.place(half_x_, half_y_);
@@ -122,10 +123,12 @@ void World::setTeam(SlotIndex slot, std::uint8_t team) {
 void World::setKeeper(SlotIndex slot, bool keeper) {
     if (slot >= keeper_.size()) return;
     keeper_[slot] = keeper;
+    keeper_at_start_ = keeper_;   // Law 12.4: the named keepers, back for the next match after a keeper is sent off
 }
 
 void World::tickPlayers() {
     for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i]) { players_[i].vel = Vec3{}; continue; }   // Law 12.4: he has left the field
         PlayerState& p = players_[i];
         // Tackle recovery: sprawled on the turf — no movement this tick.
         if (p.recovery_ticks > 0) {
@@ -264,7 +267,9 @@ void World::tickPlayers() {
     const Fixed64 min_dist = kPlayerRadius + kPlayerRadius;
     const Fixed64 min_dist_sq = min_dist * min_dist;
     for (SlotIndex i = 0; i + 1 < players_.size(); ++i) {
+        if (sent_off_[i]) continue;
         for (SlotIndex j = i + 1; j < players_.size(); ++j) {
+            if (sent_off_[j]) continue;   // Law 12.4: he has left the field
             Vec2 d{players_[j].pos.x - players_[i].pos.x,
                    players_[j].pos.y - players_[i].pos.y};
             const Fixed64 dsq = math::lengthSquared(d);
@@ -287,7 +292,9 @@ void World::tickPlayers() {
 
     // Re-clamp after collision pushes.
     const Fixed64 m2 = Fixed64::fromInt(2);
-    for (auto& p : players_) {
+    for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i]) continue;   // Law 12.4: off the field, not kept on it
+        PlayerState& p = players_[i];
         if (p.pos.x > half_x_ + m2) p.pos.x = half_x_ + m2;
         if (p.pos.x < -half_x_ - m2) p.pos.x = -half_x_ - m2;
         if (p.pos.y > half_y_ + m2) p.pos.y = half_y_ + m2;
@@ -299,6 +306,7 @@ void World::tickDives() {
     // Keeper dives (G4.51): consumed here, before movement, so the launch
     // tick already flies. Only a keeper, on his feet, without the ball.
     for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i]) continue;
         if (actions_[i] != Action::Dive) continue;
         actions_[i] = Action::None;
         PlayerState& p = players_[i];
@@ -324,6 +332,7 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
     // tackle; only an OPPONENT'S carried ball can be won; a lunge at
     // nothing still costs the recovery (the whiff).
     for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i]) continue;
         if (actions_[i] != Action::Tackle) continue;
         actions_[i] = Action::None;
         PlayerState& tackler = players_[i];
@@ -362,7 +371,21 @@ void World::tickTackles(std::vector<MatchEvent>& events) {
                 tackler.recovery_ticks = kTackleMissRecovery;
                 tackler.recovery_kind = 1;
                 const Fixed64 a = (detNoise(match_seed_, clock_.tick(), i, 16) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
-                if (a >= foul_adv_) {
+                bool no_adv = false;
+                {   // Law 12.1/12.4 (mig 5384): careless → the free kick alone; reckless → a caution; excessive force →
+                    // sent off. The shares are the real ones of fouls carded (StatsBomb PL 15/16, 9,512 fouls: 1,040
+                    // cautions with the second ones, 29 straight reds); a second caution sends him off.
+                    FH_BEHAVIOUR(law_foul_severity);
+                    const Fixed64 c = (detNoise(match_seed_, clock_.tick(), i, 17) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
+                    // Law 12.4: serious foul play or a second caution → no advantage (the clear goal chance it excepts
+                    // is not read yet): play stops and he goes. A caution after advantage is shown at the next stoppage.
+                    bool off = false;
+                    if (card_red_p_.raw > 0 && c < card_red_p_) { sendOff(i, events); off = true; }
+                    else if (card_yellow_p_.raw > 0 && c < card_red_p_ + card_yellow_p_) off = caution(i, events);
+                    if (match_ended_) return;   // abandoned (Law 3): the next match's kick-off is set
+                    if (off) no_adv = true;
+                }
+                if (a >= foul_adv_ || no_adv) {
                     const std::uint8_t fouled = players_[*ball_.owner].team;
                     if (own_box) {   // the mark: 11 m out from the fouler's goal line
                         const Fixed64 gx = ownGoalX(tackler.team);
@@ -488,6 +511,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // pressed releases (real time on the ball is every receipt) — ending
         // it again on a presser or a first-time wish halved it (0.95 s v 1.47).
         for (SlotIndex i = 0; i < players_.size() && hold_it && !hold_strict_; ++i) {
+            if (sent_off_[i]) continue;
             if (players_[i].team == players_[kicker].team) continue;
             const Vec2 d{players_[i].pos.x - o.pos.x, players_[i].pos.y - o.pos.y};
             // Near his own goal any presser ends it: holding there just gets him robbed.
@@ -510,7 +534,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 }
                 bool free = true;
                 for (SlotIndex i = 0; i < players_.size() && free; ++i)
-                    if (players_[i].team != players_[kicker].team &&
+                    if (!sent_off_[i] && players_[i].team != players_[kicker].team &&
                         math::lengthSquared(Vec2{players_[i].pos.x - o.pos.x, players_[i].pos.y - o.pos.y}) < r * r) free = false;
                 if (free) hold_it = true;
             }
@@ -708,6 +732,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                     const Fixed64 sg = attackDir(players_[kicker].team);
                     Fixed64 d1 = -Fixed64::fromInt(999), d2 = -Fixed64::fromInt(999);   // deepest two of theirs, along our attack
                     for (SlotIndex j = 0; j < players_.size(); ++j) {
+                        if (sent_off_[j]) continue;
                         if (players_[j].team == players_[kicker].team) continue;
                         const Fixed64 v = players_[j].pos.x * sg;
                         if (v > d1) { d2 = d1; d1 = v; } else if (v > d2) d2 = v;
@@ -725,7 +750,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                 pass_kick_act_ = static_cast<int>(act) & 3;
                 Fixed64 nd = Fixed64::fromInt(99);
                 for (SlotIndex j = 0; j < players_.size(); ++j)
-                    if (players_[j].team != players_[kicker].team && !keeper_[j]) {
+                    if (!sent_off_[j] && players_[j].team != players_[kicker].team && !keeper_[j]) {
                         const Fixed64 dj = math::lengthSquared(Vec2{players_[j].pos.x - o.pos.x, players_[j].pos.y - o.pos.y});
                         if (dj < nd) nd = dj;
                     }
@@ -741,7 +766,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                     Fixed64 wn = Fixed64::fromInt(99), wf = Fixed64::fromInt(99);
                     for (SlotIndex j = 0; j < players_.size() && j < pass_kick_y_.size(); ++j) {
                         pass_kick_y_[j] = players_[j].pos.y;
-                        if (players_[j].team != players_[kicker].team || keeper_[j]) continue;
+                        if (sent_off_[j] || players_[j].team != players_[kicker].team || keeper_[j]) continue;
                         const Fixed64 tn = half_y_ - (up ? players_[j].pos.y : -players_[j].pos.y);
                         const Fixed64 tf = half_y_ - (up ? -players_[j].pos.y : players_[j].pos.y);
                         if (tn < wn) wn = tn;
@@ -770,6 +795,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             const Fixed64 os = attackDir(kt);
             Fixed64 d1 = Fixed64::fromInt(-1000), d2 = d1;
             for (SlotIndex j = 0; j < players_.size(); ++j) {
+                if (sent_off_[j]) continue;
                 if (players_[j].team == kt) continue;
                 const Fixed64 depth = players_[j].pos.x * os;
                 if (depth > d1) { d2 = d1; d1 = depth; }
@@ -849,6 +875,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             // Pressed (an opponent within 3 m): he keeps it closer (DFL carries, pressed v free).
             bool pressed = false;
             for (SlotIndex j = 0; j < players_.size() && !pressed; ++j) {
+                if (sent_off_[j]) continue;
                 if (players_[j].team == o.team) continue;
                 const Vec2 e{players_[j].pos.x - o.pos.x, players_[j].pos.y - o.pos.y};
                 pressed = math::lengthSquared(e) < Fixed64::fromInt(9);
@@ -896,6 +923,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
                     FH_BEHAVIOUR(dribble_touch_under_pressure);
                     int qn = -1; Fixed64 qd = press_err_m_ * press_err_m_;
                     for (SlotIndex j = 0; j < players_.size(); ++j) {
+                        if (sent_off_[j]) continue;
                         if (players_[j].team == o.team || keeper_[j]) continue;
                         const Fixed64 dd = math::lengthSquared(Vec2{players_[j].pos.x - o.pos.x, players_[j].pos.y - o.pos.y});
                         if (dd < qd) { qd = dd; qn = j; }
@@ -945,6 +973,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
             const SlotIndex car = *ball_.owner;
             const Fixed64 ax = attackDir(o.team), c45 = Fixed64::fromFraction(7071, 10000);
             for (SlotIndex i = 0; i < players_.size(); ++i) {
+                if (sent_off_[i]) continue;
                 if (players_[i].team == o.team || keeper_[i] || players_[i].recovery_ticks > 0) continue;
                 const Vec2 e{players_[i].pos.x - o.pos.x, players_[i].pos.y - o.pos.y};
                 const Fixed64 el2 = math::lengthSquared(e);
@@ -975,6 +1004,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         Fixed64 best_sq{};
         SlotIndex thief = 0;
         for (SlotIndex i = 0; i < players_.size(); ++i) {
+            if (sent_off_[i]) continue;
             if (i == *ball_.owner) continue;
             if (players_[i].team == players_[*ball_.owner].team) continue;
             const Vec2 d{players_[i].pos.x - ball_.pos.x,
@@ -1045,6 +1075,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         Fixed64 best_t{};
         SlotIndex blocker = 0;
         for (SlotIndex i = 0; i < players_.size(); ++i) {
+            if (sent_off_[i]) continue;
             if (keeper_[i]) continue;
             if (ball_.kicker_lockout > 0 && i == ball_.last_kicker) continue;
             // Opponents block; the kicker's teammates are assumed to get
@@ -1075,6 +1106,7 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
     const int header = aerialWinner(duel);
     if (header >= 0) { found = true; best = static_cast<SlotIndex>(header); }
     for (SlotIndex i = 0; header < 0 && i < players_.size(); ++i) {
+        if (sent_off_[i]) continue;
         if (ball_.kicker_lockout > 0 && i == ball_.last_kicker)
             continue;  // you can't receive your own kick for half a second
         // A pass to a man (G4.81): for that same half second the passer's
@@ -1808,6 +1840,11 @@ void World::configureFouls(const ModelParams& p) {
     // G5.40 (Law 14): in his own penalty area 7.6% of his challenges are fouls —
     // 0.13 a team-match of 1.61 tackle duels + fouls (benchmarks_statsbomb_penalties.py).
     foul_p_area_ = p.fixed("physics.foul.p_own_area", 76);
+    // Law 12.4 (mig 5384): of fouls, the share cautioned (the second caution of a match included) and sent off
+    // straight (StatsBomb PL 15/16: 1,040 and 29 of 9,512). Defaults are the real numbers; rows override.
+    card_yellow_p_ = p.fixed("physics.foul.p_caution", 109);
+    card_red_p_ = p.fixed("physics.foul.p_sending_off", 3);
+    players_min_ = static_cast<int>(p.integer("law.3.players_min", 7));
     // DFL (benchmarks_tracking_dead.py): seconds dead, p25 - p75.
     fk_dead_lo_ = p.fixed("physics.restart.free_kick_dead_p25_s", 20500);
     fk_dead_hi_ = p.fixed("physics.restart.free_kick_dead_p75_s", 43000);
@@ -1859,7 +1896,7 @@ void World::tickStoppage(std::vector<MatchEvent>& events) {
     for (std::uint8_t d = 0; d < 2; ++d) {   // team d defends the end it does not attack
         if (!pitch_.inPenaltyArea(at.x, at.y, -attackSign(d))) continue;
         for (SlotIndex i = 0; i < players_.size(); ++i)
-            if (keeper_[i] && players_[i].team == d) {
+            if (keeper_[i] && !sent_off_[i] && players_[i].team == d) {
                 FH_BEHAVIOUR(law_dropped_ball_keeper);
                 who = i; team = d;
                 break;
@@ -1868,6 +1905,7 @@ void World::tickStoppage(std::vector<MatchEvent>& events) {
     if (who == 0xFF) {
         Fixed64 bd{};
         for (SlotIndex i = 0; i < players_.size(); ++i) {
+            if (sent_off_[i]) continue;
             if (players_[i].team != team || keeper_[i]) continue;
             const Fixed64 d = math::lengthSquared(Vec2{players_[i].pos.x - at.x, players_[i].pos.y - at.y});
             if (who == 0xFF || d < bd) { who = i; bd = d; }
@@ -1916,6 +1954,7 @@ int World::aerialWinner(bool& duel) const {
     Fixed64 bd[2] = {};
     const Fixed64 rr = aerial_radius_ * aerial_radius_;
     for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i]) continue;
         if (keeper_[i] || (ball_.kicker_lockout > 0 && i == ball_.last_kicker)) continue;
         if (ball_.pos.z > bodies_[i].headReach()) continue;   // over his head
         const Vec2 d{players_[i].pos.x - ball_.pos.x, players_[i].pos.y - ball_.pos.y};
@@ -1976,12 +2015,14 @@ void World::headIt(SlotIndex slot, bool duel) {
             Fixed64 best = Fixed64::fromInt(-1000);
             const Vec2 bp{ball_.pos.x, ball_.pos.y};
             for (SlotIndex j = 0; j < players_.size(); ++j) {
+                if (sent_off_[j]) continue;
                 if (j == slot || players_[j].team != p.team || keeper_[j]) continue;
                 const Vec2 d{players_[j].pos.x - bp.x, players_[j].pos.y - bp.y};
                 const Fixed64 dist = math::length(d);
                 if (dist < Fixed64::fromInt(5) || dist > Fixed64::fromInt(25)) continue;
                 Fixed64 room = Fixed64::fromInt(8);
                 for (SlotIndex o = 0; o < players_.size(); ++o) {
+                    if (sent_off_[o]) continue;
                     if (players_[o].team == p.team) continue;
                     const Fixed64 r = math::length(Vec2{players_[o].pos.x - players_[j].pos.x, players_[o].pos.y - players_[j].pos.y});
                     if (r < room) room = r;
@@ -2084,7 +2125,7 @@ void World::settleControl(SlotIndex slot, Fixed64 speed) {
             bool pressed = false;
             const auto& me = players_[slot];
             for (SlotIndex i = 0; i < players_.size() && !pressed; ++i)
-                if (players_[i].team != me.team &&
+                if (!sent_off_[i] && players_[i].team != me.team &&
                     math::lengthSquared(Vec2{players_[i].pos.x - me.pos.x, players_[i].pos.y - me.pos.y}) < hold_pressed_m_ * hold_pressed_m_)
                     pressed = true;
             if (pressed) { one = hold_p_one_; u1 = hold_p_under1_; u2 = hold_p_under2_; u4 = hold_p_under4_; }
@@ -2149,7 +2190,7 @@ void World::playFirstTouch(SlotIndex slot) {
         const PlayerState& r = players_[slot];
         bool pressed = false;
         for (SlotIndex j = 0; j < players_.size() && !pressed; ++j)
-            if (players_[j].team != r.team && math::lengthSquared(Vec2{players_[j].pos.x - r.pos.x, players_[j].pos.y - r.pos.y}) < Fixed64::fromInt(9))
+            if (!sent_off_[j] && players_[j].team != r.team && math::lengthSquared(Vec2{players_[j].pos.x - r.pos.x, players_[j].pos.y - r.pos.y}) < Fixed64::fromInt(9))
                 pressed = true;
         const Fixed64 u = (detNoise(match_seed_, clock_.tick(), slot, 54) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
         // Where it should be half a second on, from the real spread (DFL controlled first touches,
@@ -2236,7 +2277,7 @@ math::Fixed64 World::carryShare(SlotIndex slot) const {
     if (carry_pace_free_m_.raw > 0) {   // §8.239: faced inside carry_pace_free_m he goes at his full share — the take-on burst
         const Fixed64 r2 = carry_pace_free_m_ * carry_pace_free_m_;
         for (SlotIndex j = 0; j < players_.size(); ++j)
-            if (players_[j].team != players_[slot].team && math::lengthSquared(Vec2{players_[j].pos.x - players_[slot].pos.x, players_[j].pos.y - players_[slot].pos.y}) < r2) return carry_share_;
+            if (!sent_off_[j] && players_[j].team != players_[slot].team && math::lengthSquared(Vec2{players_[j].pos.x - players_[slot].pos.x, players_[j].pos.y - players_[slot].pos.y}) < r2) return carry_share_;
     }
     const Fixed64 top = players_[slot].max_speed * bodies_[slot].dribble();
     if (top.raw <= 0) return carry_share_;
@@ -2328,6 +2369,7 @@ bool World::kickoffSet(SlotIndex taker) const {
     FH_BEHAVIOUR(law_kickoff_signal);
     const Fixed64 rr = kickoff_m_ * kickoff_m_;
     for (SlotIndex j = 0; j < players_.size(); ++j) {
+        if (sent_off_[j]) continue;
         if (j == taker) continue;
         const PlayerState& p = players_[j];
         if ((p.pos.x * attackDir(p.team)).raw > 0) return false;   // in the half he attacks
@@ -2381,8 +2423,17 @@ void World::tickClock(std::vector<MatchEvent>& events) {
         // Second half kicks off to the team that didn't open the match.
         awardKickoff(kickoff_team_ == 0 ? 1 : 0, events);
     } else if (period_ == 2 && match_clock_ >= end) {
+        endMatch(events);
+    }
+}
+
+// Full time — or a match abandoned (Law 3: a side below its minimum). Perpetual sandbox: full reset, the opening
+// kickoff alternates, and everyone sent off comes back for the next match with a clean record (Law 12.4).
+void World::endMatch(std::vector<MatchEvent>& events) {
+    {
         lost_ticks_ = 0; half_end_ = 0;
         events.push_back({MatchEventType::FullTime, 0});
+        clearDiscipline();
         // Perpetual sandbox: full reset, opening kickoff alternates.
         score_[0] = score_[1] = 0;
         match_clock_ = 0;
@@ -2391,11 +2442,81 @@ void World::tickClock(std::vector<MatchEvent>& events) {
         kickoff_team_ = kickoff_team_ == 0 ? 1 : 0;
         awardKickoff(kickoff_team_, events);
     }
+    match_ended_ = true;
+}
+
+// ---- Law 12.4 (mig 5384): cautions and sending-offs ------------------------------------------------------------
+
+int World::onField(std::uint8_t team) const {
+    int n = 0;
+    for (SlotIndex i = 0; i < players_.size(); ++i) if (players_[i].team == team && !sent_off_[i]) ++n;
+    return n;
+}
+
+bool World::caution(SlotIndex s, std::vector<MatchEvent>& events) {
+    FH_BEHAVIOUR(law_caution);
+    if (sent_off_[s]) return false;
+    const std::uint8_t t = players_[s].team & 1;
+    ++yellows_[t]; ++discipline_ver_;
+    events.push_back({MatchEventType::Caution, players_[s].team});
+    if (++cautions_[s] < 2) return false;
+    FH_BEHAVIOUR(law_second_caution);   // a second caution in the same match: sent off
+    ++second_yellows_[t];
+    dismiss(s, events);
+    return true;
+}
+
+void World::sendOff(SlotIndex s, std::vector<MatchEvent>& events) {
+    if (sent_off_[s]) return;
+    ++reds_[players_[s].team & 1]; ++discipline_ver_;
+    dismiss(s, events);
+}
+
+void World::dismiss(SlotIndex s, std::vector<MatchEvent>& events) {
+    FH_BEHAVIOUR(law_sent_off_leaves);
+    if (sent_off_[s]) return;
+    sent_off_[s] = true; ++discipline_ver_;
+    PlayerState& p = players_[s];
+    events.push_back({MatchEventType::SendingOff, p.team});
+    if (ball_.owner && *ball_.owner == s) ball_.owner.reset();
+    // He leaves the field: off beyond the touchline level with halfway, out of every count and reach.
+    p.pos = Vec3{Fixed64::zero(), -(half_y_ + Fixed64::fromInt(12)), Fixed64::zero()};
+    p.vel = Vec3{}; p.recovery_ticks = 0; p.recovery_kind = 0; p.dive_ticks = 0;
+    intents_[s] = MoveIntent{}; actions_[s] = Action::None;
+    if (keeper_[s]) {
+        // Law 3: one of the players must be the goalkeeper. No substitutes: the outfielder nearest his goal takes the gloves.
+        FH_BEHAVIOUR(law_keeper_sent_off);
+        keeper_[s] = false;
+        const Fixed64 gx = ownGoalX(p.team);
+        SlotIndex best = 0xFF; Fixed64 bd{};
+        for (SlotIndex j = 0; j < players_.size(); ++j) {
+            if (sent_off_[j] || players_[j].team != p.team) continue;
+            const Fixed64 d = math::fx_abs(players_[j].pos.x - gx);
+            if (best == 0xFF || d < bd) { best = j; bd = d; }
+        }
+        if (best != 0xFF) keeper_[best] = true;
+    }
+    if (onField(p.team) < players_min_) {
+        FH_BEHAVIOUR(law_abandoned_below_seven);   // Law 3.1: a match may not continue with fewer than seven a side
+        ++abandoned_;
+        events.push_back({MatchEventType::Abandoned, p.team});
+        endMatch(events);
+    }
+}
+
+void World::clearDiscipline() {
+    for (SlotIndex i = 0; i < players_.size(); ++i) {
+        if (sent_off_[i] || cautions_[i]) ++discipline_ver_;
+        sent_off_[i] = false; cautions_[i] = 0;
+    }
+    keeper_ = keeper_at_start_.empty() ? keeper_ : keeper_at_start_;
 }
 
 std::vector<MatchEvent> World::tick() {
     std::vector<MatchEvent> events;
     action_log_.clear();   // R2
+    match_ended_ = false;
+    for (SlotIndex i = 0; i < players_.size(); ++i) if (sent_off_[i]) actions_[i] = Action::None;   // Law 12.4: he has left
     tickDives();
     tickPlayers();
     officials_.tick(*this);   // G4.88: the crew moves after the players

@@ -130,6 +130,7 @@ public:
                 FH_BEHAVIOUR(press_plan_angle);
                 int hid = -1; Fixed64 hd{};
                 for (std::uint8_t t = 0; t < c.world.playerCount() && t < c.team_of_slot.size(); ++t) {
+                    if (c.world.sentOff(t)) continue;   // Law 12.4: he has left the field
                     if (c.team_of_slot[t] == v.team || t == *ball.owner || c.world.isKeeper(t)) continue;
                     const int tn = c.block.numberOf(t);
                     if (tn < 1 || tn > 11 || !(sh & (1u << tn))) continue;
@@ -163,7 +164,7 @@ public:
                 FH_BEHAVIOUR(press_engage_cover_arrived);
                 bool cover = false;
                 for (std::uint8_t j = 0; j < c.world.playerCount() && !cover; ++j)
-                    cover = j != v.slot && c.world.player(j).team == me.team && !c.world.isKeeper(j) &&
+                    cover = !c.world.sentOff(j) && j != v.slot && c.world.player(j).team == me.team && !c.world.isKeeper(j) &&
                             distSq(c.world.player(j).pos, ball.pos) < ep.engage_cover_m * ep.engage_cover_m;
                 if (cover) per_tick = per_tick * ep.engage_cover;
             }
@@ -435,6 +436,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
     auto nearest = [&](int held) {
         int best = -1; Fixed64 bd{};
         for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (team_of_slot[j] != team || world.isKeeper(j)) continue;
             const Fixed64 d = distSq(world.player(j).pos, ball.pos);
             if (best < 0 || d < bd) { best = j; bd = d; }
@@ -480,7 +482,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
             FH_BEHAVIOUR(keeper_call);
             int bo = -1;
             for (std::uint8_t j = 0; j < world.playerCount(); ++j)
-                if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
+                if (!world.sentOff(j) && team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
                     (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
             if (bo >= 0 && fr.tick[ch] + params_.keeper_call_lead > fr.tick[bo]) ch = bo;
         }
@@ -495,7 +497,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
             if (world.pitchHalfX() + fr.at[ch].x * sgk > params_.keeper_air_claim_m) {
                 int bo = -1;
                 for (std::uint8_t j = 0; j < world.playerCount(); ++j)
-                    if (team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
+                    if (!world.sentOff(j) && team_of_slot[j] == team && !world.isKeeper(j) && j < fr.tick.size() && fr.tick[j] >= 0 &&
                         (bo < 0 || fr.tick[j] < fr.tick[bo])) bo = j;
                 // 12/02: nobody of ours gets there in the read's horizon — still not his: our nearest outfielder goes (as for a
                 // ball nobody reaches). Before, the keeper kept it and ran 7-10 m out for it (GAME_KEEPER_TRACE, zone at 6 m).
@@ -517,6 +519,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
             const Vec3 at3{at.x, at.y, Fixed64::zero()};
             int best = -1; Fixed64 bd{};
             for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+                if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
                 if (team_of_slot[j] != team || world.isKeeper(j)) continue;
                 const Fixed64 d = distSq(world.player(j).pos, at3);
                 if (best < 0 || d < bd) { best = j; bd = d; }
@@ -544,6 +547,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         const Vec3 at3{at.x, at.y, Fixed64::zero()};
         int best = -1; Fixed64 bd{};
         for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+            if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
             if (team_of_slot[j] != team || world.isKeeper(j)) continue;
             const Fixed64 d = distSq(world.player(j).pos, at3);
             if (best < 0 || d < bd) { best = j; bd = d; }
@@ -569,6 +573,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
             Fixed64 bd{};
             const Vec3 bp{ball.pos.x, ball.pos.y, Fixed64::zero()};
             for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+                if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
                 if (team_of_slot[j] != team || world.isKeeper(j)) continue;
                 const int jn = numberOf(j);
                 if (jn < 1 || jn > 11 || !(params_.plan_trigger[team & 1][jn] & (1u << cn))) continue;
@@ -665,6 +670,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
                 int best = -1; Fixed64 bd{};
                 const Vec3 bp{ball.pos.x, ball.pos.y, Fixed64::zero()};
                 for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+                    if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
                     if (team_of_slot[j] != team || world.isKeeper(j) || static_cast<int>(role_of_slot[j]) != o) continue;
                     const Fixed64 d = distSq(world.player(j).pos, bp);
                     if (d > params_.dp_reach_m * params_.dp_reach_m) continue;   // already near the ball (11/29: 25 m dragged men across — holes, goals 2.4 → 3.2)
@@ -716,9 +722,11 @@ void DefendingBlock::assignMarks(std::uint8_t team, const core::World& world, co
     std::vector<Pair> pairs;
     const int t = team & 1;
     for (std::uint8_t d = 0; d < world.playerCount() && d < 32; ++d) {
+        if (world.sentOff(d)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[d] != team || world.isKeeper(d) || d >= marks.size() || !marks[d]) continue;
         if (d == chaser_[t] || d == presser_[t] || d == contest_[t]) continue;
         for (std::uint8_t a = 0; a < world.playerCount() && a < 32; ++a) {
+            if (world.sentOff(a)) continue;   // Law 12.4: he has left the field
             if (team_of_slot[a] == team || world.isKeeper(a) || (ball.owner && *ball.owner == a)) continue;
             const auto& ap = world.player(a).pos;
             const Fixed64 r = params_.mark_r[markBand(hx + ap.x * sg)];
@@ -787,11 +795,12 @@ void DefendingBlock::assignCover(std::uint8_t team, const core::World& world, co
     int& oc = other_cb_[team & 1];
     int cb[2] = {-1, -1}, n = 0;
     for (std::uint8_t j = 0; j < world.playerCount() && j < role_of_slot.size(); ++j)
-        if (team_of_slot[j] == team && !world.isKeeper(j) && role_of_slot[j] == Role::CB) { if (n < 2) cb[n] = j; ++n; }
+        if (!world.sentOff(j) && team_of_slot[j] == team && !world.isKeeper(j) && role_of_slot[j] == Role::CB) { if (n < 2) cb[n] = j; ++n; }
     if (n != 2) { dc = oc = -1; return; }
     const Fixed64 sg = world.attackDir(team);   // our attack direction
     int front = -1; Fixed64 fx{};
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
+        if (world.sentOff(j)) continue;   // Law 12.4: he has left the field
         if (team_of_slot[j] == team || world.isKeeper(j)) continue;
         const Fixed64 x = world.player(j).pos.x * sg;   // smaller = nearer our goal
         if (front < 0 || x < fx) { front = j; fx = x; }

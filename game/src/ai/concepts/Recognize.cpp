@@ -67,7 +67,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
     int presser = -1;
     if (owner >= 0)
         for (int q = 0; q < n; ++q)
-            if (team[q] != team[owner]) { const double d = dist(v2(w.player(q).pos), v2(w.player(owner).pos)); if (d < press_on_owner) { press_on_owner = d; presser = q; } }
+            if (!w.sentOff(static_cast<core::SlotIndex>(q)) && team[q] != team[owner]) { const double d = dist(v2(w.player(q).pos), v2(w.player(owner).pos)); if (d < press_on_owner) { press_on_owner = d; presser = q; } }
 
     // DEFENDING LAYERS (owner 11/28: "man on ball man is 1st then on either side is 2nd then 1 more removed is 3rd etc" ·
     // "yes add both": cover is goal-side, and it can come from behind):
@@ -81,6 +81,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         int first = -1; double fd = 1e9;
         for (int pass = 0; pass < 2 && first < 0; ++pass)
             for (int q = 0; q < n; ++q) {
+                if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
                 if (team[q] != tm || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
                 const PlayerState* j = b.stateOf(static_cast<core::SlotIndex>(q));
                 if (pass == 0 && j != DefendingBlock::pressBall() && j != DefendingBlock::chaseBall()) continue;
@@ -92,10 +93,11 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         const V f = v2(w.player(static_cast<core::SlotIndex>(first)).pos);
         const double sgt = w.attackSign(static_cast<std::uint8_t>(tm));
         for (int q = 0; q < n; ++q)
-            if (team[q] == tm && q != first && !w.isKeeper(static_cast<core::SlotIndex>(q))) layer[q] = 4;   // until ranked
+            if (!w.sentOff(static_cast<core::SlotIndex>(q)) && team[q] == tm && q != first && !w.isKeeper(static_cast<core::SlotIndex>(q))) layer[q] = 4;   // until ranked
         for (const int sd : {1, -1, 2}) {
             std::vector<std::pair<double, int>> on;
             for (int q = 0; q < n; ++q) {
+                if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
                 if (team[q] != tm || q == first || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
                 const V m = v2(w.player(q).pos);
                 if ((m.x - f.x) * sgt > 2.0) continue;                         // nearer their goal than the 1st: no cover
@@ -117,6 +119,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
     for (int tm = 0; tm < 2; ++tm) {
         double best = 1e9;
         for (int q = 0; q < n; ++q) {
+            if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
             if (team[q] != tm || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
             const double d = dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp);
             if (d < best) { best = d; really_p[tm] = q; }
@@ -126,6 +129,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         const V pm = v2(w.player(static_cast<core::SlotIndex>(really_p[tm])).pos);
         std::array<double, 2> cd{15.0, 15.0};
         for (int q = 0; q < n; ++q) {
+            if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
             if (team[q] != tm || q == really_p[tm] || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
             const V qm = v2(w.player(static_cast<core::SlotIndex>(q)).pos);
             if ((qm.x - pm.x) * sgt > 2.0) continue;                 // goal-side of the pressure man (2 m grace)
@@ -135,6 +139,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         }
     }
     for (int si = 0; si < n; ++si) {
+        if (w.sentOff(si)) continue;   // Law 12.4: he has left the field
         const auto s = static_cast<core::SlotIndex>(si);
         const auto& pl = w.player(s);
         const int t = team[si];
@@ -379,6 +384,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     const double d_me = dist(me, bp);
                     int nearest = -1; double nd = 1e9;
                     for (int q = 0; q < n; ++q) {
+                        if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
                         if (team[q] != t || w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
                         const double d = dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp);
                         if (d < nd) { nd = d; nearest = q; }
@@ -407,6 +413,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     {
                         int us = 0, them = 0;
                         for (int q = 0; q < n; ++q) {
+                            if (w.sentOff(q)) continue;   // Law 12.4: he has left the field
                             if (w.isKeeper(static_cast<core::SlotIndex>(q))) continue;
                             if (dist(v2(w.player(static_cast<core::SlotIndex>(q)).pos), bp) > P.numbers_m) continue;
                             (team[q] == t ? us : them)++;
@@ -426,7 +433,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     {
                         double deepest = 1e9;
                         for (int q = 0; q < n; ++q)
-                            if (team[q] == t && !w.isKeeper(static_cast<core::SlotIndex>(q)))
+                            if (!w.sentOff(static_cast<core::SlotIndex>(q)) && team[q] == t && !w.isKeeper(static_cast<core::SlotIndex>(q)))
                                 deepest = std::min(deepest, v2(w.player(static_cast<core::SlotIndex>(q)).pos).x * sg + hx);
                         sp = deepest > P.space_m ? gen::sees_space::Lots : gen::sees_space::Little;
                     }

@@ -36,11 +36,13 @@ void CoverShadows::read(std::uint8_t team, const core::World& w, const std::vect
     const int on_ball = w.ball().owner ? static_cast<int>(*w.ball().owner) : -1;
 
     for (int u = 0; u < n; ++u) {
+        if (w.sentOff(u)) continue;   // Law 12.4: he has left the field
         FH_BEHAVIOUR(cs_hidden_behind_him);
         if (team_of_slot[u] != team) continue;
         std::uint32_t mask = 0;
         if (!w.isKeeper(static_cast<core::SlotIndex>(u)))
             for (int t = 0; t < n; ++t) {
+                if (w.sentOff(t)) continue;   // Law 12.4: he has left the field
                 if (team_of_slot[t] == team || t == on_ball || w.isKeeper(static_cast<core::SlotIndex>(t))) continue;
                 if (hides(ball, at(u), at(t))) mask |= std::uint32_t{1} << t;
             }
@@ -55,6 +57,7 @@ void CoverShadows::read(std::uint8_t team, const core::World& w, const std::vect
         const Vec2 c = at(on_ball);
         Fixed64 best{};
         for (int t = 0; t < n; ++t) {
+            if (w.sentOff(t)) continue;   // Law 12.4: he has left the field
             if (t == on_ball || team_of_slot[t] == team || w.isKeeper(static_cast<core::SlotIndex>(t))) continue;
             const Vec2 p = at(t);
             if ((p.x - c.x) * sg > p_.back_m) continue;          // back toward their own goal
