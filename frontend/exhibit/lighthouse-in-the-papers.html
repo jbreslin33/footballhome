@@ -25,6 +25,19 @@
   .find .info b { color: #0F2C59; }
   .find .info a { color: #0F2C59; }
   .status { max-width: 900px; margin: 30px auto; color: #777; }
+  /* mig 5420: the inventory (top) and the finds not counted as the club (bottom), for the owner to go through */
+  .inv { max-width: 900px; margin: 0 auto 18px; background: #fff; border: 1px solid #d6d0c2; border-radius: 8px; padding: 10px 14px; font-size: .88rem; }
+  .inv b { color: #0F2C59; }
+  .inv table { border-collapse: collapse; margin-top: 6px; }
+  .inv td { padding: 1px 10px 1px 0; }
+  .inv td.n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .out { max-width: 900px; margin: 34px auto 0; }
+  .out h2 { color: #0F2C59; font: 800 1.25rem Montserrat, Helvetica, Arial, sans-serif; margin: 0 0 4px; }
+  .out p { color: #666; font-size: .88rem; margin: 0 0 10px; }
+  .out ol { margin: 0; padding-left: 2.6em; background: #fff; border: 1px solid #d6d0c2; border-radius: 8px; }
+  .out li { padding: 6px 10px 6px 4px; border-bottom: 1px solid #eee; font-size: .88rem; }
+  .out li .why { color: #8a5a00; font-size: .8rem; }
+  .out li .txt { color: #555; font-size: .8rem; font-style: italic; }
   /* 📸 admins only (mig 5412): post a find to Instagram, preview first */
   .ig-btn { margin-top: 8px; padding: 6px 12px; border: 1px solid #0F2C59; border-radius: 6px; background: #fff;
             color: #0F2C59; font: 600 0.88rem 'Open Sans', Helvetica, Arial, sans-serif; cursor: pointer; }
@@ -49,7 +62,9 @@
 <body>
 <h1>Lighthouse in the Papers</h1>
 <p class="count" id="count">Loading…</p>
+<section class="inv" id="inv" hidden></section>
 <main id="finds"></main>
+<section class="out" id="out" hidden></section>
 <script>
 (function () {
   'use strict';
@@ -197,6 +212,52 @@
     img.onerror = () => alert('Could not load the clip image.');
     img.src = CLIPS + m.source_ref + '.jpg';
   }
+
+  // ── mig 5420: the download inventory (owner 12/05 "we need an inventory of what needs to downloadd nad track it!")
+  // and, at the bottom, every Newspapers.com page found but not counted as the club, with its link and the reason
+  // ("links to all Lighthouse stuff you left out … so i can go thrgugh them and you can go through again later").
+  function inventory() {
+    fetch('/api/paper-pages/public/summary', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => {
+      if (!d) return;
+      const inv = document.getElementById('inv');
+      inv.appendChild(el('b', null, 'Inventory — every Newspapers.com page found'));
+      const t = el('table');
+      d.states.forEach(s => { const tr = el('tr'); tr.appendChild(el('td', { class: 'n' }, s.n.toLocaleString())); tr.appendChild(el('td', null, s.state)); t.appendChild(tr); });
+      inv.appendChild(t);
+      const S = d.searches, all = S.waiting + S.done + S.failed;
+      inv.appendChild(el('div', { style: 'margin-top:6px' }, 'Searches (Lighthouse, Light House … in PA / NJ / DE papers, 1880 → today): '
+        + S.done.toLocaleString() + ' of ' + all.toLocaleString() + ' done'
+        + (S.split ? ' · ' + S.split + ' too big, cut in half' : '') + (S.failed ? ' · ' + S.failed + ' failed' : '')));
+      inv.hidden = false;
+
+      const C = d.columns, rows = d.not_counted.map(r => Object.fromEntries(C.map((c, i) => [c, r[i]])));
+      if (!rows.length) return;
+      const out = document.getElementById('out');
+      out.appendChild(el('h2', null, 'Not counted as the club (' + rows.length.toLocaleString() + ')'));
+      out.appendChild(el('p', null, 'Every page a search found that isn’t in the list above, oldest first, with why it was left out. '
+        + 'Open each one on Newspapers.com to check.'));
+      const ol = el('ol'); out.appendChild(ol);
+      let i = 0;
+      (function more() {
+        const frag = document.createDocumentFragment();
+        for (const end = Math.min(i + 300, rows.length); i < end; i++) {
+          const r = rows[i], li = el('li');
+          li.appendChild(el('b', null, r.date ? longDate(r.date) : 'Undated'));
+          li.appendChild(document.createTextNode(' · ' + [r.paper, r.page ? 'page ' + r.page : '', r.place].filter(Boolean).join(' · ') + ' · '));
+          li.appendChild(el('a', { href: 'https://www.newspapers.com/image/' + encodeURIComponent(r.image_id) + '/?terms=Lighthouse',
+                                   target: '_blank', rel: 'noopener' }, 'Open on Newspapers.com'));
+          li.appendChild(el('div', { class: 'why' }, (r.verdict === 'unsure' ? 'Couldn’t tell: ' : 'Left out: ') + r.reason
+            + (r.terms ? ' · found by ' + r.terms : '')));
+          if (r.snippet) li.appendChild(el('div', { class: 'txt' }, '“' + r.snippet + '”'));
+          frag.appendChild(li);
+        }
+        ol.appendChild(frag);
+        if (i < rows.length) setTimeout(more, 0);
+      })();
+      out.hidden = false;
+    }).catch(() => {});
+  }
+  inventory();
 
   const api = '/api/public/profiles/' + SLUG + '/mentions';
   Promise.all([

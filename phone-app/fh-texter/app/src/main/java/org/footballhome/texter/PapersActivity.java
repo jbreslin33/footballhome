@@ -34,6 +34,10 @@ import java.net.URL;
 // /device/save.  The server's answer is the receipt.  Same pace as the laptop
 // runner: one page, a minute's gap, a long pause after 3 failures in a row.
 // Keep the screen open (it keeps itself awake) and the phone on the charger.
+// v1.11 (mig 5420): searches too — Football Home hands over a Newspapers.com
+// search ("Lighthouse", "Light House" … in PA/NJ/DE papers) in turn with a page;
+// the search script lists every hit and they go to /device/search-save, which
+// adds the new pages to the download list.  Owner 12/05: "i think your missing stuff".
 public class PapersActivity extends Activity {
     static final String ROOT = Api.ROOT + "/paper-pages";
     private static final String SIGN_IN = "https://www.newspapers.com/signin/";
@@ -48,12 +52,14 @@ public class PapersActivity extends Activity {
     private JSONObject meta;           // its title / size / hit boxes
     private StringBuilder jpg;         // base64 arriving in parts
     private int fails, failsBeforePause = 3, gap = 60, loadTimeout = 180, failPause = 600;
-    private int savedHere;
+    private int savedHere, searchedHere;
+    private boolean isSearch;          // the job on screen is a search, not a page
+    private int jobTimeout = 180, jobGap = 60;
     // v1.10: on a timeout, say what the page showed (title / address) — 1.9's first page just said "no answer".
     private final Runnable timeout = () -> {
         final String id = current;
         web.evaluateJavascript("(function(){try{return document.title+' | '+location.href+' | step '+(window.__fhStep||'never ran')}catch(e){return ''+e}})()",
-                v -> { if (id != null && id.equals(current)) failed("no answer in " + loadTimeout + " s — page: " + v); });
+                v -> { if (id != null && id.equals(current)) failed("no answer in " + jobTimeout + " s — page: " + v); });
     };
     // v1.10: 1.9 ran the step script once, on the first onPageFinished — a Cloudflare check page that then
     // reloaded (or a page whose ads never finish) killed it and it never ran again.  Now it is (re)run every
@@ -170,7 +176,9 @@ public class PapersActivity extends Activity {
         if (!running) return;
         show("Asking Football Home for the next page…", "#334155");
         new Thread(() -> {
-            Api.Result r = Api.postUrl(this, ROOT + "/device/next", new JSONObject());
+            JSONObject ask = new JSONObject();
+            try { ask.put("searches", true); } catch (Exception ignored) {}
+            Api.Result r = Api.postUrl(this, ROOT + "/device/next", ask);
             ui.post(() -> {
                 if (!running) return;
                 if (!r.ok()) { failed("Football Home: " + r.error(), null); return; }
@@ -185,17 +193,22 @@ public class PapersActivity extends Activity {
                 showCounts(b);
                 if (b.has("off")) { stop("⏸ " + b.optString("off")); return; }
                 JSONObject page = b.optJSONObject("page");
-                if (page == null) { stop("✅ " + b.optString("none", "Nothing left on the list.")); return; }
-                current = page.optString("image_id");
-                script = page.optString("script");
+                JSONObject search = b.optJSONObject("search");
+                if (page == null && search == null) { stop("✅ " + b.optString("none", "Nothing left on the list.")); return; }
+                isSearch = search != null;
+                JSONObject job = isSearch ? search : page;
+                current = isSearch ? search.optString("id") : page.optString("image_id");
+                script = job.optString("script");
+                jobTimeout = isSearch ? search.optInt("timeout_seconds", 900) : loadTimeout;
+                jobGap = isSearch ? search.optInt("gap_seconds", 20) : gap;
                 meta = null;
                 jpg = null;
-                show("Opening page " + current + "…", "#334155");
+                show(isSearch ? "🔎 Searching " + search.optString("label") + "…" : "Opening page " + current + "…", "#334155");
                 ui.removeCallbacks(timeout);
-                ui.postDelayed(timeout, loadTimeout * 1000L);
+                ui.postDelayed(timeout, jobTimeout * 1000L);
                 ui.removeCallbacks(inject);
                 ui.postDelayed(inject, 10000);
-                web.loadUrl(page.optString("url"));
+                web.loadUrl(job.optString("url"));
             });
         }).start();
     }
@@ -203,7 +216,38 @@ public class PapersActivity extends Activity {
     private void showCounts(JSONObject b) {
         counts.setText(b.optLong("remaining") + " pages left · " + b.optLong("saved") + " in"
                 + (savedHere > 0 ? " (" + savedHere + " from this phone)" : "")
-                + (b.optLong("failed") > 0 ? " · " + b.optLong("failed") + " gave up" : ""));
+                + (b.optLong("failed") > 0 ? " · " + b.optLong("failed") + " gave up" : "")
+                + (b.has("searches_left") ? "\n🔎 " + b.optLong("searches_done") + " searches done · " + b.optLong("searches_left") + " to go" : ""));
+    }
+
+    // A search's hit list → Football Home (new pages join the download list there).
+    private void searchSave(String id, String text) {
+        if (!id.equals(current)) return;
+        ui.removeCallbacks(timeout);
+        ui.removeCallbacks(inject);
+        show("Sending the search results to Football Home…", "#334155");
+        new Thread(() -> {
+            Api.Result r;
+            try {
+                JSONObject body = new JSONObject(text);
+                body.put("search_id", id);
+                r = Api.postUrl(this, ROOT + "/device/search-save", body);
+            } catch (Exception e) {
+                r = new Api.Result(0, null);
+            }
+            final Api.Result res = r;
+            ui.post(() -> {
+                if (!id.equals(current)) return;
+                if (!res.ok()) { failed("couldn't save the search: " + res.error()); return; }
+                fails = 0;
+                searchedHere++;
+                current = null;
+                JSONObject a = res.body;
+                show(a.optBoolean("split") ? "🔎 " + a.optLong("total") + " hits — too many at once, cut in two · next in " + jobGap + " s"
+                        : "🔎 Listed " + a.optLong("listed") + " (" + a.optLong("new") + " new pages) · next in " + jobGap + " s", "#15803D");
+                if (running) ui.postDelayed(next, jobGap * 1000L);
+            });
+        }).start();
     }
 
     // The JPG (base64) is complete → Football Home.
@@ -311,6 +355,7 @@ public class PapersActivity extends Activity {
                         show("Saving page " + id + (meta != null ? " — " + meta.optString("title") : "") + "…", "#334155");
                         break;
                     case "url": fetchNative(id, text); break;
+                    case "results": searchSave(id, text); break;
                     case "signin": {
                         String gone = current;
                         current = null;

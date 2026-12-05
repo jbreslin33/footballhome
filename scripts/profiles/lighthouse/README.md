@@ -25,3 +25,22 @@ every find in date order and picks up each new clip from `pages/index.json`. Che
 **Inventory (mig 5399):** every Newspapers.com find has a `paper_page_fetches` row; `inventory.py` (after each crop
 run) stamps `clip_on_page_at`, re-queues a saved page with no clip (once; a second miss = failed with the reason)
 and queues any newly loaded mention. One line per find: `SELECT state, count(*) FROM paper_inventory GROUP BY 1`.
+
+## 🔎 Wider searches + the inventory + "not counted" (migrations 5420–5422, FH Assistant 1.11, 12/05)
+Owner 12/05: "i think your missing stuff" — the 12/02 harvest was ONE exact-phrase search, "Lighthouse Boys", nationwide,
+to 1977. Now FH Assistant also runs searches (copy of record `search_step.js` = `paper_fetch_policy.search_script`), a
+search and a page in turn (`next_kind`; only 1.11+ apps, which send `{"searches": true}`, get searches).
+- `paper_search_terms` (keyword + `fetch_priority`) × PA/NJ/DE (`location=us-pa` …) × decade = `paper_searches`. A range
+  with more than `search_split_over` hits is cut in half by the server until it can be listed whole.
+- `paper_search_hits` = **the inventory**: every Newspapers.com page any search found (the 12/02 ones included), with
+  `verdict` ours / left_out / unsure and why. New hits join `paper_page_fetches` at their term's priority; pages
+  after `fetch_until_year` (1990) are listed, not downloaded; priority above `fetch_max_priority` (plain "Lighthouse",
+  "Light House") waits until the owner raises it — count first.
+- `check_text.py` (in papers-crop.service, after the crop) reads the newsprint around each hit with Tesseract
+  (`fh-ocr` container, `scripts/setup/setup-ocr.sh`; `OMP_THREAD_LIMIT=1` or it crawls) → `relevance.text_verdict()`.
+  Ours → a `profile_mentions` row (it goes on the page); the rest are listed at the bottom of the exhibit page as
+  "Not counted as the club" with the reason and the text read. `--redo-place` re-reads the 12/02 place-rule finds and
+  only notes the result (`verdict_by = 'place+text'`) — the owner decides what comes off.
+- `gen_left_out.py` wrote mig 5421: the 2,137 12/02 hits outside PA/NJ/DE (or outside Philly before 1897), listed.
+- Where everything stands: `SELECT state, count(*) FROM paper_download_inventory GROUP BY 1` · per term:
+  `SELECT * FROM paper_search_progress` · on the page: GET /api/paper-pages/public/summary.

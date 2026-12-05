@@ -9,6 +9,9 @@ Type=oneshot
 # reads and shows in date order (owner 12/05 "all new clips need to be put into page in chrono order").
 # Skips crops that already exist.
 ExecStart=/bin/sh -c '/usr/bin/python3 /srv/footballhome/scripts/profiles/lighthouse/crop_pages.py >/dev/null'
+# Then the text check (mig 5420): read the newsprint around each hit on newly found pages (fh-ocr container) — the
+# club's go on the page, the rest are listed at its bottom as left out.  "-" = a failed read never stops the inventory.
+ExecStart=-/usr/bin/python3 /srv/footballhome/scripts/profiles/lighthouse/check_text.py
 # Then the inventory (mig 5399): every find's clip on the page? stamps the DB, re-queues saved-but-missing pages.
 # One summary line per run in: journalctl --user -u papers-crop
 ExecStart=/usr/bin/python3 /srv/footballhome/scripts/profiles/lighthouse/inventory.py

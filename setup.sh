@@ -50,7 +50,7 @@ echo -e "${BLUE}Football Home - First-Time Setup${NC}"
 echo -e "${BLUE}========================================${NC}"
 echo ""
 
-# Order matters: base -> sudoers -> age -> podman -> node -> chrome -> env -> scraper -> vendor -> sim
+# Order matters: base -> sudoers -> age -> podman -> node -> chrome -> env -> scraper -> ocr -> vendor -> sim
 #                -> nginx -> stack -> gcal -> jobs -> vpn
 # (stack = build + start containers, restore the DB from the off-site backup if it is a new one, migrate)
 # (age must precede vpn so scrape-vpn.conf.age is decrypted before vpn step reads it)
@@ -59,7 +59,7 @@ echo ""
 # (vpn LAST: the scraper container joins the app's network, which only exists once stack ran — started
 #  earlier it came up outside it and the backend's TeamPass proxy was dead; and a VPN that won't come up
 #  no longer stops the steps after it)
-STEPS=(base sudoers age podman node chrome env scraper vendor sim)
+STEPS=(base sudoers age podman node chrome env scraper ocr vendor sim)
 [ "$OS_TYPE" = "Linux" ] && STEPS+=(nginx stack gcal jobs vpn)
 
 step_enabled() {

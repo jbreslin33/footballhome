@@ -41,3 +41,28 @@ def text_ok(text):
         if OURS.search(win) or NEAR.search(win) or (WEAK.search(win) and CONTEXT.search(win)):
             return True
     return False
+
+
+def text_verdict(text):
+    """mig 5420 — three ways, with the reason, for a page's newsprint read around each hit (check_text.py):
+    ('ours', why) · ('left_out', why) · ('unsure', why).  Owner 12/05: cull "based on surronding text"; anything left out
+    is listed at the bottom of Lighthouse in the Papers for the owner to go through."""
+    t = re.sub(r"\s+", " ", (text or "").replace("’", "'").replace("‘", "'"))
+    found = list(re.finditer(LH, t, re.I))
+    if not found:
+        return 'unsure', 'the text reader couldn’t find the word Lighthouse on the page'
+    nots = []
+    for m in found:
+        win = t[max(0, m.start() - 120): m.end() + 120]
+        if NOT_US.search(win):
+            nots.append(NOT_US.search(win).group(0))
+            continue
+        for rx, why in ((OURS, 'names the club'), (NEAR, 'next to our streets'), ):
+            k = rx.search(win)
+            if k:
+                return 'ours', f'{why}: “{k.group(0)[:60]}”'
+        if WEAK.search(win) and CONTEXT.search(win):
+            return 'ours', f'“{WEAK.search(win).group(0)}” with “{CONTEXT.search(win).group(0)}” nearby'
+    if nots:
+        return 'left_out', f'a real lighthouse or another one: “{nots[0]}”'
+    return 'left_out', 'no club, soccer or Kensington words near “Lighthouse”'

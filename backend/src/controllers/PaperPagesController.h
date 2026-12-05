@@ -14,7 +14,11 @@
 // Paired phone of a club admin (X-FH-Device):
 //   POST /device/next   {}  → {page: {image_id, url, script, title?}, policy…, remaining} | {none} | {off}
 //   POST /device/save   {image_id, title, w, h, hits, jpg_b64} → {file, remaining}
-//   POST /device/fail   {image_id, error} → {attempts, given_up}
+//   POST /device/fail   {image_id, error} → {attempts, given_up}   (image_id "s<id>" = a search)
+// mig 5420 — the wider searches ("Lighthouse", "Light House" … in PA/NJ/DE papers, 1880 → today):
+//   /device/next may hand over {search: {id: "s<id>", url, script, label, timeout_seconds, gap_seconds}} instead,
+//   alternating with pages;  POST /device/search-save {search_id, total, split?, results} → {listed, new, searches_left}
+// Public:  GET /public/summary → the download inventory + the pages left out, for the exhibit page.
 // Pages land in archive/newspapers-fullres/<archive_subdir>/ under the name
 // Newspapers.com's own Save as JPG uses, plus lh_hits_phone_<id>.json, so
 // crop_pages.py and arrived_markers.py work on them unchanged.
@@ -27,4 +31,6 @@ private:
     Response handleNext(const Request& request);
     Response handleSave(const Request& request);
     Response handleFail(const Request& request);
+    Response handleSearchSave(const Request& request);
+    Response handlePublicSummary(const Request& request);
 };
