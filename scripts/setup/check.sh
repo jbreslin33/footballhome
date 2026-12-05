@@ -89,6 +89,9 @@ for u in podman.socket podman-restart.service; do
   [ "$(systemctl is-enabled "$u" 2>/dev/null)" = enabled ] && echo "  ✓ $u" || { echo "  ✗ $u not enabled — ./setup.sh --only podman"; bad=1; }
 done
 command -v ffmpeg > /dev/null && echo "  ✓ ffmpeg" || echo "  ~ no ffmpeg on the host (badge/film scripts) — ./setup.sh --only base"
+if pgrep -u "$(id -un)" -x 'tracker-miner-f|tracker-extract' > /dev/null ||[ "$(readlink ~/.config/systemd/user/tracker-miner-fs-3.service 2>/dev/null)" != /dev/null ]; then
+  echo "  ✗ desktop file indexer (tracker) is on — it fights Postgres for the disk: ./setup.sh --only base"; bad=1
+else echo "  ✓ desktop file indexer (tracker) off"; fi
 
 # A rebuild is `git clone` + setup.sh, so server plumbing that is changed but
 # not committed + pushed is lost on a rebuild (owner 12/04: "too many hacks").

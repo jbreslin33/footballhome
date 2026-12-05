@@ -75,6 +75,24 @@ if [ "$OS_TYPE" = "Linux" ]; then
   print_success "git + ffmpeg present"
 fi
 
+# The desktop file indexer (GNOME tracker) is off: a server has no use for file search, and it indexed
+# every backup + page image as it landed, on the same slow disk as Postgres (12/05: disk wait ~70 %
+# after a 3.9 GB backup run; owner "you run it and add it to setup").  Masked for the owner's user —
+# plain symlinks to /dev/null, which is all `systemctl --user mask` does, so no login session is needed.
+if [ "$OS_TYPE" = "Linux" ]; then
+  TR_USER="${SUDO_USER:-$USER}"; [ "$TR_USER" = root ] && TR_USER=jbreslin
+  TR_HOME=$(getent passwd "$TR_USER" | cut -d: -f6)
+  as_tr() { if [ "$(id -un)" = "$TR_USER" ]; then "$@"; else sudo -u "$TR_USER" -H "$@"; fi; }
+  as_tr mkdir -p "$TR_HOME/.config/systemd/user"
+  for u in tracker-miner-fs-3.service tracker-extract-3.service tracker-miner-fs-control-3.service; do
+    [ "$(readlink "$TR_HOME/.config/systemd/user/$u" 2>/dev/null)" = /dev/null ] || as_tr ln -sfn /dev/null "$TR_HOME/.config/systemd/user/$u"
+  done
+  as_tr env XDG_RUNTIME_DIR="/run/user/$(id -u "$TR_USER")" systemctl --user daemon-reload > /dev/null 2>&1 || true
+  pkill -u "$TR_USER" -x tracker-miner-f > /dev/null 2>&1 || true
+  pkill -u "$TR_USER" -x tracker-extract > /dev/null 2>&1 || true
+  print_success "desktop file indexer (tracker) off for $TR_USER"
+fi
+
 # Shared group for everyone who deploys (jbreslin, lbreslin): the repo,
 # backups/ and the off-site backup repo are group footballhome, setgid
 # dirs so new files keep the group.  Was made by hand (groupadd + chgrp)
