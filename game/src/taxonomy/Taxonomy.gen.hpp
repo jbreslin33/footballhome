@@ -617,7 +617,7 @@ inline constexpr Ref wing_back{10, "wing-back"};   // Wing-back
 inline constexpr int kCount = 10;
 }  // namespace role
 
-// The Laws (game_ref_laws) — 15
+// The Laws (game_ref_laws) — 16
 namespace law {
 inline constexpr Ref law_1_field_of_play{1, "law-1-field-of-play"};   // The Field of Play
 inline constexpr Ref law_2_the_ball{2, "law-2-the-ball"};   // The Ball
@@ -626,6 +626,7 @@ inline constexpr Ref law_4_players_equipment{4, "law-4-players-equipment"};   //
 inline constexpr Ref law_5_referee{5, "law-5-referee"};   // The Referee
 inline constexpr Ref law_6_other_officials{6, "law-6-other-officials"};   // The Other Match Officials
 inline constexpr Ref law_7_duration_of_the_match{7, "law-7-duration-of-the-match"};   // The Duration of the Match
+inline constexpr Ref law_8_start_and_restart{8, "law-8-start-and-restart"};   // The Start and Restart of Play
 inline constexpr Ref law_9_ball_in_out{9, "law-9-ball-in-out"};   // The Ball In and Out of Play
 inline constexpr Ref law_11_offside{11, "law-11-offside"};   // Offside
 inline constexpr Ref law_12_fouls_misconduct{12, "law-12-fouls-misconduct"};   // Fouls and Misconduct
@@ -634,7 +635,7 @@ inline constexpr Ref law_14_penalty_kick{14, "law-14-penalty-kick"};   // The Pe
 inline constexpr Ref law_15_throw_in{15, "law-15-throw-in"};   // The Throw-in
 inline constexpr Ref law_16_goal_kick{16, "law-16-goal-kick"};   // The Goal Kick
 inline constexpr Ref law_17_corner_kick{17, "law-17-corner-kick"};   // The Corner Kick
-inline constexpr int kCount = 15;
+inline constexpr int kCount = 16;
 }  // namespace law
 
 // Formation families (game_formation_families) — 29
@@ -743,7 +744,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 249. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 253. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -811,6 +812,10 @@ enum class Beh : std::uint16_t {
     keeper_set_position,
     keeper_sets_under_the_drop,
     law_distance_at_restart,
+    law_dropped_ball_keeper,
+    law_dropped_ball_receiver,
+    law_kickoff_own_half,
+    law_kickoff_signal,
     law_out_of_their_box_goal_kick,
     line_run_pace,
     machine_commit,
@@ -995,7 +1000,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 249;
+inline constexpr int kBehCount = 253;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1065,6 +1070,10 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"keeper_set_position", 73, "narrow-angle", "concept"},
     {"keeper_sets_under_the_drop", 75, "command-box", "concept"},
     {"law_distance_at_restart", -1, "", "unnamed"},
+    {"law_dropped_ball_keeper", -1, "", "unnamed"},
+    {"law_dropped_ball_receiver", -1, "", "unnamed"},
+    {"law_kickoff_own_half", -1, "", "unnamed"},
+    {"law_kickoff_signal", -1, "", "unnamed"},
     {"law_out_of_their_box_goal_kick", -1, "", "unnamed"},
     {"line_run_pace", 5, "runs", "concept"},
     {"machine_commit", -1, "", "unnamed"},

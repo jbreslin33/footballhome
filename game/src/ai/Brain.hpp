@@ -180,7 +180,8 @@ private:
                       throw_free_m = math::Fixed64::fromInt(3), throw_gain = math::Fixed64::fromFraction(3, 10),
                       keeper_long_m = math::Fixed64::fromInt(55), throw_law_m = math::Fixed64::fromInt(2),
                       kick_law_m = math::Fixed64::fromFraction(915, 100),
-                      drop_law_m = math::Fixed64::fromInt(4);   // §8.250 Law 8
+                      drop_law_m = math::Fixed64::fromInt(4),   // Law 8.2 "law.8.dropped_ball_distance_m" (mig 5380)
+                      kickoff_law_m = math::Fixed64::fromFraction(915, 100);   // Law 8.1 "law.8.kickoff_distance_m"
         math::Fixed64 fk_box[4][2]{};   // G5.182 (§8.288): a free kick's share delivered into their box [0-25 / 25-35 / 35-52 / 52+ m off their line][inside / wide]
         bool set_shape = true;   // G5.183 (§8.289): physics.restart.set_shape (0 = off)
         bool fk_stand = true;    // G5.184 (§8.290): physics.restart.fk_stand — the free-kick taker stands over it (0 = off)

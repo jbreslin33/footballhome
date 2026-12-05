@@ -137,7 +137,8 @@ void Brain::setModelParams(const core::ModelParams& p) {
     restart_play_.keeper_long_m = p.fixed("physics.restart.keeper_long_m", 55000);
     restart_play_.throw_law_m = p.fixed("physics.restart.throw_law_m", 2000);
     restart_play_.kick_law_m = p.fixed("physics.restart.kick_law_m", 9150);
-    restart_play_.drop_law_m = p.fixed("physics.restart.drop_law_m", 4000);   // Law 8
+    restart_play_.drop_law_m = p.fixed("law.8.dropped_ball_distance_m", 4000);   // Law 8.2 (mig 5380)
+    restart_play_.kickoff_law_m = p.fixed("law.8.kickoff_distance_m", 9150);    // Law 8.1 (mig 5380)
     contest_full_ = p.fixed("physics.block.contest_full_pace", 1000).raw > 0;   // §8.256
     contest_brake_ = p.fixed("physics.block.contest_brake", 1000).raw > 0;   // §8.258
     arrive_decel_ = p.fixed("physics.body.arrive_decel_mps2", 4500);
@@ -928,21 +929,72 @@ bool Brain::boxDelivery(SlotIndex slot, const World& world, Orders& out, Fixed64
 
 // Their dead ball (G5.2): Law 15 two metres from the throw, Law 17 / Law 13
 // the 9.15 m of a corner or free kick. His walk stops at the distance; if
-// he's inside it, he backs off.
+// he's inside it, he backs off. Law 8 (mig 5380): a dropped ball is walked to by
+// the one it is dropped for, everyone else (both sides) 4 m off; at a kick-off
+// every man goes back into his own half and the side not kicking off outside 9.15 m.
 void Brain::keepLawDistance(SlotIndex slot, const World& world, Orders& o) const {
     FH_BEHAVIOUR(law_distance_at_restart);
     const std::uint8_t rt = world.restartTeam();
-    if (rt == 0xFF || rt == setup_.team_of_slot[slot]) return;
-    Fixed64 r{};
+    if (rt == 0xFF) return;
     const core::MatchEventType k = world.restartKind();
-    if (k == core::MatchEventType::ThrowIn) r = restart_play_.throw_law_m;
-    else if (k == core::MatchEventType::DropBall) r = restart_play_.drop_law_m;   // §8.250 Law 8: 4 m
-    else if (k == core::MatchEventType::Corner || k == core::MatchEventType::Offside ||
-             k == core::MatchEventType::FreeKick) r = restart_play_.kick_law_m;
-    else return;
+    const std::uint8_t team = setup_.team_of_slot[slot];
     const auto& me = world.player(slot);
     const Vec3& sp = world.restartSpot();
     const bool aimed = o.target.x.raw != 0 || o.target.y.raw != 0;
+    const Fixed64 stride = Fixed64::fromFraction(17, 20);   // he stands a stride clear, as at a penalty
+    if (k == core::MatchEventType::DropBall && world.dropFor() == slot) {
+        FH_BEHAVIOUR(law_dropped_ball_receiver);   // Law 8.2: the referee drops it for him
+        const Vec2 t{sp.x, sp.y};
+        o.move.move = seek(me.pos, t, Fixed64::zero());
+        o.action = Action::None;
+        o.target = t;
+        o.why = Why::TakeRestart;
+        return;
+    }
+    if (k == core::MatchEventType::Kickoff) {
+        FH_BEHAVIOUR(law_kickoff_own_half);
+        // Law 8.1: in his own half (team 0 defends -x); the side not kicking off also outside the circle's 9.15 m.
+        // The man who takes it (restartTaker, as at every restart) walks onto the ball; the rest stand a stride clear.
+        const Fixed64 own = team == 0 ? -Fixed64::one() : Fixed64::one();
+        if (team == rt && restartTaker(world, rt) == slot) {   // the taker walks onto the ball on the centre mark
+            const Vec2 c{sp.x, sp.y};
+            o.move.move = seek(me.pos, c, Fixed64::zero());
+            o.action = Action::None;
+            o.target = c;
+            o.why = Why::TakeRestart;
+            return;
+        }
+        Vec2 t = aimed ? o.target : Vec2{me.pos.x, me.pos.y};
+        bool moved = false;
+        if (t.x * own < stride) { t.x = own * stride; moved = true; }
+        if (team != rt) {
+            const Fixed64 r = restart_play_.kickoff_law_m + stride;
+            Vec2 u{t.x - sp.x, t.y - sp.y};
+            if (math::lengthSquared(u) < r * r) {
+                if (u.x.raw == 0 && u.y.raw == 0) u = Vec2{own, Fixed64::zero()};
+                u = math::normalized(u);
+                t = Vec2{sp.x + u.x * r, sp.y + u.y * r};
+                moved = true;
+            }
+        }
+        const bool me_out = (me.pos.x * own).raw < 0 ||
+                            (team != rt && math::lengthSquared(Vec2{me.pos.x - sp.x, me.pos.y - sp.y}) <
+                                               restart_play_.kickoff_law_m * restart_play_.kickoff_law_m);
+        if (!moved && !me_out) return;
+        o.move.move = seek(me.pos, t, Fixed64::fromFraction(1, 2));
+        o.action = Action::None;
+        o.target = t;
+        o.why = Why::LawDistance;
+        return;
+    }
+    Fixed64 r{};
+    if (k == core::MatchEventType::DropBall && world.dropFor() != 0xFF) r = restart_play_.drop_law_m;   // Law 8.2: both sides
+    else if (rt == team) return;
+    else if (k == core::MatchEventType::ThrowIn) r = restart_play_.throw_law_m;
+    else if (k == core::MatchEventType::DropBall) r = restart_play_.drop_law_m;
+    else if (k == core::MatchEventType::Corner || k == core::MatchEventType::Offside ||
+             k == core::MatchEventType::FreeKick) r = restart_play_.kick_law_m;
+    else return;
     Vec2 t = aimed ? o.target : Vec2{me.pos.x, me.pos.y};
     const Vec2 ds{t.x - sp.x, t.y - sp.y};
     const Vec2 dm{me.pos.x - sp.x, me.pos.y - sp.y};

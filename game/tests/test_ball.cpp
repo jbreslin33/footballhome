@@ -73,6 +73,7 @@ FH_TEST(nearest_player_wins_capture_tie_by_lower_slot) {
                           Fixed64::zero()}, Vec2{Fixed64::one(), {}});
     w.placePlayer(2, Vec3{Fixed64::fromFraction(2, 10), Fixed64::zero(),
                           Fixed64::zero()}, Vec2{Fixed64::one(), {}});
+    w.giveBall(0); w.placeBall(BallState{});   // open play, the ball free at the centre (not a kick-off: Law 8.1)
     w.tick();
     FH_EXPECT(w.ball().owner.has_value());
     FH_EXPECT_EQ(*w.ball().owner, 2);

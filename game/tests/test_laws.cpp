@@ -1,8 +1,8 @@
 // game/tests/test_laws.cpp
 //
-// The Laws of the Game as the engine holds them (migs 5370 / 5374 / 5375 / 5378):
+// The Laws of the Game as the engine holds them (migs 5370 / 5374 / 5375 / 5378 / 5380):
 // Law 1 core::Pitch, Law 2 core::MatchBall, Law 3.1 core::TeamSize, Law 7
-// core::MatchDuration and the World's clock (7.4). With no DB
+// core::MatchDuration and the World's clock (7.4), Law 8.1 the kick-off signal. With no DB
 // rows each falls back to the Law's own numbers; with rows it takes them.
 
 #include "test_harness.hpp"
@@ -86,6 +86,26 @@ FH_TEST(law7_penalty_extends_the_half) {
     w.giveBall(1);                 // completed (here: played by someone)
     w.tick();
     FH_EXPECT_EQ(w.period(), 2);   // then half-time at once
+}
+
+// Law 8.1: no kick-off before the referee's signal — an opponent inside 9.15 m, or a man in the wrong half, holds it.
+FH_TEST(law8_kickoff_waits_for_the_signal) {
+    World w{3, Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), 0};   // a fresh World: home's kick-off
+    const Vec2 e{Fixed64::one(), Fixed64::zero()};
+    w.setTeam(0, 0); w.placePlayer(0, Vec3{-Fixed64::fromFraction(3, 10), Fixed64::zero(), Fixed64::zero()}, e);   // the taker at the ball
+    w.setTeam(1, 1); w.placePlayer(1, Vec3{Fixed64::fromInt(5), Fixed64::zero(), Fixed64::zero()}, e);               // 5 m off: inside the circle
+    w.setTeam(2, 0); w.placePlayer(2, Vec3{-Fixed64::fromInt(20), Fixed64::fromInt(10), Fixed64::zero()}, e);
+    FH_EXPECT(!w.kickoffSet(0));
+    w.tick();
+    FH_EXPECT(!w.ball().owner.has_value());   // no signal: the taker may not touch it
+    w.placePlayer(1, Vec3{Fixed64::fromInt(10), Fixed64::zero(), Fixed64::zero()}, e);
+    w.placePlayer(2, Vec3{Fixed64::fromInt(2), Fixed64::fromInt(10), Fixed64::zero()}, e);   // his own man over the halfway line
+    FH_EXPECT(!w.kickoffSet(0));
+    w.placePlayer(2, Vec3{Fixed64::zero(), Fixed64::fromInt(10), Fixed64::zero()}, e);       // on the line counts as his own half
+    FH_EXPECT(w.kickoffSet(0));
+    w.tick();
+    FH_EXPECT(w.ball().owner.has_value());
+    FH_EXPECT_EQ(*w.ball().owner, 0);
 }
 
 FH_TEST_MAIN()

@@ -288,6 +288,15 @@ public:
     // Law 14 (G5.40): a penalty awarded and not yet kicked — everyone but the
     // taker and the defending keeper outside the area and the arc, behind the ball.
     bool penaltySetup() const noexcept { return restart_team_ != 0xFF && restart_kind_ == MatchEventType::Penalty; }
+    // Law 8.2 (mig 5380): the one player a dropped ball is dropped for (the defending keeper when the ball was in
+    // his penalty area, else the carrier, or with it free the nearest of the side that last touched it); 0xFF =
+    // none. Only he may touch it first.
+    SlotIndex dropFor() const noexcept {
+        return restart_team_ != 0xFF && restart_kind_ == MatchEventType::DropBall ? drop_for_ : static_cast<SlotIndex>(0xFF);
+    }
+    // Law 8.1 (mig 5380): the referee's kick-off signal — every player in his own half (the taker `taker` aside),
+    // the defending side kickoffDistance() from the ball. Until then the kick-off cannot be taken.
+    bool kickoffSet(SlotIndex taker) const;
     // Law 7.4: a penalty awarded, or kicked and not yet completed — the half is extended until it is.
     bool penaltyPending() const noexcept { return penaltySetup() || penalty_open_; }
     bool takingThrow(SlotIndex slot) const noexcept {
@@ -541,6 +550,8 @@ private:
     // Law 7.4 (mig 5378): a penalty kicked and not yet completed — no one else has touched it, it has not gone
     // out or in, it is still moving. The half does not end while one is awarded or open.
     bool penalty_open_ = false;
+    SlotIndex drop_for_ = 0xFF;                 // Law 8.2: whom the dropped ball is for
+    math::Fixed64 kickoff_m_ = math::Fixed64::fromFraction(915, 100);   // Law 8.1 "law.8.kickoff_distance_m"
     std::uint32_t lost_ticks_ = 0, half_end_ = 0;   // §8.250: this half's time lost to stoppages; this half's end on the match clock (with added time)
     std::uint32_t fouls_[2] = {0, 0};
     std::uint32_t deadRoll(math::Fixed64 lo, math::Fixed64 hi, std::uint8_t salt) const;

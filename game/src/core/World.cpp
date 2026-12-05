@@ -1089,6 +1089,9 @@ void World::tickPossessionAndKicks(std::vector<MatchEvent>& events) {
         // restart's first touch.
         if (restart_team_ != 0xFF && players_[i].team != restart_team_)
             continue;
+        // Law 8.2: a dropped ball is his alone; Law 8.1: no kick-off before the referee's signal.
+        if (restart_team_ != 0xFF && restart_kind_ == MatchEventType::DropBall && drop_for_ != 0xFF && i != drop_for_) continue;
+        if (restart_team_ != 0xFF && restart_kind_ == MatchEventType::Kickoff && !kickoffSet(i)) continue;
         const bool gk = keeper_[i];
         // G5.164 (§8.270): a ball just off a body is unread — nobody saw where it would go, so for block.unread_s after
         // a body block no outfielder gets a foot to it. Real blocked shots are next touched in play 1.2 / 1.8 / 2.6 s
@@ -1746,6 +1749,7 @@ void World::configureFouls(const ModelParams& p) {
     // one went at about the fastest real time). DFL dead time p25-p75 (throw-in 8.1-19.2 s, goal kick
     // 17.1-30.5, corner 28.4-35.6) less the taker's own 1.3-2.4 s to the ball after it (fitted, 3 seeds
     // x 8: as played the medians land on DFL's 13.8 / 23.2 / 32.8). A p75 of 0 = the officials' earliest.
+    kickoff_m_ = p.fixed("law.8.kickoff_distance_m", 9150);   // Law 8.1 (mig 5380)
     // G5.146 (§8.250): the referee's stoppages and the added time for them.
     {
         const Fixed64 per_min = p.fixed("physics.stoppage.per_min_in_play", 304);   // 16 a match / 52.7 min (DFL 'other')
@@ -1767,8 +1771,10 @@ void World::configureFouls(const ModelParams& p) {
 // G5.146 (§8.250, Laws 5 and 8): the referee stops play — an injury, a stoppage the restarts don't name —
 // at DFL's rate for dead spells ended by none of the named restarts ('other': 8.0 a team-match, 16 a match
 // over 52.7 min in play), dead for a roll between that kind's p25 and p75 (9.9-35.6 s), then a drop ball to
-// the side that last touched it where the ball was (inside the penalty area: to their keeper, Law 8, not
-// modelled — the spot as it is). Its dead time counts as time lost to the half's added time.
+// the dropped ball of Law 8.2 (mig 5380), where the ball was when play stopped: inside a penalty area → for that
+// area's keeper; outside → for one player of the side that had it (the carrier himself), and with the ball free
+// (who would have won it not determined) the side that last touched it, its nearest outfielder. Everyone else 4 m
+// off (Brain). Its dead time counts as time lost to the half's added time.
 void World::tickStoppage(std::vector<MatchEvent>& events) {
     if (restart_team_ != 0xFF || out_stage_ != 0) {
         if (half_length_ticks_ != 0 && restart_kind_ == MatchEventType::DropBall && restart_team_ != 0xFF) ++lost_ticks_;
@@ -1777,8 +1783,28 @@ void World::tickStoppage(std::vector<MatchEvent>& events) {
     if (stop_per_tick_.raw <= 0) return;
     const Fixed64 u = (detNoise(match_seed_, clock_.tick(), 0, 71) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
     if (u >= stop_per_tick_) return;
-    const std::uint8_t team = last_touch_team_ < 2 ? last_touch_team_ : 0;
-    awardRestart(MatchEventType::DropBall, team, Vec3{ball_.pos.x, ball_.pos.y, Fixed64::zero()}, events);
+    const Vec2 at{ball_.pos.x, ball_.pos.y};
+    std::uint8_t team = ball_.owner ? players_[*ball_.owner].team : (last_touch_team_ < 2 ? last_touch_team_ : 0);
+    SlotIndex who = ball_.owner ? *ball_.owner : static_cast<SlotIndex>(0xFF);
+    for (std::uint8_t d = 0; d < 2; ++d) {   // team d defends the -x end (0) / +x end (1)
+        if (!pitch_.inPenaltyArea(at.x, at.y, d == 0 ? -1 : 1)) continue;
+        for (SlotIndex i = 0; i < players_.size(); ++i)
+            if (keeper_[i] && players_[i].team == d) {
+                FH_BEHAVIOUR(law_dropped_ball_keeper);
+                who = i; team = d;
+                break;
+            }
+    }
+    if (who == 0xFF) {
+        Fixed64 bd{};
+        for (SlotIndex i = 0; i < players_.size(); ++i) {
+            if (players_[i].team != team || keeper_[i]) continue;
+            const Fixed64 d = math::lengthSquared(Vec2{players_[i].pos.x - at.x, players_[i].pos.y - at.y});
+            if (who == 0xFF || d < bd) { who = i; bd = d; }
+        }
+    }
+    awardRestart(MatchEventType::DropBall, team, Vec3{at.x, at.y, Fixed64::zero()}, events);
+    drop_for_ = who;
     restart_ready_tick_ = clock_.tick() + deadRoll(stop_lo_, stop_hi_, 14);
 }
 
@@ -2184,8 +2210,10 @@ void World::awardKickoff(std::uint8_t team, std::vector<MatchEvent>& events) {
     ball_ = BallState{};  // centre spot, at rest, free of carriers
     restart_team_ = team;
     restart_kind_ = MatchEventType::Kickoff;
+    restart_spot_ = Vec3{};   // Law 8.1: the centre mark (it kept the last restart's spot)
     restart_ready_tick_ = 0;
     penalty_open_ = false;   // Law 7.4: in the goal or out of play = completed
+    drop_for_ = 0xFF;
     out_stage_ = 0;
     deflected_from_ = 0xFF;
     last_touch_team_ = team;   // kicking off isn't winning the ball
@@ -2211,6 +2239,7 @@ void World::setRestart(MatchEventType type, std::uint8_t team, const Vec3& spot,
     restart_kind_ = type;
     restart_spot_ = spot;
     penalty_open_ = false;   // Law 7.4: in the goal or out of play = completed
+    drop_for_ = 0xFF;
     deflected_from_ = 0xFF;
     // The dead ball is theirs: taking it isn't a turnover (no counter-press
     // on a goal kick — the old last toucher made it look like a lost ball).
@@ -2220,6 +2249,22 @@ void World::setRestart(MatchEventType type, std::uint8_t team, const Vec3& spot,
     called_mask_ = 0;
     offside_team_ = 0xFF;
     events.push_back({type, team});
+}
+
+// Law 8.1 (mig 5380): the referee signals the kick-off when every player is in his own half (on the halfway line
+// counts: Law 1, lines belong to the areas they bound) and the side not kicking off is at least the kick-off
+// distance from the ball. The taker stands at the ball and is not asked.
+bool World::kickoffSet(SlotIndex taker) const {
+    FH_BEHAVIOUR(law_kickoff_signal);
+    const Fixed64 rr = kickoff_m_ * kickoff_m_;
+    for (SlotIndex j = 0; j < players_.size(); ++j) {
+        if (j == taker) continue;
+        const PlayerState& p = players_[j];
+        if (p.team == 0 ? p.pos.x.raw > 0 : p.pos.x.raw < 0) return false;   // team 0 defends -x
+        if (p.team != restart_team_ &&
+            math::lengthSquared(Vec2{p.pos.x - ball_.pos.x, p.pos.y - ball_.pos.y}) < rr) return false;
+    }
+    return true;
 }
 
 void World::tickClock(std::vector<MatchEvent>& events) {

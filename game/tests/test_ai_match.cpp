@@ -113,7 +113,8 @@ const Fixed64 kHY = Fixed64::fromInt(34);
 // Re-locked G5.162 (2026-11-18): the block's depth from where the ball is, not where it's going (§8.267).
 // Re-locked G5.168 (2026-11-18): a FB / DM-CM / WIDE holds his touchline a spell at the real share (DFL, §8.274).
 // Re-locked G5.170 (2026-11-19): that share by the spell's age 0-3 / 3-8 / 8+ s (DFL, §8.276).
-constexpr std::uint64_t kGolden3v3   = 0x440f6541eceb348bULL;
+// Re-locked Law 8 (2026-12-05, mig 5380): kick-off positions + the referee's signal, the dropped ball's receiver.
+constexpr std::uint64_t kGolden3v3   = 0x0956ab42d841204bULL;
 // Re-locked G5.26 (2026-11-05, 11v11 only): runs into the box (DFL box occupancy).
 // Re-locked G5.27 (2026-11-05): as the 3v3.
 // Re-locked G5.28 (2026-11-05): as the 3v3.
@@ -178,7 +179,8 @@ constexpr std::uint64_t kGolden3v3   = 0x440f6541eceb348bULL;
 // Re-locked G5.170 (2026-11-19): as the 3v3.
 // Re-locked G5.171 (2026-11-19): a man who went to his touchline keeps it the spell, not into their last 35 m (§8.277); 3v3 unchanged.
 // Re-locked G5.172 (2026-11-19): a wide zone's two wings apart in the pass policy, the far one at its real share (§8.278); 3v3 unchanged.
-constexpr std::uint64_t kGolden11v11 = 0xa30722dbc1ad79feULL;
+// Re-locked Law 8 (2026-12-05, mig 5380): as the 3v3.
+constexpr std::uint64_t kGolden11v11 = 0xe0a14fdb3ed46ac9ULL;
 
 struct Rig {
     World world;
@@ -303,6 +305,7 @@ FH_TEST(steal_contest_transfers_carried_ball) {
                           Fixed64::zero()}, Vec2{Fixed64::one(), {}});
     w.placePlayer(1, Vec3{Fixed64::fromFraction(5, 10), Fixed64::zero(),
                           Fixed64::zero()}, Vec2{-Fixed64::one(), {}});
+    w.giveBall(1); w.placeBall(core::BallState{});   // open play, the ball free (not a kick-off: Law 8.1)
     w.tick();  // slot 0 captures (nearer)
     FH_EXPECT(w.ball().owner.has_value());
     FH_EXPECT_EQ(*w.ball().owner, 0);
@@ -321,6 +324,7 @@ FH_TEST(teammate_never_steals) {
                           Fixed64::zero()}, Vec2{Fixed64::one(), {}});
     w.placePlayer(1, Vec3{Fixed64::fromFraction(5, 10), Fixed64::zero(),
                           Fixed64::zero()}, Vec2{-Fixed64::one(), {}});
+    w.giveBall(1); w.placeBall(core::BallState{});   // open play, the ball free (not a kick-off: Law 8.1)
     for (int i = 0; i < core::kStealTicks * 3; ++i) w.tick();
     FH_EXPECT(w.ball().owner.has_value());
     FH_EXPECT_EQ(*w.ball().owner, 0);
