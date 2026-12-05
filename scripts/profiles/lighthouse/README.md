@@ -21,3 +21,7 @@ The laptop runner + `laptop-sync.sh` are superseded; don't run both (the laptop'
 Crops happen on their own: `systemd/user/papers-crop.path` (jbreslin user unit, installed by setup-jobs.sh) runs
 `crop_pages.py` the moment a page lands, with `papers-crop.timer` as a 10-minute backstop. The exhibit page shows
 every find in date order and picks up each new clip from `pages/index.json`. Check: `systemctl --user status papers-crop.path`.
+
+**Inventory (mig 5399):** every Newspapers.com find has a `paper_page_fetches` row; `inventory.py` (after each crop
+run) stamps `clip_on_page_at`, re-queues a saved page with no clip (once; a second miss = failed with the reason)
+and queues any newly loaded mention. One line per find: `SELECT state, count(*) FROM paper_inventory GROUP BY 1`.
