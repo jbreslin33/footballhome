@@ -79,7 +79,7 @@ json Invoice::openPlans(long long issuerId, int year, int number) {
     // created reaches starts_invoice_year/number it is skipped.
     auto rows = db_->query(R"SQL(
         SELECT p.id, p.category, p.description, p.total_amount, p.installment_count, p.show_total, p.budget_line_id,
-               COALESCE(MAX(l.installment_no), 0) AS used
+               COALESCE(MAX(l.installment_no), 0) AS used, COALESCE(SUM(l.amount), 0) AS billed
           FROM invoice_installment_plans p
           LEFT JOIN invoice_lines l ON l.plan_id = p.id
          WHERE p.issuer_id = $1::int
@@ -92,6 +92,14 @@ json Invoice::openPlans(long long issuerId, int year, int number) {
     for (const auto& r : rows) {
         const int count = r["installment_count"].as<int>();
         const double total = num(r, "total_amount");
+        // What each payment still to come is.  An evenly billed plan keeps
+        // total / count.  A plan whose total changed after payments went out
+        // (mig 5423, Veo: +$1,198 after 1 of 7 was sent) spreads what is left
+        // over the payments left — sent sheets are never re-priced.
+        const int used = r["used"].as<int>();
+        const double billed = num(r, "billed");
+        double per = round2(total / count);
+        if (std::fabs(billed - per * used) > 0.02 && count > used) per = round2((total - billed) / (count - used));
         out.push_back({
             {"id", r["id"].as<long long>()},
             {"category", str(r, "category")},
@@ -102,7 +110,8 @@ json Invoice::openPlans(long long issuerId, int year, int number) {
             {"budget_line_id", r["budget_line_id"].is_null() ? json(nullptr) : json(r["budget_line_id"].as<long long>())},
             {"used", r["used"].as<int>()},
             {"next_no", r["used"].as<int>() + 1},
-            {"per_amount", round2(total / count)},
+            {"billed", billed},
+            {"per_amount", per},
         });
     }
     return out;
@@ -285,7 +294,7 @@ json Invoice::get(long long invoiceId) {
     auto lines = db_->query(R"SQL(
         SELECT l.id, l.category, c.label AS category_label, l.description, l.quantity, l.rate, l.amount,
                l.plan_id, l.installment_no, l.sort_order, COALESCE(l.budget_line_id, p.budget_line_id) AS budget_line_id,
-               p.installment_count, p.total_amount AS plan_total, p.show_total,
+               p.installment_count, COALESCE(l.plan_total_printed, p.total_amount) AS plan_total, p.show_total,
                (SELECT COUNT(*) FROM ref_fee_payments rp WHERE rp.invoice_line_id = l.id) AS ref_games,
                -- Which sections a referees line pays for (mig 1138): its games'
                -- policies — on this line or any payment of the same plan — plus
@@ -834,8 +843,8 @@ long long Invoice::createNumbered(long long issuerId, int year, int number, cons
     int sort = 2;
     for (const auto& p : openPlans(issuerId, year, number)) {
         const int k = p["next_no"].get<int>(), count = p["installment_count"].get<int>();
-        const double total = p["total_amount"].get<double>(), per = round2(total / count);
-        const double amt = (k == count) ? round2(total - per * (count - 1)) : per;   // last one absorbs rounding
+        const double total = p["total_amount"].get<double>(), per = p["per_amount"].get<double>();
+        const double amt = (k == count) ? round2(total - p["billed"].get<double>()) : per;   // last one = what is left (absorbs rounding)
         db_->query(
             "INSERT INTO invoice_lines (invoice_id, category, description, quantity, rate, amount, plan_id, installment_no, sort_order, budget_line_id) "
             "VALUES ($1::int, $2, $3, 1, $4::numeric, $4::numeric, $5::int, $6::int, $7::int, NULLIF($8,'')::int)",
