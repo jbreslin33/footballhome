@@ -209,6 +209,20 @@ void Brain::think(const World& world) const {
         }
     }
     think_tick_ = now;
+    {   // Law 8.1 (mig 5381): the ends changed at half-time — each side's shape turns with its attack (base.y is world
+        // y as the side attacks, mirrored for the side attacking -x), and every spell, mark and run is let go, as at the
+        // start of the match. Ends kept (the harness): nothing changes.
+        FH_BEHAVIOUR(shape_follows_the_ends);
+        bool turned = false;
+        for (std::uint8_t t = 0; t < 2; ++t) {
+            const int a = world.attackSign(t);
+            if (a == spec_attack_[t]) continue;
+            for (auto& p : spec_[t].positions) p.base.y = -p.base.y;
+            spec_attack_[t] = a;
+            turned = true;
+        }
+        if (turned) { block_.reset(); poss_.reset(); }
+    }
     for (auto& a : teams_) {
         const TeamCtx c{world, setup_.team_of_slot, phase_params_, now};
         a.machine.update(a, c);
@@ -227,7 +241,7 @@ void Brain::think(const World& world) const {
             const auto& bo = world.ball().owner;
             const std::uint8_t has = bo ? setup_.team_of_slot[*bo] : (world.restartTeam() != 0xFF ? world.restartTeam() : world.lastTouchTeam());
             std::vector<Vec2> place(world.playerCount());
-            Fixed64 sg_t = t == 0 ? Fixed64::one() : -Fixed64::one();
+            Fixed64 sg_t = world.attackDir(t);
             for (std::uint8_t s = 0; s < world.playerCount() && s < 32; ++s) {
                 if (setup_.team_of_slot[s] != t || world.isKeeper(s)) continue;
                 const PlayerView v = viewOf(s, world);
@@ -373,7 +387,7 @@ void Brain::think(const World& world) const {
             ms.behind = (world.player(s).pos.x - spot.x) * v.sg >= trainer_recover_m_;
         }
         ms.cover = block_.deepCb(t) == static_cast<int>(s);
-        ms.sg = t == 0 ? Fixed64::one() : -Fixed64::one();
+        ms.sg = world.attackDir(t);
         ms.ball = Vec2{bpos.x, bpos.y};
         ms.d_ball = dball[s];
         ms.ball_rank = 1;
@@ -446,7 +460,7 @@ PlayerView Brain::viewOf(SlotIndex slot, const World& world) const {
     PlayerView v;
     v.slot = slot;
     v.team = team;
-    v.sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    v.sg = world.attackDir(team);
     v.role = roleOfSlot(mine.role, mine.number);
     v.role_ours = v.role;
     v.keeper = world.isKeeper(slot);
@@ -512,7 +526,7 @@ Act Brain::actOf(SlotIndex slot, const World& world, const Orders& o) const {
     if (st == DefendingBlock::markMan()) return Act::Mark;
     if (st != DefendingBlock::holdBlockSpot()) return Act::None;
     const std::uint8_t team = setup_.team_of_slot[slot];
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     if (trainer_recover_m_.raw > 0 && (world.player(slot).pos.x - o.target.x) * sg >= trainer_recover_m_) return Act::BlockRecover;
     if (block_.deepCb(team) == static_cast<int>(slot)) return Act::BlockCover;
     if (block_.machines().of(slot, concepts::MachineId::PressingDistance).state == concepts::pdist::Stepping)   // off his spot for his man
@@ -618,7 +632,7 @@ bool Brain::takeRestart(SlotIndex slot, const World& world, Orders& out) const {
         actAs(Possession::onBall(), slot, world, out);
         const std::uint64_t waited = world.tickCount() - world.ownedAtTick();
         if (out.action == Action::None && waited >= static_cast<std::uint64_t>(restart_play_.keeper_wait_ticks)) {
-            const Fixed64 sg = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
+            const Fixed64 sg = world.attackDir(setup_.team_of_slot[slot]);
             const Vec2 target{me.pos.x + sg * restart_play_.keeper_long_m, me.pos.y};
             out.move.move = seek(me.pos, target, Fixed64::fromFraction(1, 10));
             out.action = Action::LoftedKick;
@@ -650,7 +664,7 @@ bool Brain::takeRestart(SlotIndex slot, const World& world, Orders& out) const {
 bool Brain::playThrow(SlotIndex slot, const World& world, Orders& out) const {
     FH_BEHAVIOUR(throw_in_to_free_man);
     const std::uint8_t team = setup_.team_of_slot[slot];
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Vec2 from{world.restartSpot().x, world.restartSpot().y};
     const Vec2 infield{Fixed64::zero(), world.restartSpot().y.raw > 0 ? -Fixed64::one() : Fixed64::one()};
     out.move.face = infield;
@@ -705,7 +719,7 @@ bool Brain::playPenalty(SlotIndex slot, const World& world, Orders& out) const {
     FH_BEHAVIOUR(penalty_kick);
     const auto& me = world.player(slot);
     const std::uint8_t team = setup_.team_of_slot[slot];
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     out.move.face = Vec2{sg, Fixed64::zero()};
     out.why = Why::Shoot;
     if (world.tickCount() - world.ownedAtTick() < static_cast<std::uint64_t>(restart_play_.corner_look_ticks))
@@ -785,7 +799,7 @@ bool Brain::playFreeKick(SlotIndex slot, const World& world, Orders& out) const 
     FH_BEHAVIOUR(fk_into_box);
     if (!world.freeKickSpell(slot)) return false;
     const auto& me = world.player(slot);
-    const Fixed64 end = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();   // the end he attacks
+    const Fixed64 end = world.attackDir(setup_.team_of_slot[slot]);   // the end he attacks
     if (!fkIntoBox(world)) return false;
     out.why = Why::TakeRestart;
     return boxDelivery(slot, world, out, end, Vec2{me.pos.x, me.pos.y});
@@ -797,7 +811,7 @@ bool Brain::fkIntoBox(const World& world) const {
     const std::uint8_t team = world.restartTeam() != 0xFF ? world.restartTeam() : world.lastTouchTeam();
     if (team > 1) return false;
     const Vec3& sp = world.restartSpot();
-    const Fixed64 end = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 end = world.attackDir(team);
     const Fixed64 d = half_x_ - sp.x * end;
     const int a = d < Fixed64::fromInt(25) ? 0 : d < Fixed64::fromInt(35) ? 1 : d < half_x_ ? 2 : 3;   // 35 m to halfway
     const int w = math::fx_abs(sp.y) >= world.pitch().penaltyAreaHalfWidth() ? 1 : 0;
@@ -823,7 +837,7 @@ bool Brain::setPieceShape(SlotIndex slot, const World& world, Orders& out) const
     const core::MatchEventType k = world.restartKind();
     const bool corner = k == core::MatchEventType::Corner;
     const Vec3& sp = world.restartSpot();
-    const Fixed64 end = rt == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 end = world.attackDir(rt);
     const Fixed64 d = half_x_ - sp.x * end;
     const bool fk = (k == core::MatchEventType::FreeKick || k == core::MatchEventType::Offside) && d >= Fixed64::fromInt(18) &&
                     d < half_x_ &&
@@ -846,7 +860,7 @@ bool Brain::setPieceShape(SlotIndex slot, const World& world, Orders& out) const
 void Brain::buildSetPieceShape(const World& world, std::uint8_t rt, int taker, bool corner, Fixed64 d) const {
     for (auto& h : sps_.has) h = 0;
     const Vec3& sp = world.restartSpot();
-    const Fixed64 end = rt == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 end = world.attackDir(rt);
     const Fixed64 ys = sp.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();   // the ball's side
     auto pt = [&](int depth_dm, int y_dm) { return Vec2{end * (half_x_ - Fixed64::fromFraction(depth_dm, 10)), ys * Fixed64::fromFraction(y_dm, 10)}; };
     auto take = [&](Vec2 at, bool attackers) {   // the nearest free outfielder of that side
@@ -955,7 +969,7 @@ void Brain::keepLawDistance(SlotIndex slot, const World& world, Orders& o) const
         FH_BEHAVIOUR(law_kickoff_own_half);
         // Law 8.1: in his own half (team 0 defends -x); the side not kicking off also outside the circle's 9.15 m.
         // The man who takes it (restartTaker, as at every restart) walks onto the ball; the rest stand a stride clear.
-        const Fixed64 own = team == 0 ? -Fixed64::one() : Fixed64::one();
+        const Fixed64 own = -world.attackDir(team);
         if (team == rt && restartTaker(world, rt) == slot) {   // the taker walks onto the ball on the centre mark
             const Vec2 c{sp.x, sp.y};
             o.move.move = seek(me.pos, c, Fixed64::zero());
@@ -1183,7 +1197,7 @@ void Brain::capAcross(SlotIndex slot, const World& world, Orders& o) const {
     const Fixed64 lim = shape_max_ / top;
     if (o.move.move.y > lim) o.move.move.y = lim;
     else if (o.move.move.y < -lim) o.move.move.y = -lim;
-    const Fixed64 sg = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(setup_.team_of_slot[slot]);
     const Fixed64 fwd = o.move.move.x * sg;
     // G5.94 (§8.195): a run at their line goes at a run's pace; the shape's shift keeps shape_max.
     Fixed64 flim = lim;
@@ -1206,7 +1220,7 @@ void Brain::stayOnside(SlotIndex slot, const World& world, Orders& o) const {
     if (onside_m_.raw <= 0 || (o.why != Why::Hold && o.why != Why::AttackBox) || world.isKeeper(slot)) return;
     if (!ourBall(slot, world) || (world.ball().owner && *world.ball().owner == slot)) return;
     const std::uint8_t team = setup_.team_of_slot[slot];
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Fixed64 lim = Possession::offsideLine(team, world, setup_.team_of_slot) - onside_m_;
     if (o.target.x * sg <= lim) return;
     o.target.x = lim * sg;
@@ -1233,7 +1247,7 @@ bool Brain::lineRun(SlotIndex slot, const World& world, const Orders& o) const {
     const std::uint8_t team = setup_.team_of_slot[slot];
     const bool ours = b.owner ? setup_.team_of_slot[*b.owner] == team : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team);
     if (!ours || world.restartTeam() != 0xFF || world.outStage() != 0) return false;
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Fixed64 line = Possession::offsideLine(team, world, setup_.team_of_slot);
     const Fixed64 gap = line - world.player(slot).pos.x * sg, tgap = line - o.target.x * sg;
     return gap < run_zone_ && tgap < run_tgap_ && (o.target.x - world.player(slot).pos.x) * sg > Fixed64::one();
@@ -1246,7 +1260,7 @@ bool Brain::inDanger(SlotIndex slot, const World& world) const {
     const auto& b = world.ball();
     const std::uint8_t team = setup_.team_of_slot[slot];
     const bool theirs = b.owner ? setup_.team_of_slot[*b.owner] != team : world.lastTouchTeam() != team;
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     return theirs && b.pos.x * sg + half_x_ < shape_danger_;
 }
 
@@ -1261,7 +1275,7 @@ void Brain::intoTheLane(SlotIndex slot, const World& world, Orders& o) const {
     if (!b.owner || world.restartTeam() != 0xFF || world.outStage() != 0 || world.isKeeper(slot)) return;
     const std::uint8_t team = setup_.team_of_slot[slot];
     if (setup_.team_of_slot[*b.owner] == team) return;
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Vec2 g{-sg * half_x_, Fixed64::zero()};   // our goal centre
     const Vec2 bp{b.pos.x, b.pos.y};
     const Vec2 d{g.x - bp.x, g.y - bp.y};
@@ -1290,7 +1304,7 @@ void Brain::stayUpDecide(SlotIndex s, const World& world, std::uint64_t now) con
     const Fixed64 share = block_.params().stay_up[static_cast<int>(roleOf(s))];
     if (share.raw <= 0) return;
     const auto& me = world.player(s).pos;
-    const Fixed64 sg = t == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(t);
     if ((me.x - world.ball().pos.x) * sg <= Fixed64::zero()) return;   // not ahead of the ball
     FH_BEHAVIOUR(recover_stay_up_decide);
     const Fixed64 u = (core::detNoise(match_seed_, now, s, 142) + Fixed64::one()) * Fixed64::fromFraction(1, 2);
@@ -1300,7 +1314,7 @@ void Brain::stayUpDecide(SlotIndex s, const World& world, std::uint64_t now) con
 void Brain::stayUpEnd(SlotIndex s, const World& world) const {
     Vec2 spot{};
     if (!block_.stayingUp(s, 0, spot)) return;
-    const Fixed64 sg = setup_.team_of_slot[s] == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(setup_.team_of_slot[s]);
     if ((world.player(s).pos.x - world.ball().pos.x) * sg <= Fixed64::zero()) block_.clearStayUp(s);   // the ball is level with him
 }
 
@@ -1395,7 +1409,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
             // there (back 5+ m/s 17.5% inside it, real 9.2; further out 1.1, real
             // 2.8 — DFL, benchmarks_tracking_recover.py). No row = off.
             FH_BEHAVIOUR(block_recover);
-            const Fixed64 sgn = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
+            const Fixed64 sgn = world.attackDir(setup_.team_of_slot[slot]);
             if (!ours && tau_back_.raw > 0 && d.x * sgn < -Fixed64::one()) tau = tau_back_;
             if (ours && lineRun(slot, world, o) && run_tau_.raw > 0) tau = run_tau_;   // G5.94: a run closes, it doesn't ease
         }
@@ -1425,7 +1439,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
         const std::uint8_t team = setup_.team_of_slot[slot];
         const bool ours = byRead(slot, b.owner ? setup_.team_of_slot[*b.owner] == team
                                               : (world.restartTeam() == 0xFF && world.lastTouchTeam() == team));
-        const Fixed64 sgw = team == 0 ? Fixed64::one() : -Fixed64::one();
+        const Fixed64 sgw = world.attackDir(team);
         // G5.138 (§8.242): real men walk more the further they are from the ball (DFL: walking 26% of
         // frames within 10 m of the man on it, 42% beyond 30 m; 4+ m/s 22% → 8.5%). Walking everywhere,
         // our receivers took it under 2 m/s 71% of the time (real 45) and the side passed short and safe.
@@ -1454,7 +1468,7 @@ void Brain::brakeToArrive(SlotIndex slot, const World& world, Orders& o, Vec2 le
     if (leading && o.why == Why::Hold && poss_.onLine(setup_.team_of_slot[slot], slot) &&
         poss_.params().front_close.raw > 0 && v_ok > poss_.params().front_close) {
         FH_BEHAVIOUR(poss_front_close_cap);
-        const Fixed64 sgf = setup_.team_of_slot[slot] == 0 ? Fixed64::one() : -Fixed64::one();
+        const Fixed64 sgf = world.attackDir(setup_.team_of_slot[slot]);
         if (world.ball().vel.x * sgf < poss_.params().run_ball_fwd) v_ok = poss_.params().front_close;
     }
     if (leading && o.why == Why::MeetPass) {   // G5.58: with the ball, closing on top

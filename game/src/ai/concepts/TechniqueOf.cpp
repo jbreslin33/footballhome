@@ -18,7 +18,7 @@ const char* const kTechniqueCodes[] = {
 };
 const int kTechniqueCodeCount = static_cast<int>(sizeof(kTechniqueCodes) / sizeof(kTechniqueCodes[0]));
 
-TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, int team, Fixed64 half_x) {
+TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, Fixed64 attack_dir, Fixed64 half_x) {
     TechniqueTags t;
     switch (r.done) {
         case Done::Throw: t.primary = "throw-in"; return t;
@@ -34,7 +34,7 @@ TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, int team, Fixed6
         case Done::Kick: break;
     }
     if (r.done != Done::Kick) { if (r.duel) t.second = "def-aerial-duel"; return t; }
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = attack_dir;   // +1 he attacks +x (World::attackDir)
     const Fixed64 dx = half_x - r.from.x * sg, dy = math::fx_abs(r.from.y);
     const Fixed64 to_goal = math::length(math::Vec2{dx, dy});
     if (r.restart == MatchEventType::Corner) { t.primary = "restart-corner"; return t; }

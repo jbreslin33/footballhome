@@ -2,7 +2,7 @@
 //
 // The Laws of the Game as the engine holds them (migs 5370 / 5374 / 5375 / 5378 / 5380):
 // Law 1 core::Pitch, Law 2 core::MatchBall, Law 3.1 core::TeamSize, Law 7
-// core::MatchDuration and the World's clock (7.4), Law 8.1 the kick-off signal. With no DB
+// core::MatchDuration and the World's clock (7.4), Law 8.1 the kick-off signal and the change of ends. With no DB
 // rows each falls back to the Law's own numbers; with rows it takes them.
 
 #include "test_harness.hpp"
@@ -106,6 +106,40 @@ FH_TEST(law8_kickoff_waits_for_the_signal) {
     w.tick();
     FH_EXPECT(w.ball().owner.has_value());
     FH_EXPECT_EQ(*w.ball().owner, 0);
+}
+
+// Law 8.1 (mig 5381): at half-time the teams change ends — the attack signs flip, every man comes back out at the
+// other end where he stood (turned about the centre mark), and the next match starts with home attacking +x again.
+FH_TEST(law8_teams_change_ends_at_half_time) {
+    const std::uint32_t half = 30;
+    World w{2, Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), half};
+    const Vec2 e{Fixed64::one(), Fixed64::zero()};
+    w.setTeam(0, 0); w.placePlayer(0, Vec3{-Fixed64::fromInt(20), Fixed64::fromInt(10), Fixed64::zero()}, e);
+    w.setTeam(1, 1); w.placePlayer(1, Vec3{Fixed64::fromInt(30), -Fixed64::fromInt(5), Fixed64::zero()}, -e);
+    w.giveBall(0);
+    FH_EXPECT_EQ(w.attackSign(0), 1);
+    FH_EXPECT_EQ(w.attackSign(1), -1);
+    FH_EXPECT_EQ(w.defenderOfEnd(1), 1);
+    FH_EXPECT_EQ(w.ownGoalX(0).raw, (-Fixed64::fromFraction(105, 2)).raw);
+    while (w.period() == 1) w.tick();
+    FH_EXPECT_EQ(w.attackSign(0), -1);
+    FH_EXPECT_EQ(w.attackSign(1), 1);
+    FH_EXPECT_EQ(w.defenderOfEnd(1), 0);
+    FH_EXPECT_EQ(w.attackerOfEnd(1), 1);
+    FH_EXPECT_EQ(w.ownGoalX(0).raw, Fixed64::fromFraction(105, 2).raw);
+    FH_EXPECT(w.player(0).pos.x.raw > 0);   // home now in the +x half, its own
+    FH_EXPECT(w.player(1).pos.x.raw < 0);
+    FH_EXPECT(w.player(0).face.x.raw < 0);  // facing the goal it attacks
+    while (w.period() == 2) w.tick();       // full time: the next match
+    FH_EXPECT_EQ(w.attackSign(0), 1);
+}
+
+FH_TEST(law8_ends_kept_when_asked) {   // the measuring harness (GAME_CHANGE_ENDS unset)
+    World w{2, Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), 30};
+    w.setChangeEnds(false);
+    w.giveBall(0);
+    while (w.period() == 1) w.tick();
+    FH_EXPECT_EQ(w.attackSign(0), 1);
 }
 
 FH_TEST_MAIN()

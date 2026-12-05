@@ -99,11 +99,9 @@ void TeachingServer::solve() {
     if (number != cur_->ball_with)
         if (const PlanState* nx = plan_.next(cur_, number)) cur_ = nx;   // no step drawn: the jobs stand
 
-    // Which way we attack: off our keeper's end (the ends swap at half time).
-    double sg = us_ == 0 ? 1.0 : -1.0;
-    for (std::uint8_t i = 0; i < n; ++i)
-        if (teamOf(i) == us_ && world_.isKeeper(i)) { sg = world_.player(i).pos.x.toDouble() < 0 ? 1.0 : -1.0; break; }
-    attack_plus_ = sg > 0;
+    // Which way we attack (Law 8.1: the World changes ends at half-time).
+    attack_plus_ = world_.attackSign(us_) > 0;
+    const double sg = attack_plus_ ? 1.0 : -1.0;
     const double hx = world_.pitchHalfX().toDouble(), hy = world_.pitchHalfY().toDouble();
     // The plan pitch (TacticGeometry.hpp): 0-100 from our view, y 0 = our goal line.
     const auto toPlan = [&](const math::Vec3& p) {

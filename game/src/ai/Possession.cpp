@@ -1203,7 +1203,7 @@ void Possession::assignRunners(std::uint8_t team, const core::World& world, cons
     if (params_.box_restart_keep && world.restartTeam() == team) return;
     if (params_.box_restart_keep && world.outStage() != 0 && world.restartTeam() == 0xFF && world.lastTouchTeam() != team) return;
     if (!ours || world.restartTeam() != 0xFF || world.outStage() != 0) { clear(); return; }
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     // G5.60 (§8.161): with our pass on its way, the zone it is going to — the man it is
     // played to — so the runs start as it is played, not as it lands (the ball stays
     // in 18-35 wide 1.5 s; runners drawn on arrival were 11-13 m from their spots).
@@ -1313,7 +1313,7 @@ void Possession::assignChannel(std::uint8_t team, const core::World& world, cons
     const Fixed64 u = (core::detNoise(match_seed, params_.box_spell_roll ? won_[team & 1] + (world.tickCount() - won_[team & 1]) / 90 * 90 : world.tickCount(), team, 69) + Fixed64::one()) * Fixed64::fromFraction(1, 2);   // G5.61
     if (u < frac) ++n;
     if (n <= 0) return;
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Fixed64 side = b.pos.y.raw >= 0 ? Fixed64::one() : -Fixed64::one();
     const Vec2 spot{sg * (world.pitchHalfX() - params_.chan_depth[z]), side * params_.chan_ay[z]};
     int per_role[kRoleCount] = {};
@@ -1338,7 +1338,7 @@ void Possession::assignChannel(std::uint8_t team, const core::World& world, cons
 }
 
 Fixed64 Possession::offsideLine(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot) {
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     Fixed64 a{}, b{}; bool ha = false, hb = false;
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
         if (team_of_slot[j] == team) continue;
@@ -1354,7 +1354,7 @@ Fixed64 Possession::offsideLine(std::uint8_t team, const core::World& world, con
 }
 
 Fixed64 Possession::offsideLineVelX(std::uint8_t team, const core::World& world, const std::vector<std::uint8_t>& team_of_slot) {
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     Fixed64 a{}, b{}; bool ha = false, hb = false; std::uint8_t ja = 0xFF, jb = 0xFF;
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
         if (team_of_slot[j] == team) continue;
@@ -1377,7 +1377,7 @@ void Possession::assignRuns(std::uint8_t team, const core::World& world, const s
     const std::uint64_t now = world.tickCount();
     const bool ours = b.owner ? team_of_slot[*b.owner] == team : world.lastTouchTeam() == team;
     const bool live = ours && world.restartTeam() == 0xFF && world.outStage() == 0;
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const Fixed64 line = live ? offsideLine(team, world, team_of_slot) : Fixed64::zero();
     // Real runs counted here are the ones with the ball NOT going forward (under
     // 2 m/s at their goal): the ones with it are the shape moving with the ball,
@@ -1426,7 +1426,7 @@ void Possession::assignFront(std::uint8_t team, const core::World& world, const 
     std::uint8_t* f = front_[team & 1];
     std::uint64_t* at = front_at_[team & 1];
     if (!ours || world.restartTeam() != 0xFF || world.outStage() != 0) { f[0] = f[1] = 0xFF; return; }
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     // Our most advanced outfielders in Support: not on the ball, not the pass's
     // man, not running into the box or onto the line.
     auto ok = [&](std::uint8_t j) {

@@ -403,8 +403,16 @@
     return envelope(FrameType.PLAYER_INTENT, p);
   }
 
+  // Law 8.1 (mig 5381): which way a side attacks — +1 toward +x. Home attacks +x in the first half; the teams change
+  // ends at half-time (the server's World::changeEnds), so in the second half (snapshot period 2) it is the other way.
+  function attackSign(team, period) {
+    const s = team === 0 ? 1 : -1;
+    return period === 2 ? -s : s;
+  }
+
   window.GameWire = {
     FrameType,
+    attackSign,
     encodeReloadRosters,
     encodeNewMatch,
     decodeTeams,

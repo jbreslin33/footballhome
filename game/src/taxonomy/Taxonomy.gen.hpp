@@ -744,7 +744,7 @@ inline constexpr Ref defensive_rhythm{16, "defensive-rhythm"};   // Defensive rh
 inline constexpr int kCount = 16;
 }  // namespace style_axis
 
-// Engine behaviours (game_engine_behaviours) — 253. FH_BEHAVIOUR(<code>) marks where each one happens.
+// Engine behaviours (game_engine_behaviours) — 255. FH_BEHAVIOUR(<code>) marks where each one happens.
 enum class Beh : std::uint16_t {
     block_cover,
     block_forward_offset_per_spell,
@@ -811,6 +811,7 @@ enum class Beh : std::uint16_t {
     keeper_reaction_hold,
     keeper_set_position,
     keeper_sets_under_the_drop,
+    law_change_ends,
     law_distance_at_restart,
     law_dropped_ball_keeper,
     law_dropped_ball_receiver,
@@ -984,6 +985,7 @@ enum class Beh : std::uint16_t {
     restart_shape_hold,
     restart_taker,
     restart_walk_to_spot,
+    shape_follows_the_ends,
     shape_moves_with_our_ball,
     shape_pace_by_read,
     shape_pace_caps_by_direction,
@@ -1000,7 +1002,7 @@ enum class Beh : std::uint16_t {
     throw_in_to_free_man,
     wingback_ball_side_goes_far_tucks,
 };
-inline constexpr int kBehCount = 253;
+inline constexpr int kBehCount = 255;
 // standing: concept = a catalogue concept names it · unnamed = real football, no row yet · fudge = debt
 struct BehInfo { const char* code; std::int16_t concept_id; const char* concept_code; const char* standing; };
 inline constexpr BehInfo kBeh[kBehCount] = {
@@ -1069,6 +1071,7 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"keeper_reaction_hold", -1, "", "unnamed"},
     {"keeper_set_position", 73, "narrow-angle", "concept"},
     {"keeper_sets_under_the_drop", 75, "command-box", "concept"},
+    {"law_change_ends", -1, "", "unnamed"},
     {"law_distance_at_restart", -1, "", "unnamed"},
     {"law_dropped_ball_keeper", -1, "", "unnamed"},
     {"law_dropped_ball_receiver", -1, "", "unnamed"},
@@ -1242,6 +1245,7 @@ inline constexpr BehInfo kBeh[kBehCount] = {
     {"restart_shape_hold", -1, "", "unnamed"},
     {"restart_taker", -1, "", "unnamed"},
     {"restart_walk_to_spot", -1, "", "unnamed"},
+    {"shape_follows_the_ends", -1, "", "unnamed"},
     {"shape_moves_with_our_ball", -1, "", "unnamed"},
     {"shape_pace_by_read", -1, "", "unnamed"},
     {"shape_pace_caps_by_direction", -1, "", "fudge"},

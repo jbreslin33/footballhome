@@ -104,8 +104,8 @@
     paintStates(true);
   }
   // His plan ON the pitch (owner 11/28): his team's line of engagement and defensive line across it, and a dashed
-  // link to the man/men his plan names (their shirt numbers → their slots). Team 0 attacks +x; lines are metres from
-  // the goal his team attacks.
+  // link to the man/men his plan names (their shirt numbers → their slots). Lines are metres from the goal his team
+  // attacks (GameWire.attackSign: the ends change at half-time).
   function paintPlanOverlay() {
     if (!renderer.setPlan) return;
     if (!statesShown || statesSlot === null) { renderer.setPlan(null); return; }
@@ -114,7 +114,7 @@
     const me = rows.find((x) => x.ord === (team ? statesSlot - half : statesSlot)) || rows[0];
     if (!me) { renderer.setPlan(null); return; }
     const hx = (hello && hello.pitchHalfX) || 52.5;
-    const at = (d) => (team === 0 ? hx - d : -hx + d);
+    const at = (d) => (GameWire.attackSign(team, matchPeriod) > 0 ? hx - d : -hx + d);
     const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? '');
     const lines = [];
     if (me.engage_m > 0) lines.push({ x: at(me.engage_m), color: '#ffcc00', label: fill(stSay('hud_line_engage'), { m: Math.round(me.engage_m) }) });
@@ -270,8 +270,9 @@
     const plan = really.code;
     let planText = P(really.code);
     if (really.code === 'pressure' && me && me.engage_m > 0 && ball) {
-      const line = team === 0 ? hx - me.engage_m : -hx + me.engage_m;
-      if (team === 0 ? ball.x < line : ball.x > line) planText = stSay('hud_plan_hold');   // contain (mig 5095), still pressure
+      const up = GameWire.attackSign(team, matchPeriod) > 0;
+      const line = up ? hx - me.engage_m : -hx + me.engage_m;
+      if (up ? ball.x < line : ball.x > line) planText = stSay('hud_plan_hold');   // contain (mig 5095), still pressure
     }
     if (really.code === 'balance' && me && me.man) planText = (stSay('hud_plan_men') || '{p} {men}').replace('{p}', P('balance')).replace('{men}', me.man);
     const rowG = (k, v, hi) => `<div style="display:flex;gap:6px;line-height:13px;margin:1px 0 3px;"><span style="flex:0 0 34%;opacity:.8;">${esc(k)}</span>`
@@ -487,6 +488,7 @@
   // it should stay with that player unless i change … menu should allow drop down to pick"). Bottom left,
   // on by default: a player list (remembered on this device; the menu's Watch list picks him too), then his
   // every machine in fixed rows. 🧠 folds it to the header (remembered). ──
+  let matchPeriod = 1;   // the snapshot's period (Law 8.1: which end each side attacks, GameWire.attackSign)
   let statesSlot = null;   // every launch follows the home side's 9 (owner 11/28); a pick holds for the visit
   const statesPanel = document.createElement('div');
   statesPanel.className = 'game-only';
@@ -559,7 +561,7 @@
     stBody.innerHTML = '';   // the middle stays clear: only the picker
     paintPlanOverlay();
     const half = Math.floor(((hello && hello.slotCount) || roster.length || 22) / 2);
-    const ownLeft = statesSlot < half;   // his team's goal: team 0 defends the left (−x), team 1 the right
+    const ownLeft = GameWire.attackSign(statesSlot < half ? 0 : 1, matchPeriod) > 0;   // his team's goal on the left (−x) as the broadcast sees it (ends change at half-time)
     // mig 5120: WHAT HE SEES first — the situation he perceives — then what he does about it
     const sees = sec.sees ? `<div style="margin:2px 0 6px;padding:4px 6px 5px;border-radius:8px;border:1px solid rgba(255,214,0,.55);background:rgba(255,214,0,.07);">`
       + head(stSay('hud_sees')) + sec.sees + `</div>` : '';
@@ -855,6 +857,7 @@
     },
     onSnapshot(s) {
       renderer.pushSnapshot(s);
+      if (s.match) matchPeriod = s.match.period;
       if (s.match && boardEl) {
         const m = s.match;
         const mm = String(Math.floor(m.clockSec / 60)).padStart(2, '0');

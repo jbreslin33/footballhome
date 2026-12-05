@@ -522,6 +522,7 @@
           // G5.112: his kick's kind (bits 6-7: 0 short pass, 1 ground kick, 2 lofted, 3 shot).
           f.kick(lead, power, undefined, pf ? ((pf.flags & 32) ? 1 : 0) : undefined, pf ? (pf.flags >> 6) & 3 : undefined);
         }
+        const period = a.snap.match ? a.snap.match.period : 1;   // Law 8.1: the ends change at half-time
         // Ball first: every figure looks at it.
         if (this.ballMesh && a.snap.ball && b.snap.ball) {
           const ba = a.snap.ball, bb = b.snap.ball;
@@ -582,10 +583,10 @@
                          hasBall: owner === i, me: { x, y }, feet });
           if (owner === i) {
             this.carrierSlot = i;
-            this.lastOwnerPos = { x, y, team: i < this.halfN ? 0 : 1, yaw: f.yaw };
+            this.lastOwnerPos = { x, y, team: i < this.halfN ? 0 : 1, ax: GameWire.attackSign(i < this.halfN ? 0 : 1, period), yaw: f.yaw };
           }
           if (i === this.watchSlot) {
-            watch = { x, y, team: i < this.halfN ? 0 : 1, yaw: f.yaw };
+            watch = { x, y, team: i < this.halfN ? 0 : 1, ax: GameWire.attackSign(i < this.halfN ? 0 : 1, period), yaw: f.yaw };
             if (this.watchRing) {
               this.watchRing.position.x = x;
               this.watchRing.position.z = y;
@@ -593,7 +594,7 @@
           }
           if (i === this.monitorSlot && this.monitor) { this.monitor.position.x = x; this.monitor.position.z = y; }
           if (i === this.activeSlot) {
-            me = { x, y, team: i < this.halfN ? 0 : 1, yaw: f.yaw };
+            me = { x, y, team: i < this.halfN ? 0 : 1, ax: GameWire.attackSign(i < this.halfN ? 0 : 1, period), yaw: f.yaw };
             this.ring.position.x = x;
             this.ring.position.z = y;
           }

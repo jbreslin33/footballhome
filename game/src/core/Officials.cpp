@@ -76,7 +76,7 @@ Vec2 Officials::spotFor(int i, const World& w, Vec2* line_vel) const {
         // goal the attack comes from.
         std::uint8_t team = w.lastTouchTeam();
         if (b.owner) team = w.player(*b.owner).team;
-        const Fixed64 asg = team == 0 ? Fixed64::one() : -Fixed64::one();
+        const Fixed64 asg = w.attackDir(team);
         Fixed64 x = b.pos.x - asg * behind_;
         if (x > hx) x = hx;
         if (x < -hx) x = -hx;
@@ -94,7 +94,7 @@ Vec2 Officials::spotFor(int i, const World& w, Vec2* line_vel) const {
     // positioning slack BEYOND the line (Oudejans's "mostly beyond" is a
     // share, not a distance): mean +2 m, a third of kicks 3 m+.
     const Fixed64 s = i == 1 ? Fixed64::one() : -Fixed64::one();
-    const std::uint8_t defending = i == 1 ? 1 : 0;   // team 0 defends −x
+    const std::uint8_t defending = w.defenderOfEnd(i == 1 ? 1 : -1);   // the side defending his half (they change ends, he does not)
     const Fixed64 lag = byRating(ratings_[i].positioning, lag_[0], lag_[1], lag_[2]);
     Fixed64 d1 = Fixed64::fromInt(-1000), d2 = d1, v1{}, v2{};
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
@@ -180,7 +180,7 @@ std::uint32_t Officials::offsidePositionTruth(const World& w, std::uint8_t kicke
     // Law 11.1, exactly (the World's G4.8 rule): second-last opponent (the
     // keeper counts), the ball and the halfway line.
     const std::uint8_t kt = w.player(kicker).team;
-    const Fixed64 os = kt == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 os = w.attackDir(kt);
     Fixed64 d1 = Fixed64::fromInt(-1000), d2 = d1;
     for (std::uint8_t j = 0; j < w.playerCount(); ++j) {
         if (w.player(j).team == kt) continue;
@@ -211,8 +211,8 @@ OffsideCall Officials::judgeOffsidePosition(const World& w, std::uint8_t kicker)
     OffsideCall c;
     c.truth = offsidePositionTruth(w, kicker);
     const std::uint8_t kt = w.player(kicker).team;
-    const Fixed64 os = kt == 0 ? Fixed64::one() : -Fixed64::one();
-    const int ar = kt == 0 ? 1 : 2;   // the half the attack goes into
+    const Fixed64 os = w.attackDir(kt);
+    const int ar = w.attackSign(kt) > 0 ? 1 : 2;   // the half the attack goes into
     c.assistant = ar;
     // The second-last defender (the man, not just his depth).
     int first = -1, second = -1;

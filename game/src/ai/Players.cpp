@@ -49,7 +49,7 @@ bool keeperClaims(std::uint8_t slot, const PlayerCtx& c) {
     const auto& fr = c.reads.flightRead(w);
     if (!fr.live || slot >= fr.tick.size() || fr.tick[slot] < 0) return false;
     const math::Vec2 at = fr.at[slot];
-    const Fixed64 sg = c.team.team == 0 ? Fixed64::one() : -Fixed64::one();   // +1 attacks +x: our goal at -x
+    const Fixed64 sg = w.attackDir(c.team.team);   // +1 attacks +x: our goal at -x
     if ((at.x * sg) > -(w.pitchHalfX() - w.pitch().penaltyAreaDepth()) || math::fx_abs(at.y) > w.pitch().penaltyAreaHalfWidth()) return false;
     const int theirs = fr.first[c.team.team ^ 1];
     return theirs < 0 || fr.tick[theirs] < 0 || fr.tick[slot] <= fr.tick[theirs] + P.keeper_claim_margin;

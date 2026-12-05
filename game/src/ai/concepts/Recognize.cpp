@@ -90,7 +90,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         if (first < 0) continue;
         layer[first] = 1;
         const V f = v2(w.player(static_cast<core::SlotIndex>(first)).pos);
-        const double sgt = tm == 0 ? 1.0 : -1.0;
+        const double sgt = w.attackSign(static_cast<std::uint8_t>(tm));
         for (int q = 0; q < n; ++q)
             if (team[q] == tm && q != first && !w.isKeeper(static_cast<core::SlotIndex>(q))) layer[q] = 4;   // until ranked
         for (const int sd : {1, -1, 2}) {
@@ -122,7 +122,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
             if (d < best) { best = d; really_p[tm] = q; }
         }
         if (really_p[tm] < 0) continue;
-        const double sgt = tm == 0 ? 1.0 : -1.0;
+        const double sgt = w.attackSign(static_cast<std::uint8_t>(tm));
         const V pm = v2(w.player(static_cast<core::SlotIndex>(really_p[tm])).pos);
         std::array<double, 2> cd{15.0, 15.0};
         for (int q = 0; q < n; ++q) {
@@ -138,7 +138,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         const auto s = static_cast<core::SlotIndex>(si);
         const auto& pl = w.player(s);
         const int t = team[si];
-        const double sg = t == 0 ? 1.0 : -1.0;               // +1 attacks +x
+        const double sg = w.attackSign(static_cast<std::uint8_t>(t));   // +1 attacks +x (Law 8.1: ends change)
         const V me = v2(pl.pos), vel = v2(pl.vel);
         const double fwd = vel.x * sg;                        // toward their goal
         const double depth = (me.x - bp.x) * sg;              // + = nearer their goal than the ball
@@ -154,7 +154,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
         //      closed: one is, or he faces his own goal. Everyone reads it, both sides.
         if (owner >= 0) {
             const auto& op = w.player(static_cast<core::SlotIndex>(owner));
-            const double osg = team[owner] == 0 ? 1.0 : -1.0;
+            const double osg = w.attackSign(static_cast<std::uint8_t>(team[owner]));
             const bool facing_own = op.face.x.toDouble() * osg < 0;
             set(s, gen::BallRead, press_on_owner <= 3.0 || facing_own ? gen::ball_read::Closed : gen::ball_read::Open,
                 static_cast<std::int16_t>(owner), tick);
@@ -390,7 +390,7 @@ void Recognizer::update(const core::World& w, const Brain& b, const std::vector<
                     // [49] the carrier's body: toward our goal / across / toward his own goal (none when the ball is loose)
                     if (owner >= 0 && team[owner] != t) {
                         const auto& op = w.player(static_cast<core::SlotIndex>(owner));
-                        const double osg = team[owner] == 0 ? 1.0 : -1.0;          // +1: he attacks +x (toward our goal)
+                        const double osg = w.attackSign(static_cast<std::uint8_t>(team[owner]));   // +1: he attacks +x (toward our goal)
                         const double fl = len(V{op.face.x.toDouble(), op.face.y.toDouble()});
                         const double fx = fl > 1e-6 ? op.face.x.toDouble() * osg / fl : 0;
                         sf = fx > 0.5 ? gen::sees_facing::OurGoal : fx < -0.5 ? gen::sees_facing::OwnGoal : gen::sees_facing::Across;

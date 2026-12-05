@@ -25,7 +25,7 @@ struct TechniqueTags {
 };
 
 // r: what he did; why: his orders' why that tick; team: his team (0 attacks +x); half_x: half the pitch length (m).
-TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, int team, math::Fixed64 half_x);
+TechniqueTags techniqueOf(const core::ActionRecord& r, Why why, math::Fixed64 attack_dir, math::Fixed64 half_x);   // attack_dir: World::attackDir of his side
 
 // Every code techniqueOf can return — the checker compares them with the taxonomy.
 extern const char* const kTechniqueCodes[];

@@ -337,6 +337,9 @@ int main(int argc, char** argv) {
         cfg.match_seed = seed0 + static_cast<std::uint64_t>(m);
         // §8.250: two halves with the referee's added time (Law 7), to full time; GAME_FLAT_CLOCK=1 = the old untimed run
         cfg.half_length_ticks = std::getenv("GAME_FLAT_CLOCK") ? 0u : static_cast<std::uint32_t>(ticks / 2);
+        // Law 8.1 (mig 5381): the ends kept here unless GAME_CHANGE_ENDS=1 — every statistic below reads "home attacks +x"
+        // (the field is symmetric: the same play); the live daemon changes them.
+        cfg.change_ends = std::getenv("GAME_CHANGE_ENDS") != nullptr;
         if (sides.size() >= 2) {
             const int n = static_cast<int>(sides.size()), rounds = n - 1, per = n / 2;
             const int r = (m / per) % rounds, g = m % per;
@@ -823,7 +826,7 @@ int main(int argc, char** argv) {
                 }
             }
             for (const auto& r : W.actionLog()) {   // R2: every executed action, named as its technique
-                const auto tg = ai::concepts::techniqueOf(r, s.lastOrders()[r.slot].why, W.player(r.slot).team, W.pitchHalfX());
+                const auto tg = ai::concepts::techniqueOf(r, s.lastOrders()[r.slot].why, W.attackDir(W.player(r.slot).team), W.pitchHalfX());
                 if (r.done == core::Done::Kick && tg.primary && r.slot < 32) last_tq[r.slot] = tg.primary;   // R3 check: his kick's technique, for its outcome
                 if (tg.primary) { ++S.tq_n[tg.primary]; if (r.done == core::Done::TackleWon || ((r.done == core::Done::Receive || r.done == core::Done::Intercept || r.done == core::Done::KeeperSave) && r.ok)) ++S.tq_ok[tg.primary]; }
                 if (tg.second) ++S.tq_n[tg.second];

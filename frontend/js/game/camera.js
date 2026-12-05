@@ -156,7 +156,7 @@
       this.user.pitch = Math.min(1.5, Math.max(0.04, this.user.pitch + dy * 0.004));
     }
 
-    // ctx: { ball:{x,y,z}, me:{x,y,team,yaw}|null, watch:{x,y,team,yaw}|null }
+    // ctx: { ball:{x,y,z}, me:{x,y,team,ax,yaw}|null, watch:{x,y,team,ax,yaw}|null } — ax: +1 his side attacks +x (GameWire.attackSign)
     update(dt, ctx) {
       const b = ctx.ball || { x: 0, y: 0, z: 0 };
       const w = ctx.watch;
@@ -189,7 +189,7 @@
         }
         case 'third':
           if (m) {
-            const ax = m.team === 0 ? 1 : -1;     // home attacks +x
+            const ax = m.ax;     // the way his side attacks (Law 8.1: ends change at half-time)
             tx = m.x + ax * 6; tz = m.y * 0.9; ty = 1;
             goal = { yaw: ax > 0 ? -Math.PI / 2 : Math.PI / 2, pitch: 0.3, dist: 17 * Z };
           } else {
@@ -199,7 +199,7 @@
         case 'first':
           if (m) {
             // Eye line, looking where he faces. Zoom = field of view.
-            const yaw = m.yaw !== undefined ? m.yaw : (m.team === 0 ? Math.PI / 2 : -Math.PI / 2);
+            const yaw = m.yaw !== undefined ? m.yaw : (m.ax > 0 ? Math.PI / 2 : -Math.PI / 2);
             this.cur.yaw += wrap(yaw + Math.PI - this.cur.yaw) * Math.min(1, dt * 5);
             const fx = -Math.sin(this.cur.yaw), fz = -Math.cos(this.cur.yaw);
             this.camera.position.set(m.x - fx * 0.15, 1.7, m.y - fz * 0.15);

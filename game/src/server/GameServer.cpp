@@ -238,6 +238,7 @@ void GameServer::startMatch() {
     brain_ = ai::Brain{ai::TeamSetup::splitHalves(cfg_.slot_count),
                        world_.pitchHalfX(), world_.pitchHalfY(),
                        form_home, form_away};
+    world_.setChangeEnds(cfg_.change_ends);   // Law 8.1 (mig 5381)
     world_.setLocomotion(core::Locomotion(cfg_.model_params));   // G4.51
     world_.setFootsteps(core::Footsteps(cfg_.model_params));     // G5.77
     world_.setBallFlight(core::BallFlight(cfg_.model_params));   // G4.87
@@ -841,7 +842,7 @@ std::uint16_t GameServer::techniqueScale(std::uint8_t slot, const ai::Orders& o)
     r.from = math::Vec2{me.pos.x, me.pos.y}; r.to = o.target;
     if (world_.heldRestart()) { r.restart = world_.restartKind(); if (r.restart == core::MatchEventType::ThrowIn) r.done = core::Done::Throw; }
     if (o.die) {   // past their second-last man (as World names it)
-        const math::Fixed64 sg = me.team == 0 ? math::Fixed64::one() : -math::Fixed64::one();
+        const math::Fixed64 sg = world_.attackDir(me.team);
         math::Fixed64 d1 = -math::Fixed64::fromInt(999), d2 = d1;
         for (std::uint8_t j = 0; j < world_.playerCount(); ++j) {
             if (world_.player(j).team == me.team) continue;
@@ -850,7 +851,7 @@ std::uint16_t GameServer::techniqueScale(std::uint8_t slot, const ai::Orders& o)
         }
         r.beyond_line = r.to.x * sg > d2;
     }
-    const auto tg = ai::concepts::techniqueOf(r, o.why, me.team, world_.pitchHalfX());
+    const auto tg = ai::concepts::techniqueOf(r, o.why, world_.attackDir(me.team), world_.pitchHalfX());
     if (!tg.primary) return 1000;
     std::string code = tg.primary;
     for (int depth = 0; depth < 6; ++depth) {
@@ -881,7 +882,7 @@ void GameServer::applyOrders(std::uint8_t slot, const ai::Orders& o) {
 void GameServer::practiceStart() {
     const std::uint8_t team = cfg_.goal_kick_team & 1;
     const Fixed64 gx = world_.pitchHalfX() - world_.pitch().goalAreaDepth();   // the goal area's front edge (Law 1)
-    world_.setDeadBall(core::MatchEventType::GoalKick, team, math::Vec3{team == 0 ? -gx : gx, Fixed64::zero(), Fixed64::zero()});
+    world_.setDeadBall(core::MatchEventType::GoalKick, team, math::Vec3{-world_.attackDir(team) * gx, Fixed64::zero(), Fixed64::zero()});
     last_orders_.assign(cfg_.slot_count, ai::Orders{});
     for (std::uint32_t t = 0; t < cfg_.practice_preroll_ticks; ++t) {
         const int taker = world_.restartTeam() == team ? brain_.restartTaker(world_, team) : -1;
@@ -987,7 +988,7 @@ void GameServer::tickOnce() {
             // corner, at the corner arc on the +x / -x end.
             signal_official_ = world_.lastOutCall().official;
             signal_until_tick_ = world_.tickCount() + kSignalTicks;
-            const bool plus = e.type == core::MatchEventType::ThrowIn ? e.team == 0
+            const bool plus = e.type == core::MatchEventType::ThrowIn ? world_.attackSign(e.team) > 0
                                                                      : world_.restartSpot().x.raw > 0;
             const std::uint8_t base = e.type == core::MatchEventType::ThrowIn ? 1
                                       : e.type == core::MatchEventType::GoalKick ? 3 : 5;

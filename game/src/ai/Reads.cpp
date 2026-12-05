@@ -221,7 +221,7 @@ void Reads::race(const World& world, const RaceBall& rb, FlightRead& f) const {
                 if (c > 0 && sp2 > cs * cs) continue;
             }
             if (gk) {  // hands only in his own box
-                const bool own_end = (*team_of_slot_)[i] == 0 ? pos.x < -box_x : pos.x > box_x;
+                const bool own_end = pos.x * world.attackDir((*team_of_slot_)[i]) < -box_x;   // the end he defends (Law 8.1: ends change)
                 if (!own_end || math::fx_abs(pos.y) > box_y) continue;
             }
             const Fixed64 rt = t > react[i] ? t - react[i] : Fixed64::zero();

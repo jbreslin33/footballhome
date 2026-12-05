@@ -50,6 +50,9 @@ public:
         // whistle — they get their break; a match of brains alone plays straight on. 0 = never
         // (the harness, tests). The daemon sets it from "law.7.interval_min" (core::MatchDuration).
         std::uint32_t half_time_interval_ticks = 0;
+        // Law 8.1 (mig 5381): the teams change ends at half-time. The measuring harness keeps them (its statistics
+        // read "home attacks +x"; GAME_CHANGE_ENDS=1 changes them there too).
+        bool change_ends = true;
         // Formation shapes (loaded from the club DB by main.cpp); empty =
         // built-ins. Config, not state: loaded once at boot.
         ai::FormationSpec formation_home;

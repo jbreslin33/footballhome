@@ -265,6 +265,20 @@ public:
     std::uint64_t tickCount() const noexcept { return clock_.tick(); }
     std::uint8_t score(std::uint8_t team) const { return score_[team & 1]; }
     std::uint8_t period() const noexcept { return period_; }
+    // Law 8.1 (mig 5381): which end each team attacks — +1 the +x goal, -1 the -x goal. Home attacks +x in the
+    // first half; at half-time the teams change ends (changeEnds). Every "which way is forward / whose goal is
+    // this" in the engine asks here, never "team 0 = +x".
+    int attackSign(std::uint8_t team) const noexcept { return attack_[team & 1]; }
+    math::Fixed64 attackDir(std::uint8_t team) const noexcept {
+        return attack_[team & 1] > 0 ? math::Fixed64::one() : -math::Fixed64::one();
+    }
+    math::Fixed64 ownGoalX(std::uint8_t team) const noexcept { return attack_[team & 1] > 0 ? -half_x_ : half_x_; }
+    // The team defending / attacking the goal at end_sign (+1 the +x goal, -1 the -x goal).
+    std::uint8_t defenderOfEnd(int end_sign) const noexcept { return attack_[0] == -end_sign ? 0 : 1; }
+    std::uint8_t attackerOfEnd(int end_sign) const noexcept { return attack_[0] == end_sign ? 0 : 1; }
+    // Law 8.1: change ends at half-time (on by default; a measuring harness may keep the ends, the field being
+    // symmetric — GAME_KEEP_ENDS, tools/match_main.cpp).
+    void setChangeEnds(bool on) noexcept { change_ends_ = on; }
     std::uint32_t matchClockTicks() const noexcept { return match_clock_; }
     std::uint32_t halfEndTicks() const noexcept { return half_end_; }   // §8.250: 0 = untimed or not set yet
     // 0xFF = live ball; else the team awaiting a dead-ball first touch.
@@ -550,6 +564,9 @@ private:
     // Law 7.4 (mig 5378): a penalty kicked and not yet completed — no one else has touched it, it has not gone
     // out or in, it is still moving. The half does not end while one is awarded or open.
     bool penalty_open_ = false;
+    int attack_[2] = {+1, -1};    // Law 8.1: home attacks +x in the first half
+    bool change_ends_ = true;
+    void changeEnds();            // Law 8.1: the ends swapped, every man where he would come back out
     SlotIndex drop_for_ = 0xFF;                 // Law 8.2: whom the dropped ball is for
     math::Fixed64 kickoff_m_ = math::Fixed64::fromFraction(915, 100);   // Law 8.1 "law.8.kickoff_distance_m"
     std::uint32_t lost_ticks_ = 0, half_end_ = 0;   // §8.250: this half's time lost to stoppages; this half's end on the match clock (with added time)

@@ -46,8 +46,8 @@ void PressingDistance::read(std::uint8_t team, const core::World& w, const std::
         if (r.man < 0 || r.man >= n) { r.man = -1; reach_[u] = r; continue; }
         const Vec2 me = at(u), him = at(r.man);
         r.gap_m = math::length(him - me);
-        // home (team 0) defends the goal at -x, away the one at +x
-        const Vec2 goal{team == 0 ? -w.pitchHalfX() : w.pitchHalfX(), Fixed64{}};
+        // the goal his side defends (Law 8.1: the ends change at half-time)
+        const Vec2 goal{w.ownGoalX(static_cast<std::uint8_t>(team)), Fixed64{}};
         const Fixed64 man_to_goal = math::length(goal - him);
         const auto goalSide = [&](Vec2 p) { return math::length(goal - p) < man_to_goal; };
         FH_BEHAVIOUR(pd_goal_side); r.goal_side = goalSide(me);

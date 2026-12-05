@@ -138,7 +138,8 @@ private:
 
     TeamSetup setup_;
     math::Fixed64 half_x_, half_y_;
-    FormationSpec spec_[2];
+    mutable FormationSpec spec_[2];   // base.y as world y for the end each side attacks now (think follows the ends)
+    mutable int spec_attack_[2] = {+1, -1};   // Law 8.1: the attack sign each spec_ is turned for
     std::vector<std::uint8_t> index_in_team_;
     std::uint64_t match_seed_ = 0;
 

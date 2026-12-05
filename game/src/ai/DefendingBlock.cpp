@@ -427,7 +427,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         if (theirs && !their_had_[team & 1]) their_won_[team & 1] = world.tickCount();
         their_had_[team & 1] = theirs;
         // G5.221 (§8.327): since when their ball has been deep (70 m+ off our line) and by a touchline (20.16 m+)
-        const Fixed64 sgd = team == 0 ? Fixed64::one() : -Fixed64::one();
+        const Fixed64 sgd = world.attackDir(team);
         const bool dw = theirs && world.pitchHalfX() + ball.pos.x * sgd >= Fixed64::fromInt(70) && math::fx_abs(ball.pos.y) >= world.pitch().penaltyAreaHalfWidth();
         if (!dw) dw_since_[team & 1] = 0; else if (dw_since_[team & 1] == 0) dw_since_[team & 1] = world.tickCount() ? world.tickCount() : 1;
     }
@@ -491,7 +491,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         if (params_.keeper_air_claim_m.raw >= 0 && ch >= 0 && world.isKeeper(static_cast<std::uint8_t>(ch)) && ch != to &&
             ball.pos.z > Fixed64::one() && static_cast<std::size_t>(ch) < fr.at.size()) {
             FH_BEHAVIOUR(keeper_claim_zone);
-            const Fixed64 sgk = team == 0 ? Fixed64::one() : -Fixed64::one();
+            const Fixed64 sgk = world.attackDir(team);
             if (world.pitchHalfX() + fr.at[ch].x * sgk > params_.keeper_air_claim_m) {
                 int bo = -1;
                 for (std::uint8_t j = 0; j < world.playerCount(); ++j)
@@ -580,7 +580,7 @@ void DefendingBlock::assign(std::uint8_t team, const core::World& world, const s
         // on a man in his own half — it just doesn't commit. So the nearest still closes him down at the fitted
         // stand-off, but CONTAINS: no tackle until he crosses the line (PressBall). Was: nobody went (66 v 91).
         const bool behind = params_.plan_engage_m[team & 1].raw > 0 &&
-                            world.pitchHalfX() - ball.pos.x * (team == 0 ? Fixed64::one() : -Fixed64::one()) < params_.plan_engage_m[team & 1];
+                            world.pitchHalfX() - ball.pos.x * (world.attackDir(team)) < params_.plan_engage_m[team & 1];
         if (trig >= 0) pr = trig;
         else pr = nearest(pr);
         contain_[team & 1] = behind && trig < 0;
@@ -631,7 +631,7 @@ void DefendingBlock::dataPieces(std::uint8_t team, const core::World& world, con
     if (dp_owner_[t] != car || dp_tick_[t] != got) {   // their man just received: a new spell
         dp_owner_[t] = car; dp_tick_[t] = got; dp_go_[t] = -1; dp_hold_[t] = false; dp_less_mask_[t] = 0; dp_less_done_[t] = 0;
         const auto& cp = world.player(*ball.owner).pos;
-        const Fixed64 csg = owner_team == 0 ? Fixed64::one() : -Fixed64::one();       // he attacks +x when his team is 0
+        const Fixed64 csg = world.attackDir(static_cast<std::uint8_t>(owner_team));       // he attacks +x when his team is 0
         const Fixed64 from_own = cp.x * csg + world.pitchHalfX();                      // metres from HIS goal line
         const int r = static_cast<int>(role_of_slot[static_cast<std::size_t>(car)]);
         const int z = from_own < Fixed64::fromInt(35) ? 0 : from_own < Fixed64::fromInt(70) ? 1 : 2;
@@ -711,7 +711,7 @@ void DefendingBlock::assignMarks(std::uint8_t team, const core::World& world, co
     for (int j = 0; j < 32; ++j) { prev[j] = mk[j]; mk[j] = -1; }
     if (!theirs || params_.mark_r[0].raw <= 0) return;
     const Fixed64 hx = world.pitchHalfX();
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();   // our attack direction
+    const Fixed64 sg = world.attackDir(team);   // our attack direction
     struct Pair { Fixed64 cost; int d, a; };
     std::vector<Pair> pairs;
     const int t = team & 1;
@@ -766,7 +766,7 @@ void DefendingBlock::assignMarks(std::uint8_t team, const core::World& world, co
 
 Vec2 DefendingBlock::markPoint(std::uint8_t team, int man, const core::World& world) const {
     const Fixed64 hx = world.pitchHalfX();
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();
+    const Fixed64 sg = world.attackDir(team);
     const auto& ap = world.player(static_cast<std::uint8_t>(man)).pos;
     const Vec2 to_goal{-sg * hx - ap.x, -ap.y};
     const Fixed64 len = math::length(to_goal);
@@ -789,7 +789,7 @@ void DefendingBlock::assignCover(std::uint8_t team, const core::World& world, co
     for (std::uint8_t j = 0; j < world.playerCount() && j < role_of_slot.size(); ++j)
         if (team_of_slot[j] == team && !world.isKeeper(j) && role_of_slot[j] == Role::CB) { if (n < 2) cb[n] = j; ++n; }
     if (n != 2) { dc = oc = -1; return; }
-    const Fixed64 sg = team == 0 ? Fixed64::one() : -Fixed64::one();   // our attack direction
+    const Fixed64 sg = world.attackDir(team);   // our attack direction
     int front = -1; Fixed64 fx{};
     for (std::uint8_t j = 0; j < world.playerCount(); ++j) {
         if (team_of_slot[j] == team || world.isKeeper(j)) continue;
