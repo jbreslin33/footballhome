@@ -371,8 +371,9 @@
       const noticesLoaded = this.notices.load().then(() => {
         const list = this.notices.notices || [];
         const dues = list.filter(n => n && n.kind === 'dues');
-        const vol = list.find(n => n && n.kind === 'volunteer_shift' && (n.offer || n.pick));
-        const extra = vol ? [{ code: 'volunteer', text: vol.pick ? cp('act_volunteer_pick', {}, '🙋 My volunteer slots ›') : cp('act_volunteer', {}, '🙋 Volunteer ›') }] : [];
+        const vol = list.find(n => n && n.kind === 'volunteer_shift' && (n.offer || n.pick || n.job));
+        const extra = vol ? [{ code: 'volunteer', text: vol.job ? cp('act_volunteer_job', {}, '🙋 My volunteer job ›')
+                                                   : vol.pick ? cp('act_volunteer_pick', {}, '🙋 My volunteer slots ›') : cp('act_volunteer', {}, '🙋 Volunteer ›') }] : [];
         const sum = (l) => money(l.reduce((t, n) => t + (Number(n.balance) || 0), 0));
         const blocked = dues.filter(n => n.tier === 'banner'), owed = dues.filter(n => n.tier !== 'banner');
         this.set('dues_blocked', blocked.length ? { amount: sum(blocked), extra } : null);

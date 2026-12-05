@@ -17,6 +17,10 @@ class PersonSheet;
 //
 //   POST /api/person-sheet/volunteer  { person_id, on }
 //        🙋 club_volunteers row on / off — club admins.  Answers the card.
+//
+//   POST /api/person-sheet/dues-status  { person_id, status, jobs:[code] }
+//        💳 pays / 🙋 volunteer (with jobs) / 🎓 scholarship (mig 5395) —
+//        club admins.  Answers the card.
 class PersonSheetController : public Controller {
 public:
     PersonSheetController();
@@ -29,4 +33,5 @@ private:
     Response handleCard(const Request& request);
     Response handleAttendance(const Request& request);
     Response handleVolunteer(const Request& request);
+    Response handleDuesStatus(const Request& request);
 };

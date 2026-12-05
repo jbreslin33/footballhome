@@ -8,7 +8,8 @@
 // a second miss bills the month.
 //
 // GET /api/my/volunteer → { offer, policy:{min, min_minutes, dues}, slots:[…],
-//                           pick:{status, slots, total, label, ledger?} | null }
+//                           pick:{status, slots, total, label, ledger?} | null,
+//                           job:{jobs, label, slots, ledger} | null }   (mig 5395)
 //   offer, no pick → the deal, the commitment tick, slots by day (tap one,
 //                    or Whole day), running total, Send
 //   pick pending   → what he picked, the club will confirm, Cancel my pick
@@ -100,8 +101,9 @@
       const head = m.status === 'waived' ? t('month_waived', { month: m.name })
         : m.status === 'billed' ? t('month_billed', { month: m.name, dues: m.dues, why })
         : m.status === 'pending' ? t('month_pending', { month: m.name })
-        : m.status === 'open' ? t('month_open', { month: m.name }) : '';
-      const color = m.status === 'waived' ? '#86efac' : m.status === 'billed' ? '#fca5a5' : '#fde68a';
+        : m.status === 'open' ? t('month_open', { month: m.name })
+        : m.status === 'none' ? t('month_none', { month: m.name }) : '';   // mig 5395: nothing to work
+      const color = m.status === 'waived' || m.status === 'none' ? '#86efac' : m.status === 'billed' ? '#fca5a5' : '#fde68a';
       const tier = { met: 'week_met', told: 'week_told', noshow: 'week_noshow', short: 'week_short',
                      unmarked: 'week_unmarked', coming: 'week_coming', off: 'week_off' };
       const weeks = (m.weeks || []).map(w => `<div style="font-size:0.76rem;">${e(t(tier[w.status] || 'week_coming', w))}</div>`).join('');
@@ -113,8 +115,22 @@
       const box = (inner) => `<div style="margin:0 0 6px; padding:10px 12px; border-radius:8px; border:1px solid #2563eb;
           background:rgba(37,99,235,0.14); color:#bfdbfe; font-size:0.8rem; line-height:1.4;">${inner}</div>`;
       const err = this.error ? `<div style="color:#fca5a5; font-weight:700; margin-top:6px;">${esc(this.error)}</div>` : '';
-      if (!d || (!d.offer && !d.pick)) { this.host.innerHTML = ''; return; }
+      if (!d || (!d.offer && !d.pick && !d.job)) { this.host.innerHTML = ''; return; }
       const pol = d.policy || {};
+
+      // 🙋 A volunteer by job (mig 5395): their job(s), this month / last.
+      if (d.job && !d.pick) {
+        const ledger = Array.isArray(d.job.ledger) ? d.job.ledger : [];
+        const jobs = `${d.job.label || ''}${d.job.slots ? ` (${d.job.slots})` : ''}`;
+        this.host.innerHTML = box(`
+          <div style="font-weight:800;">🙋 ${esc(t('approved_job', { jobs, min: pol.min || '' }))}</div>
+          ${ledger.length ? `<div style="margin-top:8px; display:flex; flex-direction:column; gap:2px;">
+              ${VolunteerShiftCard.monthHtml(ledger[0])}
+              ${ledger[1] ? `<div style="margin-top:6px; opacity:0.85;">${VolunteerShiftCard.monthHtml(ledger[1])}</div>` : ''}
+            </div>` : ''}
+          <div style="margin-top:8px; font-size:0.74rem; opacity:0.9;">${esc(t('terms'))}</div>`);
+        return;
+      }
 
       if (d.pick) {
         const approved = d.pick.status === 'approved';

@@ -21,7 +21,11 @@ public:
     //   { personId, laUserId, firstName, lastName, dob, section,
     //     canSee      viewer is a club admin or coaches a team
     //     canVolunteer  viewer may flip 🙋 (club admins)
-    //     volunteer:  { on, since }            club_volunteers (mig 704)
+    //     volunteer:  { on, since, jobs:[{code,label,covers}], slots }
+    //                 club_volunteers + club_volunteer_jobs (mig 5395)
+    //     duesStatus: pays | volunteer | scholarship   (admins; else null)
+    //     scholarship:{ club, la }   club_scholarships / LA $0 registration
+    //     jobCatalogue: [{code,label,covers}]   admins only
     //     recipients: [{ personId, name, phone, email, isGuardian }]
     //                 fh_message_recipients — each parent of a kid
     //     teams:      [{ teamId, label, short, section, status, canManage }]
@@ -40,6 +44,16 @@ public:
     //                open }] }      open = its day has come (club time)
     nlohmann::json attendance(long long personId, long long viewerUserId, long long fhEventId);
 
-    // 🙋 on = a club_volunteers row ($0 dues, no notices); off removes it.
+    // 🙋 on = a club_volunteers row (no jobs yet); off ends them
+    // (VolunteerShifts::end).
     void setVolunteer(long long personId, bool on);
+
+    // Dues status on 👤 Person (mig 5395, owner 12/05 "on person to have
+    // make vol, schol, etc. and vol should have a job"):
+    //   pays        → not a volunteer, no club scholarship
+    //   volunteer   → club_volunteers row (started today when new) + exactly
+    //                 these jobs (codes from volunteer_jobs); no scholarship
+    //   scholarship → club_scholarships row; not a volunteer
+    // Empty string on success, else the reason.
+    std::string setDuesStatus(long long personId, const std::string& status, const nlohmann::json& jobs);
 };

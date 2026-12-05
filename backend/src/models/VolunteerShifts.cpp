@@ -46,14 +46,20 @@ std::string slotLabelSql(const std::string& alias) {
 
 VolunteerLedger::Policy VolunteerLedger::policyFor(long long personId) {
     Policy p;
+    // Their section's policy; anyone else (a youth coach who plays nowhere,
+    // a physio) gets the club's newest one (mig 5395).
     auto r = Database::getInstance()->query(
+        "WITH pol AS (SELECT vp.* FROM volunteer_policies vp "
+        "              WHERE vp.effective_from <= CURRENT_DATE "
+        "              ORDER BY (vp.club_section_id IN (SELECT fh_volunteer_sections($1::int))) DESC, "
+        "                       vp.effective_from DESC, vp.id DESC LIMIT 1) "
         "SELECT pol.min_weekly_minutes, pol.told_ahead_misses_per_month, pol.review_after_months, "
         "       COALESCE((SELECT dp.monthly_dues_usd FROM dues_policies dp "
         "                  WHERE dp.club_id = pol.club_id "
         "                    AND (dp.club_section_id IS NULL OR dp.club_section_id = pol.club_section_id) "
         "                    AND dp.effective_from <= CURRENT_DATE "
         "                  ORDER BY (dp.club_section_id IS NOT NULL) DESC, dp.effective_from DESC LIMIT 1), 0) AS dues "
-        "  FROM fh_volunteer_policy($1::int) pol WHERE pol.id IS NOT NULL",
+        "  FROM pol",
         {std::to_string(personId)});
     if (!r.empty()) {
         p.minWeeklyMinutes  = r[0]["min_weekly_minutes"].as<int>();
@@ -64,23 +70,32 @@ VolunteerLedger::Policy VolunteerLedger::policyFor(long long personId) {
     return p;
 }
 
-json VolunteerLedger::months(long long requestId, const Policy& policy, int monthsWanted) {
+json VolunteerLedger::months(long long personId, const Policy& policy, int monthsWanted) {
     auto* db = Database::getInstance();
-    // One row per Mon–Sun week from his approval to this week (or his end).
+    // One row per Mon–Sun week from started_on (mig 5395) to this week.
+    // Slots count in minutes (at least the weekly minimum, or all there
+    // were); games count one by one — every game a game job covers.
     auto rows = db->query(R"SQL(
-        WITH r AS (SELECT decided_at, COALESCE(ended_at, now() + interval '8 days') AS until
-                     FROM volunteer_requests WHERE id = $1::int AND decided_at IS NOT NULL),
+        -- Weeks run to the end of this month, so the rest of it reads
+        -- "coming" (on track) instead of "nothing to work".
+        WITH m AS (SELECT (date_trunc('month', now() AT TIME ZONE 'America/New_York') + interval '1 month - 1 day')::date AS last_day),
+        v AS (SELECT (started_on::timestamp AT TIME ZONE 'America/New_York') AS since,
+                     ((m.last_day + 8)::timestamp AT TIME ZONE 'America/New_York') AS until
+                FROM club_volunteers, m WHERE person_id = $1::int),
         w AS (SELECT gs::date AS monday
-                FROM r, generate_series(date_trunc('week', r.decided_at AT TIME ZONE 'America/New_York'),
-                                        date_trunc('week', LEAST(r.until, now()) AT TIME ZONE 'America/New_York'),
-                                        interval '1 week') gs),
-        o AS (SELECT o.* FROM r, fh_volunteer_occurrences($1::int, r.decided_at, r.until) o)
+                FROM v, m, generate_series(date_trunc('week', v.since AT TIME ZONE 'America/New_York'),
+                                           date_trunc('week', (m.last_day - 3)::timestamp),
+                                           interval '1 week') gs),
+        o AS (SELECT o.* FROM v, fh_volunteer_duties($1::int, v.since, v.until) o)
         SELECT to_char(w.monday, 'YYYY-MM-DD') AS monday,
                to_char(w.monday, 'Mon FMDD')   AS label,
-               to_char(w.monday, 'YYYY-MM')    AS month_key,
-               to_char(w.monday, 'FMMonth')    AS month_name,
-               COALESCE(sum(o.minutes), 0)::int                                   AS avail,
-               COALESCE(sum(o.minutes) FILTER (WHERE o.attended), 0)::int         AS done,
+               -- a week belongs to the month its Thursday is in
+               to_char(w.monday + 3, 'YYYY-MM')  AS month_key,
+               to_char(w.monday + 3, 'FMMonth')  AS month_name,
+               COALESCE(sum(o.minutes) FILTER (WHERE o.kind = 'slot'), 0)::int                          AS avail,
+               COALESCE(sum(o.minutes) FILTER (WHERE o.kind = 'slot' AND o.attended), 0)::int           AS done,
+               count(o.day) FILTER (WHERE o.kind = 'game')                                              AS games,
+               count(o.day) FILTER (WHERE o.kind = 'game' AND COALESCE(o.attended, false))              AS games_done,
                count(o.day) FILTER (WHERE o.first_start > now())                  AS upcoming,
                count(o.day) FILTER (WHERE o.first_start <= now() AND NOT COALESCE(o.attended, false)
                                       AND NOT COALESCE(o.told_ahead, false) AND NOT COALESCE(o.marked, false)) AS unmarked,
@@ -90,7 +105,7 @@ json VolunteerLedger::months(long long requestId, const Policy& policy, int mont
           FROM w LEFT JOIN o ON o.day >= w.monday AND o.day < w.monday + 7
          GROUP BY w.monday
          ORDER BY w.monday
-    )SQL", {std::to_string(requestId)});
+    )SQL", {std::to_string(personId)});
 
     struct Month { std::string key, name; json weeks = json::array(); int misses = 0, noshows = 0, open = 0, unmarked = 0, counted = 0; };
     std::vector<Month> list;
@@ -99,10 +114,11 @@ json VolunteerLedger::months(long long requestId, const Policy& policy, int mont
         if (list.empty() || list.back().key != key) { Month m; m.key = key; m.name = r["month_name"].c_str(); list.push_back(std::move(m)); }
         Month& m = list.back();
         const int avail = r["avail"].as<int>(), done = r["done"].as<int>();
+        const int games = r["games"].as<int>(), gamesDone = r["games_done"].as<int>();
         const int need = std::min(policy.minWeeklyMinutes, avail);
         std::string st;
-        if (avail == 0)                         st = "off";
-        else if (done >= need)                  st = "met";
+        if (avail == 0 && games == 0)           st = "off";
+        else if (done >= need && gamesDone >= games) st = "met";
         else if (r["upcoming"].as<int>() > 0)   st = "coming";
         else if (r["noshow"].as<int>() > 0)     st = "noshow";
         else if (r["unmarked"].as<int>() > 0)   st = "unmarked";
@@ -113,8 +129,18 @@ json VolunteerLedger::months(long long requestId, const Policy& policy, int mont
         if (st == "noshow") m.noshows++;
         if (st == "coming") m.open++;
         if (st == "unmarked") m.unmarked++;
+        // "2 hours" / "1 of 1 games" / "2 hours · 1 of 1 games" — the
+        // week line's {done} of {need}.
+        std::string doneTxt, needTxt;
+        if (avail > 0) { doneTxt = fmtMinutes(done); needTxt = fmtMinutes(need); }
+        if (games > 0) {
+            if (!doneTxt.empty()) { doneTxt += " · "; needTxt += " · "; }
+            doneTxt += std::to_string(gamesDone) + (gamesDone == 1 ? " game" : " games");
+            needTxt += std::to_string(games) + (games == 1 ? " game" : " games");
+        }
+        if (doneTxt.empty()) { doneTxt = fmtMinutes(0); needTxt = fmtMinutes(0); }
         m.weeks.push_back({{"monday", r["monday"].c_str()}, {"date", r["label"].c_str()}, {"status", st},
-                           {"done", fmtMinutes(done)}, {"need", fmtMinutes(need)}});
+                           {"done", doneTxt}, {"need", needTxt}});
     }
 
     json out = json::array();
@@ -185,8 +211,23 @@ json VolunteerShifts::mine(long long personId) {
         // An old one-evening pick (mig 1222) has no slots — its label stands in.
         if (p["slots"].empty() && !pick[0]["shift"].is_null()) p["label"] = pick[0]["shift"].c_str();
         p["shift"] = p["label"];
-        if (p["status"] == "approved") p["ledger"] = VolunteerLedger::months(rid, pol, 2);
+        if (p["status"] == "approved") p["ledger"] = VolunteerLedger::months(personId, pol, 2);
         out["pick"] = p;
+    }
+
+    // 🙋 A volunteer by job (mig 5395) — no #my pick of their own: their
+    // jobs and this month / last month.
+    out["job"] = nullptr;
+    if (pick.empty()) {
+        auto vol = db->query("SELECT 1 FROM club_volunteers WHERE person_id = $1::int", {pid});
+        if (!vol.empty()) {
+            json jobs = jobsOf(personId);
+            std::string label;
+            for (const auto& j : jobs) { if (!label.empty()) label += ", "; label += j["label"].get<std::string>(); }
+            const std::string slots = slotsLabel(personId);
+            out["job"] = {{"jobs", jobs}, {"label", label}, {"slots", slots},
+                          {"ledger", VolunteerLedger::months(personId, pol, 2)}};
+        }
     }
 
     if (out["offer"].get<bool>() || !pick.empty()) {
@@ -279,21 +320,68 @@ json VolunteerShifts::pending() {
     return out;
 }
 
+json VolunteerShifts::jobsOf(long long personId) {
+    json out = json::array();
+    for (const auto& r : Database::getInstance()->query(
+             "SELECT j.code, j.label, j.covers FROM club_volunteer_jobs cj JOIN volunteer_jobs j ON j.id = cj.job_id "
+             " WHERE cj.person_id = $1::int ORDER BY j.sort_order, j.id", {std::to_string(personId)}))
+        out.push_back({{"code", r["code"].c_str()}, {"label", r["label"].c_str()}, {"covers", r["covers"].c_str()}});
+    return out;
+}
+
+// "Mon 4:45–5:45 PM, Mon 5:45–7:00 PM" (their #my pick) or "Fri 4:00 ·
+// 4:30 · 5:45 PM" (🟢 sessions on 📋 Coach schedule).
+std::string VolunteerShifts::slotsLabel(long long personId) {
+    auto* db = Database::getInstance();
+    const std::string pid = std::to_string(personId);
+    auto req = db->query(
+        "SELECT cv.request_id FROM club_volunteers cv JOIN volunteer_requests r ON r.id = cv.request_id AND r.status = 'approved' "
+        " WHERE cv.person_id = $1::int", {pid});
+    if (!req.empty() && !req[0][0].is_null()) {
+        json s = pickSlots(req[0][0].as<long long>());
+        if (!s["slots"].empty()) return s["label"].get<std::string>();
+    }
+    auto ses = db->query(R"SQL(
+        SELECT string_agg(d.txt, ', ' ORDER BY d.isodow) AS label
+          FROM (SELECT x.isodow,
+                       to_char(DATE '2024-01-01' + (x.isodow - 1), 'FMDy') || ' ' ||
+                       string_agg(to_char(x.starts_at, 'FMHH12:MI'), ' · ' ORDER BY x.starts_at) AS txt
+                  FROM coaches c
+                  JOIN coach_session_plans pl ON pl.coach_id = c.id
+                  JOIN coach_sessions x ON x.coach_id = c.id
+                 WHERE c.person_id = $1::int
+                 GROUP BY x.isodow) d)SQL", {pid});
+    if (!ses.empty() && !ses[0][0].is_null()) return ses[0][0].c_str();
+    return "";
+}
+
 json VolunteerShifts::ledger() {
     json out = json::array();
     for (const auto& r : Database::getInstance()->query(R"SQL(
-            SELECT r.id, r.person_id, TRIM(COALESCE(p.first_name,'') || ' ' || COALESCE(p.last_name,'')) AS name,
-                   COALESCE(fh_dues_balance_usd(r.person_id), 0)::numeric(10,2)::text AS owed
-              FROM volunteer_requests r
-              JOIN persons p ON p.id = r.person_id
-             WHERE r.status = 'approved'
+            SELECT cv.person_id, TRIM(COALESCE(p.first_name,'') || ' ' || COALESCE(p.last_name,'')) AS name,
+                   to_char(cv.started_on, 'YYYY-MM-DD') AS since,
+                   COALESCE(fh_dues_balance_usd(cv.person_id), 0)::numeric(10,2)::text AS owed
+              FROM club_volunteers cv
+              JOIN persons p ON p.id = cv.person_id
              ORDER BY p.last_name, p.first_name)SQL")) {
-        const long long rid = r["id"].as<long long>(), pid = r["person_id"].as<long long>();
+        const long long pid = r["person_id"].as<long long>();
         const VolunteerLedger::Policy pol = VolunteerLedger::policyFor(pid);
-        json s = pickSlots(rid);
-        out.push_back({{"id", rid}, {"person_id", pid}, {"name", r["name"].c_str()},
-                       {"shift", s["label"]}, {"total", s["total"]}, {"owed", std::atof(r["owed"].c_str())},
-                       {"months", VolunteerLedger::months(rid, pol, std::max(2, pol.reviewAfterMonths))}});
+        json jobs = jobsOf(pid);
+        std::string label;
+        bool slotJob = false;
+        for (const auto& j : jobs) {
+            if (!label.empty()) label += ", ";
+            label += j["label"].get<std::string>();
+            if (j["covers"] == "slots") slotJob = true;
+        }
+        const std::string slots = slotJob ? slotsLabel(pid) : std::string();
+        json warn = json::array();
+        if (jobs.empty()) warn.push_back("no_job");
+        else if (slotJob && slots.empty()) warn.push_back("no_slots");
+        out.push_back({{"id", pid}, {"person_id", pid}, {"name", r["name"].c_str()}, {"since", r["since"].c_str()},
+                       {"jobs", jobs}, {"jobs_label", label}, {"slots", slots}, {"warn", warn},
+                       {"owed", std::atof(r["owed"].c_str())},
+                       {"months", VolunteerLedger::months(pid, pol, std::max(2, pol.reviewAfterMonths))}});
     }
     return out;
 }
@@ -368,10 +456,9 @@ VolunteerShifts::Result VolunteerShifts::decide(long long requestId, const std::
     auto tx = db->beginTransaction();
     if (decision == "end") {
         auto d = tx->exec_params(
-            "UPDATE volunteer_requests SET status = 'ended', ended_at = now() "
-            " WHERE id = $1 AND status = 'approved' RETURNING person_id", requestId);
+            "SELECT person_id FROM volunteer_requests WHERE id = $1 AND status = 'approved'", requestId);
         if (d.empty()) { db->rollback(tx); return fail(409, "Not an active volunteer."); }
-        removeCoachSlots(*tx, d[0]["person_id"].as<long long>(), requestId);
+        end(*tx, d[0]["person_id"].as<long long>());
         db->commit(tx);
         Result r; r.body = {{"status", "ended"}}; return r;
     }
@@ -381,9 +468,32 @@ VolunteerShifts::Result VolunteerShifts::decide(long long requestId, const std::
         " RETURNING person_id, shift_id",
         requestId, decision == "approve" ? "approved" : "denied", userId);
     if (d.empty()) { db->rollback(tx); return fail(409, "Already decided."); }
-    // Approve (mig 1461): coach for his slots.  No club_volunteers row — his
-    // back balance stays owed; SQL keeps him eligible while approved.
-    if (decision == "approve") assignCoachSlots(*tx, d[0]["person_id"].as<long long>(), requestId);
+    // Approve (mig 1461 → 5395): coach for his slots, and a volunteer like
+    // everyone else — club_volunteers + the slot job of the section he helps
+    // (Youth coach).  His balance is LeagueApps'; the ledger starts today.
+    if (decision == "approve") {
+        const long long personId = d[0]["person_id"].as<long long>();
+        assignCoachSlots(*tx, personId, requestId);
+        tx->exec_params(
+            "INSERT INTO club_volunteers (person_id, started_on, request_id) "
+            "VALUES ($1, (now() AT TIME ZONE 'America/New_York')::date, $2) "
+            "ON CONFLICT (person_id) DO UPDATE SET request_id = EXCLUDED.request_id",
+            personId, requestId);
+        tx->exec_params(
+            "INSERT INTO club_volunteer_jobs (person_id, job_id) "
+            "SELECT $1, j.id FROM volunteer_requests r "
+            "  JOIN volunteer_jobs j ON j.covers = 'slots' AND j.is_active AND j.club_section_id = r.helps_section_id "
+            " WHERE r.id = $2 ORDER BY j.sort_order LIMIT 1 "
+            "ON CONFLICT DO NOTHING", personId, requestId);
+    }
     db->commit(tx);
     Result r; r.body = {{"status", decision == "approve" ? "approved" : "denied"}}; return r;
+}
+
+void VolunteerShifts::end(pqxx::work& tx, long long personId) {
+    auto req = tx.exec_params(
+        "UPDATE volunteer_requests SET status = 'ended', ended_at = now() "
+        " WHERE person_id = $1 AND status = 'approved' RETURNING id", personId);
+    for (const auto& r : req) removeCoachSlots(tx, personId, r["id"].as<long long>());
+    tx.exec_params("DELETE FROM club_volunteers WHERE person_id = $1", personId);
 }

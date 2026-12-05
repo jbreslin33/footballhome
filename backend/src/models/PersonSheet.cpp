@@ -1,6 +1,10 @@
 #include "PersonSheet.h"
 
+#include <cctype>
+#include <vector>
+
 #include "../database/Database.h"
+#include "VolunteerShifts.h"
 
 using nlohmann::json;
 
@@ -21,6 +25,7 @@ json PersonSheet::card(long long personId, const std::string& laUserId, long lon
         "       (SELECT to_char(v.created_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') "
         "          FROM club_volunteers v WHERE v.person_id = p.id) AS volunteer_since, "
         "       fh_dues_free_reason(p.id) AS dues_free, "   // 🙋 / 🩹 / 🎓 scholarship (mig 2196)
+        "       EXISTS (SELECT 1 FROM club_scholarships s WHERE s.person_id = p.id) AS scholarship_club, "   // mig 5395
         // His section for the 📇 list: an adult team wins (a U16 on the men's
         // side is contacted as a man), else his youth team's.
         "       (SELECT cs.name FROM team_persons tp JOIN teams t ON t.id = tp.team_id AND t.is_active "
@@ -47,12 +52,29 @@ json PersonSheet::card(long long personId, const std::string& laUserId, long lon
         {"section", textOrNull(w["section"])},
         {"canSee", admin || w["coach"].as<bool>()},
         {"canVolunteer", admin},
-        {"volunteer", {{"on", !w["volunteer_since"].is_null()}, {"since", textOrNull(w["volunteer_since"])}}},
+        {"volunteer", {{"on", !w["volunteer_since"].is_null()}, {"since", textOrNull(w["volunteer_since"])},
+                       {"jobs", json::array()}, {"slots", ""}}},
         // why he pays no dues — money, so admins only
         {"duesFree", admin ? textOrNull(w["dues_free"]) : json(nullptr)},
+        {"duesStatus", nullptr},
+        {"scholarship", nullptr},
+        {"jobCatalogue", json::array()},
         {"recipients", json::array()},
         {"teams", json::array()},
     };
+    // 🙋 jobs / 🎓 / dues status (mig 5395).
+    if (!w["volunteer_since"].is_null()) {
+        out["volunteer"]["jobs"] = VolunteerShifts::jobsOf(pid);
+        out["volunteer"]["slots"] = VolunteerShifts::slotsLabel(pid);
+    }
+    if (admin) {
+        const std::string free = w["dues_free"].is_null() ? "" : w["dues_free"].c_str();
+        const bool club = w["scholarship_club"].as<bool>();
+        out["duesStatus"] = !w["volunteer_since"].is_null() ? "volunteer" : free == "scholarship" ? "scholarship" : "pays";
+        out["scholarship"] = {{"club", club}, {"la", free == "scholarship" && !club}};
+        for (const auto& j : db->query("SELECT code, label, covers FROM volunteer_jobs WHERE is_active ORDER BY sort_order, id"))
+            out["jobCatalogue"].push_back({{"code", j["code"].c_str()}, {"label", j["label"].c_str()}, {"covers", j["covers"].c_str()}});
+    }
     if (!out["canSee"].get<bool>()) return out;
 
     const std::string p = std::to_string(pid);
@@ -139,10 +161,52 @@ json PersonSheet::attendance(long long personId, long long viewerUserId, long lo
 
 void PersonSheet::setVolunteer(long long personId, bool on) {
     auto* db = Database::getInstance();
+    auto tx = db->beginTransaction();
     if (on) {
-        db->query("INSERT INTO club_volunteers (person_id) VALUES ($1::int) ON CONFLICT (person_id) DO NOTHING",
-                  {std::to_string(personId)});
+        tx->exec_params("INSERT INTO club_volunteers (person_id, started_on) "
+                        "VALUES ($1, (now() AT TIME ZONE 'America/New_York')::date) ON CONFLICT (person_id) DO NOTHING",
+                        personId);
+        tx->exec_params("DELETE FROM club_scholarships WHERE person_id = $1", personId);
     } else {
-        db->query("DELETE FROM club_volunteers WHERE person_id = $1::int", {std::to_string(personId)});
+        VolunteerShifts::end(*tx, personId);
     }
+    db->commit(tx);
+}
+
+std::string PersonSheet::setDuesStatus(long long personId, const std::string& status, const json& jobs) {
+    if (status != "pays" && status != "volunteer" && status != "scholarship")
+        return "status must be pays, volunteer or scholarship";
+    std::vector<std::string> codes;
+    for (const auto& j : jobs) if (j.is_string()) codes.push_back(j.get<std::string>());
+    auto* db = Database::getInstance();
+    auto tx = db->beginTransaction();
+    if (status == "volunteer") {
+        tx->exec_params("DELETE FROM club_scholarships WHERE person_id = $1", personId);
+        tx->exec_params("INSERT INTO club_volunteers (person_id, started_on) "
+                        "VALUES ($1, (now() AT TIME ZONE 'America/New_York')::date) ON CONFLICT (person_id) DO NOTHING",
+                        personId);
+        // Exactly the jobs sent (codes that exist); the rest go.
+        std::string list = "{";
+        for (size_t i = 0; i < codes.size(); ++i) {
+            if (i) list += ",";
+            std::string c;
+            for (char ch : codes[i]) if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '_') c.push_back(ch);
+            list += c;
+        }
+        list += "}";
+        tx->exec_params("DELETE FROM club_volunteer_jobs cj USING volunteer_jobs j "
+                        " WHERE j.id = cj.job_id AND cj.person_id = $1 AND NOT (j.code = ANY ($2::text[]))",
+                        personId, list);
+        tx->exec_params("INSERT INTO club_volunteer_jobs (person_id, job_id) "
+                        "SELECT $1, j.id FROM volunteer_jobs j WHERE j.is_active AND j.code = ANY ($2::text[]) "
+                        "ON CONFLICT DO NOTHING", personId, list);
+    } else {
+        VolunteerShifts::end(*tx, personId);
+        if (status == "scholarship")
+            tx->exec_params("INSERT INTO club_scholarships (person_id) VALUES ($1) ON CONFLICT (person_id) DO NOTHING", personId);
+        else
+            tx->exec_params("DELETE FROM club_scholarships WHERE person_id = $1", personId);
+    }
+    db->commit(tx);
+    return "";
 }

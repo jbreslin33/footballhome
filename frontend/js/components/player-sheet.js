@@ -276,34 +276,66 @@
       dob: p.dob || (c && c.dob) || '', card: c };
   }
 
-  // 🙋 Volunteer (club_volunteers, mig 704: no dues, no notices) — on 👤
-  // Person on every screen; club admins flip it, two taps.
+  // 💳 / 🙋 / 🎓 Dues status (mig 5395, owner 12/05 "on person to have make
+  // vol, schol, etc. and vol should have a job") — on 👤 Person on every
+  // screen.  Club admins pick one (two taps); a volunteer's job chips save
+  // on tap.  A LeagueApps $0 registration is a 🎓 the sheet can't undo.
   function volunteerHtml(p) {
     const c = p.card;
     if (!c || !p.personId) return '';
-    const on = !!(c.volunteer && c.volunteer.on);
-    if (!on && !c.canVolunteer) return '';
-    const btn = (attr, label, kind) => `<button type="button" ${attr} ${VOL.busy ? 'disabled' : ''}
-        style="padding:6px 10px; border-radius:6px; font-weight:800; font-size:0.78rem; cursor:pointer;
-               ${kind === 'go' ? 'background:#1d4ed8; color:#fff; border:1px solid #3b82f6;'
-                 : kind === 'warn' ? 'background:#7f1d1d; color:#fff; border:1px solid #b91c1c;'
+    const vol = c.volunteer || {};
+    const on = !!vol.on;
+    const jobs = Array.isArray(vol.jobs) ? vol.jobs : [];
+    const status = c.duesStatus || (on ? 'volunteer' : c.duesFree === 'scholarship' ? 'scholarship' : 'pays');
+    const schol = c.scholarship || {};
+    const pill = (attr, label, active, kind) => `<button type="button" ${attr} ${VOL.busy ? 'disabled' : ''}
+        style="padding:6px 10px; border-radius:999px; font-weight:800; font-size:0.78rem; cursor:pointer;
+               ${active ? 'background:#1d4ed8; color:#fff; border:1px solid #3b82f6;'
+                 : kind === 'go' ? 'background:#166534; color:#fff; border:1px solid #16a34a;'
                  : 'background:transparent; color:#e5e7eb; border:1px solid #475569;'}">${esc(label)}</button>`;
-    // 🎓 scholarship (mig 2196): free LA registration — no dues, not a volunteer
-    const scholar = !on && c.duesFree === 'scholarship';
-    const line = on
-      ? t('volunteer_on', { since: (c.volunteer && c.volunteer.since) || '' }, `🙋 Volunteer since ${(c.volunteer && c.volunteer.since) || ''} — no dues`)
-      : scholar ? t('scholarship_on', {}, '🎓 Scholarship — free registration, no dues')
-      : t('volunteer_off', {}, 'Not a volunteer — pays dues');
-    let btns = '';
+    const label = {
+      pays: t('dues_pays', {}, '💳 Pays dues'),
+      volunteer: t('dues_volunteer', {}, '🙋 Volunteer'),
+      scholarship: t('dues_scholarship', {}, '🎓 Scholarship'),
+    };
+    const line = status === 'volunteer'
+      ? t('volunteer_on', { since: vol.since || '' }, `🙋 Volunteer since ${vol.since || ''}`)
+      : status === 'scholarship'
+        ? (schol.la ? t('dues_line_scholarship_la', {}, '🎓 Scholarship — $0 LeagueApps registration')
+                    : t('dues_line_scholarship', {}, '🎓 Scholarship — plays free, no job, no dues'))
+        : t('dues_line_pays', {}, 'Pays dues');
+    let picker = '';
     if (c.canVolunteer) {
-      btns = VOL.ask === p.personId
-        ? btn(`data-ps-vol-yes="${on ? 'off' : 'on'}"`, on ? t('volunteer_confirm_end', {}, 'Tap again — back to paying dues')
-                                                        : t('volunteer_confirm_make', {}, 'Tap again — volunteer, no dues'), on ? 'warn' : 'go')
-          + btn('data-ps-vol-no', t('teams_cancel', {}, 'Cancel'), '')
-        : btn('data-ps-vol', on ? t('volunteer_end', {}, '🛑 End volunteer') : t('volunteer_make', {}, '🙋 Make volunteer'), '');
+      const ask = VOL.ask && VOL.ask.pid === p.personId ? VOL.ask.status : '';
+      picker = ask
+        ? pill(`data-ps-dues-yes="${esc(ask)}"`, t('dues_confirm', { status: label[ask] }, `Tap again — ${label[ask]}`), false, 'go')
+          + pill('data-ps-vol-no', t('teams_cancel', {}, 'Cancel'), false, '')
+        : ['pays', 'volunteer', 'scholarship'].map(k => pill(`data-ps-dues="${k}"`, label[k], k === status, '')).join('');
     }
+    // 🙋 the job(s): chips from the catalogue (admins) or the list (coaches).
+    let jobsBlock = '';
+    if (status === 'volunteer') {
+      const have = new Set(jobs.map(j => j.code));
+      const cat = Array.isArray(c.jobCatalogue) && c.jobCatalogue.length ? c.jobCatalogue : jobs;
+      const chips = cat.map(j => c.canVolunteer
+        ? pill(`data-ps-job="${esc(j.code)}"`, `${have.has(j.code) ? '✓ ' : ''}${j.label}`, have.has(j.code), '')
+        : (have.has(j.code) ? `<span style="font-weight:700;">${esc(j.label)}</span>` : '')).join(' ');
+      const slotJob = jobs.some(j => j.covers === 'slots');
+      const slots = slotJob ? (vol.slots ? t('jobs_slots', { slots: vol.slots }, `Slots: ${vol.slots}`)
+                                         : t('jobs_slots_none', {}, 'Slots: none yet — give them 🟢 sessions on 📋 Coach schedule')) : '';
+      jobsBlock = `<div style="display:flex; flex-direction:column; gap:6px; width:100%;">
+          <div style="font-size:0.75rem; font-weight:800; opacity:0.75;">${esc(t('jobs_heading', {}, 'Job — what they work instead of paying'))}</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">${chips}</div>
+          ${jobs.length ? '' : `<div style="color:#fca5a5; font-weight:800; font-size:0.8rem;">${esc(t('jobs_none', {}, '⚠️ Pick a job — volunteers work it to have dues waived'))}</div>`}
+          ${slots ? `<div style="font-size:0.8rem; ${vol.slots ? 'opacity:0.85;' : 'color:#fde68a; font-weight:700;'}">${esc(slots)}</div>` : ''}
+        </div>`;
+    }
+    if (!c.canVolunteer && status === 'pays') return '';
     return `<div data-ps-volunteer style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding-top:8px; border-top:1px dashed var(--border-color, #374151);">
-        <span style="font-weight:700; ${on ? 'color:#93c5fd;' : scholar ? 'color:#c4b5fd;' : 'opacity:0.75;'}">${esc(line)}</span>${btns}</div>`;
+        <span style="font-size:0.75rem; font-weight:800; opacity:0.75; width:100%;">${esc(t('dues_heading', {}, 'Dues'))}</span>
+        <span style="font-weight:700; ${status === 'volunteer' ? 'color:#93c5fd;' : status === 'scholarship' ? 'color:#c4b5fd;' : 'opacity:0.75;'}">${esc(line)}</span>
+        ${picker ? `<div style="display:flex; gap:6px; flex-wrap:wrap; width:100%;">${picker}</div>` : ''}
+        ${jobsBlock}</div>`;
   }
 
   // ⚽ His status on each team — ✅ Regular / 🪑 Reserves for adults, Plays /
@@ -380,16 +412,33 @@
     const pid = p && p.personId;
     if (!pid) return false;
     if (e.target.closest('[data-ps-vol-no]')) { VOL.ask = 0; ctx.redraw(); return true; }
-    if (e.target.closest('[data-ps-vol]')) { VOL.ask = pid; ctx.redraw(); return true; }
-    const yes = e.target.closest('[data-ps-vol-yes]');
-    if (!yes) return false;
-    const on = yes.getAttribute('data-ps-vol-yes') === 'on';
+    const pick = e.target.closest('[data-ps-dues]');
+    if (pick) {
+      const card = p.card || {};
+      const st = pick.getAttribute('data-ps-dues');
+      if (st === (card.duesStatus || '')) return true;
+      VOL.ask = { pid, status: st }; ctx.redraw(); return true;
+    }
+    const yes = e.target.closest('[data-ps-dues-yes]');
+    const job = e.target.closest('[data-ps-job]');
+    if (!yes && !job) return false;
+    const card = p.card || {};
+    let body;
+    if (yes) {
+      const st = yes.getAttribute('data-ps-dues-yes');
+      body = { person_id: pid, status: st, jobs: st === 'volunteer' ? ((card.volunteer && card.volunteer.jobs) || []).map(j => j.code) : [] };
+    } else {
+      const code = job.getAttribute('data-ps-job');
+      const have = new Set(((card.volunteer && card.volunteer.jobs) || []).map(j => j.code));
+      if (have.has(code)) have.delete(code); else have.add(code);
+      body = { person_id: pid, status: 'volunteer', jobs: [...have] };
+    }
     VOL.busy = true;
     ctx.redraw();
     (async () => {
       try {
-        const res = await ctx.auth.fetch('/api/person-sheet/volunteer', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person_id: pid, on }) });
+        const res = await ctx.auth.fetch('/api/person-sheet/dues-status', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
         putCard(ctx.key, data);
@@ -397,7 +446,7 @@
           PersonStanding.forget(pid);
           PersonStanding.load(ctx.auth, [pid]).then(() => ctx.redraw());
         }
-        ctx.say(on ? t('volunteer_saved_on', {}, 'Volunteer — no dues.') : t('volunteer_saved_off', {}, 'No longer a volunteer.'));
+        ctx.say(t('dues_saved', {}, 'Saved.'));
         if (ctx.onChange) ctx.onChange('volunteer');
       } catch (err) {
         ctx.say(`${t('teams_failed', {}, 'Could not save')}: ${err.message}`, true);

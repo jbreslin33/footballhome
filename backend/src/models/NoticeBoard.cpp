@@ -35,8 +35,7 @@ std::vector<DuesStanding> DuesStanding::forPersonAndKids(Database* db, long long
                fh_dues_blocks_eligibility(p.id, $2::int) AS blocks,
                fh_dues_over_line(p.id, $2::int)         AS over_line,
                fh_dues_alternate(p.id, $2::int)          AS alternate,
-               EXISTS (SELECT 1 FROM volunteer_requests vr
-                        WHERE vr.person_id = p.id AND vr.status = 'approved') AS volunteer,
+               EXISTS (SELECT 1 FROM club_volunteers cv WHERE cv.person_id = p.id) AS volunteer,   -- mig 5395: every volunteer
                fh_fill_form_links('{form:la_dashboard}', $2::int) AS pay_url
           FROM persons p
          WHERE p.id = $1::int OR fh_is_guardian($1::int, p.id)
@@ -90,7 +89,7 @@ std::vector<std::unique_ptr<Notice>> NoticeBoard::collect(Database* db, long lon
     try {
         json mine = VolunteerShifts::mine(personId);
         const bool offer = mine.value("offer", false);
-        if (offer || !mine["pick"].is_null())
+        if (offer || !mine["pick"].is_null() || !mine["job"].is_null())   // 🙋 job volunteers (mig 5395)
             out.push_back(std::make_unique<VolunteerShiftNotice>(std::move(mine)));
     } catch (const std::exception& e) {
         std::cerr << "[NoticeBoard] volunteer: " << e.what() << std::endl;

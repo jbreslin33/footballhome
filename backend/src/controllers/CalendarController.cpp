@@ -512,7 +512,9 @@ std::optional<Response> resolveRsvpTarget(Database* db,
         // no longer opens the door — owner, 2026-09-12/13.
         "  OR fh_event_invited($1::bigint, $3::int)"
         // 🔁 Covering it for another coach (mig 1640) — a coach on it.
-        "  OR fh_event_covering($1::bigint, $3::int)) AS target_on_roster, "
+        "  OR fh_event_covering($1::bigint, $3::int)"
+        // 🙋 A volunteer whose job covers it (mig 5395: Physio / Streaming).
+        "  OR fh_event_volunteering($1::bigint, $3::int)) AS target_on_roster, "
         // ⛔ Suspended for this game (mig 1077): sees it, cannot answer it —
         // nobody answers for him, admins included.
         "  fh_event_suspension($1::bigint, $3::int) AS suspension",
@@ -1045,6 +1047,7 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                     OR fh_event_invited(fe.id, $1::int)
                     OR fh_event_covering(fe.id, $1::int)   -- 🔁 mig 1640: covering it
                     OR fh_event_cover_asked(fe.id, $1::int)   -- 🆘 mig 1640: asked to cover it (the text's link opens it)
+                    OR fh_event_volunteering(fe.id, $1::int)   -- 🙋 mig 5395: their volunteer job (Physio / Streaming)
                 ) AS eligible,
                 -- `eligible` without the admin pass: the caller is on this
                 -- event themselves (rostered player, its coach, or invited).
@@ -1087,6 +1090,10 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                     -- page without a coach row per team.  Admin level is
                     -- still deliberately NOT a pass here.
                     OR fh_event_staff(fe.id, $1::int)
+                    -- 🙋 A volunteer's job (mig 5395, owner 12/05 "sagustume and
+                    -- corredor are vol physios so they should see apsl home games
+                    -- as a 'job' like coaches").
+                    OR fh_event_volunteering(fe.id, $1::int)
                 ) AS is_mine,
                 -- Which hat the viewer wears on THIS event (migration 438,
                 -- owner 2026-09-25: dual-role people need "COACH" /
@@ -1110,8 +1117,11 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                         WHERE fet.fh_event_id = fe.id AND tp.person_id = $1::int
                     ) THEN 'player'
                     WHEN fh_event_invited(fe.id, $1::int) THEN 'invited'
+                    WHEN fh_event_volunteering(fe.id, $1::int) THEN 'volunteer'   -- 🙋 mig 5395
                     WHEN fh_event_staff(fe.id, $1::int) THEN 'staff'
                 END AS my_role,
+                -- 🙋 Their volunteer job(s) on THIS event ("🩺 Physio"), mig 5395.
+                (SELECT v.jobs FROM fh_event_volunteer_people(fe.id) v WHERE v.person_id = $1::int) AS my_job,
                 -- How much the viewer gets on THIS event (mig 1362, Event
                 -- Center slice 1): player | coach | admin.  A permission, not
                 -- the hat label above — the frontend picks its Viewer class.
@@ -1580,6 +1590,9 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                                                              WHERE NOT EXISTS (SELECT 1 FROM fh_event_teams fet3
                                                                                  JOIN team_coaches tc3 ON tc3.team_id = fet3.team_id AND tc3.ended_at IS NULL
                                                                                 WHERE fet3.fh_event_id = fe.id AND tc3.coach_id = xc.coach_id)
+                                                            UNION
+                                                            -- 🙋 volunteers working it (Physio / Streaming, mig 5395) — staff, never player totals
+                                                            SELECT vp.person_id FROM fh_event_volunteer_people(fe.id) vp
                                                         ) ec
                                                         JOIN persons p ON p.id = ec.person_id
                                                         LEFT JOIN fh_event_rsvps er
@@ -1749,6 +1762,7 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                         )
                         OR fh_event_invited(fe.id, $1::int)
                         OR fh_event_covering(fe.id, $1::int)   -- 🔁 mig 1640
+                        OR fh_event_volunteering(fe.id, $1::int)   -- 🙋 mig 5395
                     )
                 END AS my_rsvp_eligible,
                 -- 💸 The fine for leaving THIS event unanswered (owner 11/18
@@ -1985,6 +1999,7 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
             }
             ev["is_mine"]           = row["is_mine"].as<bool>();
             ev["my_role"]           = textOrNull(row, "my_role");
+            ev["my_job"]            = textOrNull(row, "my_job");   // 🙋 mig 5395
             ev["viewer_tier"]       = textOrNull(row, "viewer_tier");
             ev["cover_open"]        = !row["cover_open"].is_null() && row["cover_open"].as<bool>();   // 🆘 mig 1640
             ev["my_suspension"]       = textOrNull(row, "my_suspension");
@@ -2822,6 +2837,11 @@ Response CalendarController::handleGetEventAttendance(const Request& request) {
             "                             JOIN team_coaches tc3 ON tc3.team_id = fet3.team_id AND tc3.ended_at IS NULL "
             "                            WHERE fet3.fh_event_id = $1::bigint AND tc3.coach_id = xc.coach_id) "
             "        UNION ALL "
+            // 🙋 Volunteers working it (Physio / Streaming, mig 5395) — checked in with the staff.
+            "        SELECT p.id, p.first_name, p.last_name, true "
+            "          FROM fh_event_volunteer_people($1::bigint) vp "
+            "          JOIN persons p ON p.id = vp.person_id "
+            "        UNION ALL "
             // Invited call-ups / play-downs (migration 355) show up for check-in too.
             "        SELECT p.id, p.first_name, p.last_name, false "
             "          FROM fh_event_invites i "
@@ -2928,6 +2948,10 @@ Response CalendarController::handlePostEventAttendance(const Request& request) {
             "  WHERE fet.fh_event_id = $1::bigint AND co.person_id = $2::int "
             "  UNION ALL "
             "  SELECT 1 WHERE fh_event_invited($1::bigint, $2::int) "
+            "  UNION ALL "
+            "  SELECT 1 WHERE fh_event_volunteering($1::bigint, $2::int) "   // 🙋 mig 5395
+            "  UNION ALL "
+            "  SELECT 1 FROM fh_event_extra_coaches($1::bigint) xc WHERE xc.person_id = $2::int "
             ") AS on_roster",
             {std::to_string(fhEventId), std::to_string(targetPersonId)});
         if (rosterCheck.empty() || !rosterCheck[0]["on_roster"].as<bool>()) {

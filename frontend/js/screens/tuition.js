@@ -187,6 +187,19 @@ class TuitionScreen extends Screen {
         this._copyToClipboard(copyFinesBtn.getAttribute('data-copy-fines'), copyFinesBtn.getAttribute('data-copy-fines-toast'));
         return;
       }
+      // 🛑 End a volunteer (mig 5395: by person — every volunteer, not just
+      // #my picks).  Two taps, no browser dialogs.
+      const endBtn = e.target.closest('[data-pay-vol-end]');
+      if (endBtn) {
+        if (!endBtn.hasAttribute('data-armed')) {
+          endBtn.setAttribute('data-armed', '');
+          endBtn.textContent = (window.MessageCopy && MessageCopy.block('volunteer_shift', 'end_confirm')) || 'Tap again to end';
+          return;
+        }
+        endBtn.disabled = true;
+        this._endVolunteer(Number(endBtn.getAttribute('data-pay-vol-end')));
+        return;
+      }
       // 🙋 volunteer request → Make volunteer / Decline (mig 1222).
       const volBtn = e.target.closest('[data-pay-volunteer]');
       if (volBtn) {
@@ -1585,9 +1598,10 @@ class TuitionScreen extends Screen {
   }
 
   // 🙋 Volunteer requests (mig 1222, owner 2026-11-10: an overdue man picks
-  // ONE evening — Mon / Wed / Fri 5–7 PM — to help instead of paying; "You
-  // approve first").  Make volunteer → club_volunteers (mig 704): $0
-  // balance, no notices, not an alternate.  Words: kind volunteer_shift.
+  // slots to help instead of paying; "You approve first") and, since mig
+  // 5395, EVERY volunteer's ledger — each works a job (coach slots, or
+  // games: Physio / Streaming), the month is waived when they do.  Words:
+  // kind volunteer_shift.
   async _loadVolunteerRequests() {
     const host = this.find('#pay-volunteers');
     if (!host) return;
@@ -1617,16 +1631,22 @@ class TuitionScreen extends Screen {
     // one to bill or waive on the first Friday), flags.  Nothing ends a
     // volunteer by itself: 🛑 End is the owner's.
     const flagText = (f) => f.kind === 'noshow' ? t('flag_noshow') : f.kind === 'pattern' ? t('flag_pattern', { n: f.n }) : '';
+    // ⚠️ mig 5395: a volunteer with no job, or a slot job with no slots.
+    const warnText = (w) => w === 'no_job' ? t('flag_no_job') : w === 'no_slots' ? t('flag_no_slots') : '';
     const esc = (x) => this.escape(x);
     const ledger = vols.length && window.VolunteerShiftCard ? box(`
       <div style="font-weight:800; margin-bottom:6px;">${this.escape(t('ledger_heading'))} (${vols.length})</div>
       ${vols.map((v) => {
         const months = Array.isArray(v.months) ? v.months : [];
-        const flags = months.slice(0, 1).concat(months.slice(1, 2)).flatMap(m => m.flags || []).map(flagText).filter(Boolean);
+        const flags = (v.warn || []).map(warnText)
+          .concat(months.slice(0, 1).concat(months.slice(1, 2)).flatMap(m => m.flags || []).map(flagText)).filter(Boolean);
+        const sub = t('ledger_line', { jobs: v.jobs_label || '', slots: v.slots ? ` (${v.slots})` : '', owed: money(v.owed) })
+          || `${v.jobs_label || ''}${v.slots ? ` (${v.slots})` : ''} · ${money(v.owed)} owed`;
+        const subLine = sub.replace(/^\s*·\s*/, '');   // no job yet: drop the leading dot
         return `<div data-pay-vol-row style="padding:6px 0; border-top:1px solid rgba(147,197,253,0.2);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span style="font-weight:800;">${this.escape(v.name)} <span style="font-weight:600; opacity:0.8; font-size:0.8rem;">· ${this.escape(v.shift || '')} (${this.escape(v.total || '')}) · ${this.escape(money(v.owed))} owed</span></span>
-            <button type="button" data-pay-volunteer="${Number(v.id)}" data-decision="end" style="${btn('#b91c1c')}">${this.escape(t('end'))}</button>
+            <span style="font-weight:800;">${this.escape(v.name)} <span style="font-weight:600; opacity:0.8; font-size:0.8rem;">· ${this.escape(subLine)}</span></span>
+            <button type="button" data-pay-vol-end="${Number(v.person_id)}" style="${btn('#b91c1c')}">${this.escape(t('end'))}</button>
           </div>
           ${flags.length ? `<div style="color:#fca5a5; font-weight:800; font-size:0.8rem; margin-top:2px;">${flags.map(f => this.escape(f)).join(' · ')}</div>` : ''}
           <div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:4px;">
@@ -1635,6 +1655,17 @@ class TuitionScreen extends Screen {
         </div>`;
       }).join('')}`) : '';
     host.innerHTML = requests + ledger;
+  }
+
+  async _endVolunteer(personId) {
+    try {
+      const res = await this.auth.fetch('/api/person-sheet/volunteer', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person_id: personId, on: false }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    } catch (err) { this._toast(`Could not save: ${err.message}`, 'error'); }
+    this._loadVolunteerRequests();
+    this.loadMembers(this.tab);
   }
 
   async _decideVolunteer(id, decision) {

@@ -28,6 +28,7 @@ void PersonSheetController::registerRoutes(Router& router, const std::string& pr
     router.get(prefix, [this](const Request& r) { return handleCard(r); });
     router.get(prefix + "/attendance", [this](const Request& r) { return handleAttendance(r); });
     router.post(prefix + "/volunteer", [this](const Request& r) { return handleVolunteer(r); });
+    router.post(prefix + "/dues-status", [this](const Request& r) { return handleDuesStatus(r); });
 }
 
 Response PersonSheetController::handleCard(const Request& request) {
@@ -85,6 +86,31 @@ Response PersonSheetController::handleVolunteer(const Request& request) {
         return jsonOut(HttpStatus::OK, model_->card(personId, "", userId));
     } catch (const std::exception& e) {
         std::cerr << "PersonSheetController::handleVolunteer: " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Database error");
+    }
+}
+
+Response PersonSheetController::handleDuesStatus(const Request& request) {
+    if (!requireAdminLevel(request, {"club", "super"})) return jsonError(denialStatus(request), "Club admins only");
+    const long long userId = bearerUserId(request);
+    json body;
+    try {
+        body = request.getBody().empty() ? json::object() : json::parse(request.getBody());
+    } catch (const std::exception& e) {
+        return jsonError(HttpStatus::BAD_REQUEST, std::string("Invalid JSON: ") + e.what());
+    }
+    const long long personId = body.contains("person_id") && body["person_id"].is_number_integer()
+        ? body["person_id"].get<long long>() : 0;
+    const std::string status = body.contains("status") && body["status"].is_string() ? body["status"].get<std::string>() : "";
+    const json jobs = body.contains("jobs") && body["jobs"].is_array() ? body["jobs"] : json::array();
+    if (personId <= 0 || status.empty()) return jsonError(HttpStatus::BAD_REQUEST, "person_id and status required");
+    try {
+        if (model_->card(personId, "", userId).is_null()) return jsonError(HttpStatus::NOT_FOUND, "No such person");
+        const std::string err = model_->setDuesStatus(personId, status, jobs);
+        if (!err.empty()) return jsonError(HttpStatus::BAD_REQUEST, err);
+        return jsonOut(HttpStatus::OK, model_->card(personId, "", userId));
+    } catch (const std::exception& e) {
+        std::cerr << "PersonSheetController::handleDuesStatus: " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, "Database error");
     }
 }
