@@ -71,8 +71,8 @@
   // Law 1's markings (metres): the engine sends its own on HELLO 2.4 (core::Pitch, game_law_measures, mig 5370);
   // these are the Law's numbers, for an older server or a page drawn with no match.
   const LAW1 = { goalHalfWidth: 3.66, goalHeight: 2.44, goalAreaDepth: 5.5, penaltyAreaDepth: 16.5,
-                 penaltyMark: 11, penaltyArcRadius: 9.15, centreCircleRadius: 9.15, cornerArcRadius: 1 };
-  function law1Of(hello) { return (hello && hello.law1) || LAW1; }
+                 penaltyMark: 11, penaltyArcRadius: 9.15, centreCircleRadius: 9.15, cornerArcRadius: 1, postWidth: 0.12 };
+  function law1Of(hello) { return Object.assign({}, LAW1, hello && hello.law1); }   // an older server: the Law's own for what it leaves out
   // Law 2's ball (m): the engine sends its own on HELLO 2.5 (core::MatchBall, mig 5374); the Goff & Carré ball otherwise.
   const LAW2 = { ballDiameter: 0.218 };
   function law2Of(hello) { return (hello && hello.law2) || LAW2; }
@@ -84,6 +84,7 @@
       centreCircleRadius: fx(view, at + 78), cornerArcRadius: fx(view, at + 86),
     } : LAW1;
     const law2 = len >= 102 ? { ballDiameter: fx(view, at + 94) } : LAW2;
+    if (len >= 110) law1.postWidth = fx(view, at + 102);   // 2.14 (mig 5382): Law 1's goal frame
     return {
       law1, law2,
       major: view.getUint8(at),

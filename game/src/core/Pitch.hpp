@@ -39,7 +39,8 @@ public:
           penalty_mark_m_{p.fixed("law.1.penalty_mark_m", 11000)},
           penalty_arc_m_{p.fixed("law.1.penalty_arc_radius_m", 9150)},
           centre_circle_m_{p.fixed("law.1.centre_circle_radius_m", 9150)},
-          corner_arc_m_{p.fixed("law.1.corner_arc_radius_m", 1000)} {}
+          corner_arc_m_{p.fixed("law.1.corner_arc_radius_m", 1000)},
+          post_w_{p.fixed("law.1.post_width_max_m", 120)} {}
 
     // The same markings on a pitch of another size (unit tests, small-sided).
     Pitch resized(math::Fixed64 half_x, math::Fixed64 half_y) const {
@@ -56,6 +57,10 @@ public:
     // The goal: posts at ±goalHalfWidth on the goal line, crossbar at goalHeight.
     math::Fixed64 goalHalfWidth() const noexcept { return goal_half_w_; }
     math::Fixed64 goalHeight() const noexcept { return goal_h_; }
+    // The goalposts and crossbar (Law 1, mig 5382): round, postWidth across, standing on the goal line (as wide as
+    // they are) — the posts' inner faces at ±goalHalfWidth, the bar's lower edge at goalHeight. The World bounces the
+    // ball off them (Law 10: a goal only when the whole ball passes between them and under it).
+    math::Fixed64 postWidth() const noexcept { return post_w_; }
 
     // The goal area: goalAreaDepth off the goal line, ±goalAreaHalfWidth across.
     math::Fixed64 goalAreaDepth() const noexcept { return goal_area_m_; }
@@ -84,7 +89,7 @@ private:
     }
 
     math::Fixed64 half_x_, half_y_, goal_half_w_, goal_h_, goal_area_m_, penalty_area_m_,
-        penalty_mark_m_, penalty_arc_m_, centre_circle_m_, corner_arc_m_;
+        penalty_mark_m_, penalty_arc_m_, centre_circle_m_, corner_arc_m_, post_w_;
 };
 
 }  // namespace fh::game::core

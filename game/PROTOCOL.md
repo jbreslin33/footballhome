@@ -49,6 +49,10 @@
   2.5 (mig 5374) appends Law 2's ball (core::MatchBall): `i64 ball_diameter`
   (Fixed64 raw, m).
 
+  2.14 (mig 5382) appends Law 1's goal frame (core::Pitch::postWidth): `i64 post_width`
+  (Fixed64 raw, m) — round posts and crossbar of that width on the goal line, the posts' inner
+  faces at ±goal_half_width, the bar's lower edge at goal_height. The ball comes off them.
+
   TEAMS 2.6 (mig 5377, Law 4.3) appends, after the two sides' kits, each
   keeper's kit (home, away) and the officials' kit — the same 4 x (u8 present |
   r | g | b) per kit, chosen by server/Kits to stand apart from both sides.

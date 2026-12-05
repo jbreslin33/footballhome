@@ -259,24 +259,26 @@
       this.pitchParts = [pitch];
       this.field = LighthouseField.build(this.scene, hx, hy);
 
-      // Goal frames + nets (Law 1: 7.32 x 2.44 m; 2 m deep).
+      // Goal frames + nets (Law 1: 7.32 x 2.44 m between the posts' inner faces and under the bar; 2 m deep). The
+      // frame is where the engine has it (World::hitWoodwork, mig 5382): round, postWidth across, on the goal line.
       const postMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
       const netMat = new THREE.MeshBasicMaterial({
         color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 });
+      const pr = L.postWidth / 2;
       for (const sign of [-1, 1]) {
-        const gx = sign * hx;
-        for (const gy of [-L.goalHalfWidth, L.goalHalfWidth]) {
+        const gx = sign * (hx - pr);
+        for (const gy of [-(L.goalHalfWidth + pr), L.goalHalfWidth + pr]) {
           const post = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.06, 0.06, L.goalHeight, 8), postMat);
-          post.position.set(gx, L.goalHeight / 2, gy);
+            new THREE.CylinderGeometry(pr, pr, L.goalHeight + 2 * pr, 8), postMat);
+          post.position.set(gx, (L.goalHeight + 2 * pr) / 2, gy);
           post.castShadow = true;
           this.scene.add(post);
           this.pitchParts.push(post);
         }
         const bar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.06, 0.06, 2 * L.goalHalfWidth + 0.12, 8), postMat);
+          new THREE.CylinderGeometry(pr, pr, 2 * (L.goalHalfWidth + 2 * pr), 8), postMat);
         bar.rotation.x = Math.PI / 2;
-        bar.position.set(gx, L.goalHeight, 0);
+        bar.position.set(gx, L.goalHeight + pr, 0);
         bar.castShadow = true;
         this.scene.add(bar);
         this.pitchParts.push(bar);

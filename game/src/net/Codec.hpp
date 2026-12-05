@@ -38,6 +38,8 @@ struct HelloFrame {
                   penalty_mark{}, penalty_arc_radius{}, centre_circle_radius{}, corner_arc_radius{};
     // 2.5 (mig 5374): Law 2's ball, so the client draws the ball the engine plays with.
     math::Fixed64 ball_diameter{};
+    // 2.14 (mig 5382): Law 1's goalposts and crossbar, so the client draws the frame the ball comes off.
+    math::Fixed64 post_width{};
 };
 
 struct GoodbyeFrame {

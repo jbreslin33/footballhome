@@ -287,10 +287,20 @@ public:
                             acc += kShotXing[band][a][b];
                             if (pick < acc) { li = a; hi = b; done = 1; break; }
                         }
-                    const Fixed64 lat = Fixed64::fromFraction(kXingLatCm[li], 100) +
-                                        Fixed64::fromFraction(kXingLatCm[li + 1] - kXingLatCm[li], 100) * roll(42);
-                    const Fixed64 ht = Fixed64::fromFraction(kXingHtCm[hi], 100) +
-                                       Fixed64::fromFraction(kXingHtCm[hi + 1] - kXingHtCm[hi], 100) * roll(43);
+                    // Law 10.1 (mig 5382): the on-target cells are real goals and saves — balls WHOLLY between the posts
+                    // and under the bar — so a draw from one lands where the whole ball goes in (its centre a radius
+                    // inside the post, its underside a diameter under the bar; aim_z is the underside). The table's
+                    // edges are the frame's lines: drawn to them, a "goal" clipped the post. The misses (post hits
+                    // among them, StatsBomb "Post") keep their cells.
+                    FH_BEHAVIOUR(poss_shot_aim_whole_ball);
+                    const bool in_mouth = li < 4 && hi < 3;
+                    const Fixed64 rad = w.matchBall().diameter() * Fixed64::fromFraction(1, 2);
+                    Fixed64 lat_hi = Fixed64::fromFraction(kXingLatCm[li + 1], 100), ht_hi = Fixed64::fromFraction(kXingHtCm[hi + 1], 100);
+                    if (in_mouth && lat_hi > w.pitch().goalHalfWidth() - rad) lat_hi = w.pitch().goalHalfWidth() - rad;
+                    if (in_mouth && ht_hi > w.pitch().goalHeight() - rad - rad) ht_hi = w.pitch().goalHeight() - rad - rad;
+                    const Fixed64 lat_lo = Fixed64::fromFraction(kXingLatCm[li], 100), ht_lo = Fixed64::fromFraction(kXingHtCm[hi], 100);
+                    const Fixed64 lat = lat_lo + (lat_hi - lat_lo) * roll(42);
+                    const Fixed64 ht = ht_lo + (ht_hi - ht_lo) * roll(43);
                     const Fixed64 side = roll(44) < Fixed64::fromFraction(1, 2) ? -Fixed64::one() : Fixed64::one();
                     o.target = Vec2{goal.x, side * lat};
                     o.aim_z = ht < Fixed64::fromFraction(15, 100) ? Fixed64::zero() : ht;   // under 15 cm: along the ground

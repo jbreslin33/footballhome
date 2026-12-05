@@ -104,6 +104,7 @@ Bytes encodeHello(const HelloFrame& f) {
     w.fx(f.goal_half_width); w.fx(f.goal_height); w.fx(f.goal_area_depth); w.fx(f.penalty_area_depth);
     w.fx(f.penalty_mark); w.fx(f.penalty_arc_radius); w.fx(f.centre_circle_radius); w.fx(f.corner_arc_radius);
     w.fx(f.ball_diameter);
+    w.fx(f.post_width);
     return std::move(w.out);
 }
 
@@ -125,6 +126,10 @@ std::optional<HelloFrame> decodeHello(const Bytes& payload) {
     }
     if (r.at < payload.size()) {   // 2.5: Law 2's ball (a 2.4 server sends none)
         f.ball_diameter = r.fx();
+        if (!r.ok) return std::nullopt;
+    }
+    if (r.at < payload.size()) {   // 2.14: Law 1's post width (a 2.13 server sends none)
+        f.post_width = r.fx();
         if (!r.ok) return std::nullopt;
     }
     return f;  // trailing bytes, if any, are deliberately ignored (§9)

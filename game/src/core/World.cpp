@@ -1371,7 +1371,9 @@ void World::tickFreeBall(std::vector<MatchEvent>& events) {
         ball_.vel.z -= kGravity * kTickDt;
     }
 
+    const Vec3 was = ball_.pos;
     ball_.pos += ball_.vel * kTickDt;
+    hitWoodwork(was);   // Law 1/10: the frame stands in the goal line
 
     if (ball_.pos.z.raw < 0) {
         ball_.pos.z = Fixed64::zero();
@@ -1408,13 +1410,82 @@ void World::tickFreeBall(std::vector<MatchEvent>& events) {
     crossedLine(events);
 }
 
+bool World::wholeBallInGoal(Fixed64 y, Fixed64 z) const noexcept {
+    const Fixed64 r = ball_flight_.ball().radius();
+    return math::fx_abs(y) + r <= pitch_.goalHalfWidth() && z + r + r <= pitch_.goalHeight();
+}
+
+// Law 1 + Law 10 (mig 5382): the goalposts and crossbar stand on the goal line, round, Law 1's postWidth across (the
+// goal line as wide), the posts' inner faces at ±goalHalfWidth and the bar's lower edge at goalHeight. A ball that
+// meets them comes off: the frame is three rods (two posts up to the bar's middle, the bar across between them),
+// and the ball's centre may not come nearer one than its radius + the rod's. Its speed into the rod is turned back at
+// woodwork_restitution (a football on a rigid surface keeps 0.79: Tadrist & Darbois Texier 2017, Table 2, measured
+// 0-10 m/s; faster impacts keep less — a shot's bounce is likely a little lively), its speed along it kept. The
+// tick's path is checked in 5 cm steps (a 30 m/s shot moves a metre a tick, a rod and the ball are 17 cm deep), the
+// first touch then found by halving the step. Before: no frame — a ball half over a post's line counted as a goal.
+void World::hitWoodwork(const Vec3& from) {
+    FH_BEHAVIOUR(law_woodwork);
+    const Fixed64 r = ball_flight_.ball().radius(), pr = pitch_.postWidth() * Fixed64::fromFraction(1, 2);
+    if (pr.raw <= 0) return;
+    const Fixed64 reach = r + pr, gw = pitch_.goalHalfWidth(), gh = pitch_.goalHeight();
+    const Fixed64 px = half_x_ - pr;   // the rods' axis, |x|
+    // nowhere near either frame this tick: nothing to do
+    const Fixed64 ax0 = math::fx_abs(from.x), ax1 = math::fx_abs(ball_.pos.x);
+    const Fixed64 lo = ax0 < ax1 ? ax0 : ax1, hi = ax0 < ax1 ? ax1 : ax0;
+    if (hi < px - reach || lo > px + reach) return;
+    if (from.z > gh + pr + pr + r && ball_.pos.z > gh + pr + pr + r) return;
+    const Vec3 c0{from.x, from.y, from.z + r}, c1{ball_.pos.x, ball_.pos.y, ball_.pos.z + r};   // centres
+    const Fixed64 travel = math::length(c1 - c0);
+    const Fixed64 step = Fixed64::fromFraction(5, 100);
+    int n = static_cast<int>((travel / step).raw >> Fixed64::FRAC_BITS) + 1;
+    if (n > 64) n = 64;
+    const Fixed64 bar_z = gh + pr, post_y = gw + pr;
+    // the nearest point of the frame to a ball centre: on a post (|y| = gw + pr, 0 ≤ z ≤ bar_z) or on the bar (z = bar_z)
+    const auto nearest = [&](const Vec3& c) {
+        const Fixed64 sx = c.x.raw > 0 ? Fixed64::one() : -Fixed64::one(), sy = c.y.raw > 0 ? Fixed64::one() : -Fixed64::one();
+        const Vec3 on_post{sx * px, sy * post_y, c.z < Fixed64::zero() ? Fixed64::zero() : (c.z > bar_z ? bar_z : c.z)};
+        const Vec3 on_bar{sx * px, math::fx_abs(c.y) > post_y ? sy * post_y : c.y, bar_z};
+        return math::lengthSquared(c - on_post) < math::lengthSquared(c - on_bar) ? on_post : on_bar;
+    };
+    const auto touching = [&](const Vec3& c) {
+        return math::fx_abs(math::fx_abs(c.x) - px) < reach && math::lengthSquared(c - nearest(c)) < reach * reach;
+    };
+    for (int k = 1; k <= n; ++k) {
+        Vec3 c = c0 + (c1 - c0) * Fixed64::fromFraction(k, n);
+        if (!touching(c)) continue;
+        // the first touch, to a millimetre or so: halve the last step until it is found
+        Fixed64 lo_f = Fixed64::fromFraction(k - 1, n), hi_f = Fixed64::fromFraction(k, n);
+        for (int it = 0; it < 6; ++it) {
+            const Fixed64 mid = (lo_f + hi_f) * Fixed64::fromFraction(1, 2);
+            if (touching(c0 + (c1 - c0) * mid)) hi_f = mid; else lo_f = mid;
+        }
+        c = c0 + (c1 - c0) * hi_f;
+        const Vec3 q = nearest(c);
+        const Vec3 d = c - q;
+        const Fixed64 dl = math::length(d);
+        if (dl.raw == 0) continue;
+        const Vec3 nrm{d.x / dl, d.y / dl, d.z / dl};
+        const Fixed64 vn = math::dot(ball_.vel, nrm);
+        if (vn.raw >= 0) continue;   // already going away from it
+        ball_.vel = ball_.vel - nrm * (vn * (Fixed64::one() + woodwork_e_));
+        const Vec3 out = q + nrm * reach;
+        ball_.pos = Vec3{out.x, out.y, out.z - r};
+        if (ball_.pos.z.raw < 0) ball_.pos.z = Fixed64::zero();
+        ball_.spin = false;
+        ++woodwork_hits_;
+        if (shot_flight_tick_ == flight_tick_ && woodwork_flight_ != flight_tick_) { ++woodwork_shots_; woodwork_flight_ = flight_tick_; }
+        return;
+    }
+}
+
 // Law 9 + Law 10 (G3.2, the whole ball since G5.2): a goal now; anything else
 // stops play and waits for the official.
 bool World::crossedLine(std::vector<MatchEvent>& events) {
     const Fixed64 gx = half_x_ + ball_flight_.ball().radius(), gy = half_y_ + ball_flight_.ball().radius();
     if (math::fx_abs(ball_.pos.x) > gx) {
         const std::uint8_t scorer = attackerOfEnd(ball_.pos.x.raw > 0 ? 1 : -1);
-        if (math::fx_abs(ball_.pos.y) <= pitch_.goalHalfWidth() && ball_.pos.z <= pitch_.goalHeight()) {
+        FH_BEHAVIOUR(law_goal_whole_ball);
+        if (wholeBallInGoal(ball_.pos.y, ball_.pos.z)) {   // Law 10.1: the whole ball between the posts, under the bar
             ++score_[scorer];
             events.push_back({MatchEventType::Goal, scorer});
             awardKickoff(scorer ^ 1, events);  // conceders restart
@@ -1515,7 +1586,7 @@ void World::recordTouch(SlotIndex slot, bool ok) {
         if (ball_.vel.x.raw != 0 && (gx - ball_.pos.x).raw * ball_.vel.x.raw > 0) {
             const Fixed64 t = (gx - ball_.pos.x) / ball_.vel.x;
             const Fixed64 y = ball_.pos.y + ball_.vel.y * t, z = ball_.pos.z + ball_.vel.z * t;
-            r.on_target = math::fx_abs(y) < pitch_.goalHalfWidth() && z < pitch_.goalHeight();
+            r.on_target = wholeBallInGoal(y, z);   // Law 10.1
         }
     }
     else if (pass && ours) r.done = Done::Receive;
@@ -1748,6 +1819,7 @@ void World::configureFouls(const ModelParams& p) {
     // 17.1-30.5, corner 28.4-35.6) less the taker's own 1.3-2.4 s to the ball after it (fitted, 3 seeds
     // x 8: as played the medians land on DFL's 13.8 / 23.2 / 32.8). A p75 of 0 = the officials' earliest.
     kickoff_m_ = p.fixed("law.8.kickoff_distance_m", 9150);   // Law 8.1 (mig 5380)
+    woodwork_e_ = p.fixed("physics.ball.woodwork_restitution", 790);   // mig 5382 (Tadrist & Darbois Texier 2017)
     // G5.146 (§8.250): the referee's stoppages and the added time for them.
     {
         const Fixed64 per_min = p.fixed("physics.stoppage.per_min_in_play", 304);   // 16 a match / 52.7 min (DFL 'other')

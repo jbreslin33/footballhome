@@ -279,6 +279,11 @@ public:
     // Law 8.1: change ends at half-time (on by default; a measuring harness may keep the ends, the field being
     // symmetric — GAME_KEEP_ENDS, tools/match_main.cpp).
     void setChangeEnds(bool on) noexcept { change_ends_ = on; }
+    // Law 10.1 (mig 5382): would a ball crossing the goal line here be a goal — the WHOLE ball between the posts and
+    // under the crossbar (y its centre across, z its underside, as the World keeps it).
+    bool wholeBallInGoal(math::Fixed64 y, math::Fixed64 z) const noexcept;
+    std::uint32_t woodworkHits() const noexcept { return woodwork_hits_; }     // every contact with the frame
+    std::uint32_t woodworkShots() const noexcept { return woodwork_shots_; }   // shots off the frame, once each (StatsBomb "Post")
     std::uint32_t matchClockTicks() const noexcept { return match_clock_; }
     std::uint32_t halfEndTicks() const noexcept { return half_end_; }   // §8.250: 0 = untimed or not set yet
     // 0xFF = live ball; else the team awaiting a dead-ball first touch.
@@ -391,6 +396,7 @@ private:
                     std::vector<MatchEvent>& events);
     // Law 9 (G5.2): the ball over a line — play stops, the call comes.
     bool crossedLine(std::vector<MatchEvent>& events);
+    void hitWoodwork(const math::Vec3& from);   // Law 1/10 (mig 5382): the ball off a post or the bar this tick
     void ballOut(bool end_line);
     void tickBallOut(std::vector<MatchEvent>& events);
     void touchedBy(std::uint8_t team, bool deflection, std::uint8_t kind = 0);
@@ -569,6 +575,9 @@ private:
     void changeEnds();            // Law 8.1: the ends swapped, every man where he would come back out
     SlotIndex drop_for_ = 0xFF;                 // Law 8.2: whom the dropped ball is for
     math::Fixed64 kickoff_m_ = math::Fixed64::fromFraction(915, 100);   // Law 8.1 "law.8.kickoff_distance_m"
+    math::Fixed64 woodwork_e_ = math::Fixed64::fromFraction(79, 100);     // physics.ball.woodwork_restitution (mig 5382)
+    std::uint32_t woodwork_hits_ = 0, woodwork_shots_ = 0;
+    std::uint64_t woodwork_flight_ = ~std::uint64_t{0};   // the flight a shot last hit the frame in (counted once)
     std::uint32_t lost_ticks_ = 0, half_end_ = 0;   // §8.250: this half's time lost to stoppages; this half's end on the match clock (with added time)
     std::uint32_t fouls_[2] = {0, 0};
     std::uint32_t deadRoll(math::Fixed64 lo, math::Fixed64 hi, std::uint8_t salt) const;

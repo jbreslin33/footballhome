@@ -142,4 +142,70 @@ FH_TEST(law8_ends_kept_when_asked) {   // the measuring harness (GAME_CHANGE_END
     FH_EXPECT_EQ(w.attackSign(0), 1);
 }
 
+// Law 10.1 + Law 1 (mig 5382): a goal only with the WHOLE ball between the posts and under the bar; the frame — round
+// 12 cm posts and bar on the goal line — sends the ball back.
+namespace {
+World shotAt(Fixed64 y, Fixed64 z) {   // a 25 m/s ball 2.5 m out from the +x goal, flying straight at the line
+    World w{2, Fixed64::fromInt(7), Fixed64::fromFraction(105, 2), Fixed64::fromInt(34), 0};
+    const Vec2 e{Fixed64::one(), Fixed64::zero()};
+    w.setTeam(0, 0); w.placePlayer(0, Vec3{-Fixed64::fromInt(30), Fixed64::zero(), Fixed64::zero()}, e);
+    w.setTeam(1, 1); w.placePlayer(1, Vec3{-Fixed64::fromInt(30), Fixed64::fromInt(20), Fixed64::zero()}, -e);
+    w.giveBall(0);
+    BallState b; b.pos = Vec3{Fixed64::fromInt(50), y, z}; b.vel = Vec3{Fixed64::fromInt(25), Fixed64::zero(), Fixed64::zero()};
+    b.kick_alive = 60; b.last_kicker = 0;
+    w.placeBall(b);
+    return w;
+}
+int playOut(World& w) {   // ticks until it is a goal (1), comes back off the frame (-1), or neither in a second (0)
+    for (int k = 0; k < 30; ++k) {
+        w.tick();
+        if (w.score(0) == 1) return 1;
+        if (w.woodworkHits() > 0) return -1;
+    }
+    return 0;
+}
+}
+
+FH_TEST(law10_goal_needs_the_whole_ball) {
+    const World w = shotAt(Fixed64::zero(), Fixed64::one());
+    const Fixed64 gw = Fixed64::fromFraction(366, 100);
+    FH_EXPECT(w.wholeBallInGoal(Fixed64::zero(), Fixed64::zero()));
+    FH_EXPECT(w.wholeBallInGoal(gw - Fixed64::fromFraction(11, 100), Fixed64::zero()));    // edge 1 mm inside the post
+    FH_EXPECT(!w.wholeBallInGoal(gw - Fixed64::fromFraction(5, 100), Fixed64::zero()));    // half the ball across its line
+    FH_EXPECT(!w.wholeBallInGoal(Fixed64::zero(), Fixed64::fromFraction(230, 100)));       // its top above the bar
+    FH_EXPECT(w.wholeBallInGoal(Fixed64::zero(), Fixed64::fromFraction(222, 100)));        // just under it
+}
+
+FH_TEST(law10_ball_through_the_middle_is_a_goal) {
+    World w = shotAt(Fixed64::zero(), Fixed64::one());
+    FH_EXPECT_EQ(playOut(w), 1);
+}
+
+FH_TEST(law10_ball_comes_off_the_post) {
+    World w = shotAt(Fixed64::fromFraction(372, 100), Fixed64::fromFraction(1, 2));   // square on the post (its axis 3.72)
+    FH_EXPECT_EQ(playOut(w), -1);
+    FH_EXPECT(w.ball().vel.x.raw < 0);    // straight back into the field
+    FH_EXPECT(w.ball().vel.x > -Fixed64::fromInt(25) * Fixed64::fromFraction(80, 100));   // slower: restitution 0.79
+    FH_EXPECT_EQ(w.score(0), 0);
+}
+
+FH_TEST(law10_in_off_the_inside_of_the_post) {   // its edge over the post's inner face: a glance, then in
+    World w = shotAt(Fixed64::fromFraction(360, 100), Fixed64::fromFraction(1, 2));
+    for (int k = 0; k < 30 && w.score(0) == 0; ++k) w.tick();
+    FH_EXPECT(w.woodworkHits() > 0);
+    FH_EXPECT_EQ(w.score(0), 1);
+}
+
+FH_TEST(law10_ball_comes_off_the_bar) {
+    World w = shotAt(Fixed64::zero(), Fixed64::fromFraction(240, 100));   // its top above the bar's lower edge
+    FH_EXPECT_EQ(playOut(w), -1);
+    FH_EXPECT(w.ball().vel.x.raw < 0);
+    FH_EXPECT_EQ(w.score(0), 0);
+}
+
+FH_TEST(law10_ball_inside_the_post_goes_in) {
+    World w = shotAt(Fixed64::fromFraction(350, 100), Fixed64::fromFraction(1, 2));   // its edge 5 cm inside the post
+    FH_EXPECT_EQ(playOut(w), 1);
+}
+
 FH_TEST_MAIN()

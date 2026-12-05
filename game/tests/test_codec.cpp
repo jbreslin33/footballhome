@@ -109,6 +109,21 @@ FH_TEST(hello_law2_ball_round_trip) {
     FH_EXPECT_EQ(o->ball_diameter.raw, 0);
 }
 
+FH_TEST(hello_law1_post_width_round_trip) {   // 2.14 (mig 5382)
+    HelloFrame h;
+    h.ball_diameter = Fixed64::fromFraction(218, 1000);
+    h.post_width = Fixed64::fromFraction(12, 100);
+    auto d = decodeHello(encodeHello(h));
+    FH_EXPECT(d.has_value());
+    FH_EXPECT_EQ(d->post_width.raw, h.post_width.raw);
+    Bytes p = encodeHello(h);
+    p.resize(102);   // a 2.13 HELLO ends at ball_diameter
+    auto o = decodeHello(p);
+    FH_EXPECT(o.has_value());
+    FH_EXPECT_EQ(o->ball_diameter.raw, h.ball_diameter.raw);
+    FH_EXPECT_EQ(o->post_width.raw, 0);
+}
+
 FH_TEST(hello_from_2_3_server_has_no_markings) {
     Bytes p = encodeHello(HelloFrame{});
     p.resize(30);   // a 2.3 HELLO ends at pitch_half_y

@@ -71,7 +71,7 @@ const char* const kOutName[5] = {"goal", "keeper", "blocked", "off target", "oth
 // Everything counted, across all matches.
 struct Stats {
     std::vector<double> top_speed;   // mig 5096: each outfield man's best smooth 1-s speed a match (DFL benchmarks_tracking_topspeed.py)
-    long goals[2] = {}, w = 0, d = 0, l = 0;
+    long goals[2] = {}, w = 0, d = 0, l = 0, woodwork = 0, frame = 0;   // Law 10 (mig 5382): shots off the frame; every contact
     // §8.198 REWIN: the win (side changes in play, the loser had it 1 s+) by the loser's nearest [5 bins] / the ball's kind [3]: n, given back by 3 s, dead by 3 s; the loser's nearest 1 s on
     long ct_loss[3] = {}, ct_win = 0, ct_back = 0;
     long bt_t[5] = {}, bt_e[5][4] = {}; std::vector<double> bt_len[5];   // §8.203 WHERE THE BALL LIVES
@@ -3974,6 +3974,7 @@ int main(int argc, char** argv) {
         { const auto& C = W.chargeDiag(); S.ch_k += C.kicks; S.ch_kept += C.kept; S.ch_loose += C.loose; for (int q = 0; q < 4; ++q) { S.ch_tl[q] += C.tl[q]; S.ch_gl[q] += C.gl[q]; S.ch_rtl[q] += C.rtl[q]; S.ch_wide[0][q] += C.widest[0][q]; S.ch_wide[1][q] += C.widest[1][q]; S.ch_r0f[q] += C.rtl0_from[q]; }
           for (int a = 0; a < 4; ++a) for (int q = 0; q < 5; ++q) { S.chb_k[a][q] += C.by_kicks[a][q]; S.chb_kept[a][q] += C.by_kept[a][q]; S.chb_loose[a][q] += C.by_loose[a][q]; } }   // §8.271
         S.aer_d += W.aerialDuels(); S.aer_l += W.aerialLone(); S.aer_c += W.headersClear(0) + W.headersClear(1); S.aer_g += W.headersAtGoal(0) + W.headersAtGoal(1);   // §8.172
+        S.woodwork += W.woodworkShots(); S.frame += W.woodworkHits();   // Law 1/10 (mig 5382)
         const int hg = mg[0], ag = mg[1];
         if (hg > ag) ++S.w; else if (hg == ag) ++S.d; else ++S.l;
     }
@@ -3994,6 +3995,7 @@ int main(int argc, char** argv) {
         const double sh = std::max(1L, S.shots[0] + S.shots[1]);
         std::printf("SHOTS a team-match %.1f, goals %.2f, %.1f%% scored; by distance:", (S.shots[0] + S.shots[1]) / tm, (S.goals[0] + S.goals[1]) / tm,
                     100.0 * (S.goals[0] + S.goals[1]) / sh);
+        std::printf(" WOODWORK shots a team-match %.2f, %.1f%% of shots (real StatsBomb PL 15/16 \"Post\" 0.22, 1.7%%; every contact %.2f);", S.woodwork / tm, 100.0 * S.woodwork / sh, S.frame / tm);
         for (int i = 0; i < 4; ++i) std::printf(" %s %.0f%% (scored %.1f%%);", kDistName[i], 100.0 * S.shot_band[i] / sh, 100.0 * S.band_goal[i] / std::max(1L, S.shot_band[i]));
         {   // §8.135: by where it was aimed (StatsBomb PL 15/16 goal % of on-target shots in brackets)
             static const double kReal[12] = {23.6, 22.5, 46.8, 44.4, 15.5, 22.8, 41.2, 41.7, 16.7, 28.2, 47.0, 51.8};
