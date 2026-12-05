@@ -275,11 +275,20 @@ class CarpoolPanel {
         const at = stopOf(k.personId);
         if (!at) return '';
         const self = Number(k.personId) === me;
+        // Mig 5255: your own stop's time AND when you get there — pickup +
+        // the car's arrival going there; the drop-off time going home.
+        const dropped = home && at.id !== (stops[0] && stops[0].id);
+        const tk = { ...t(at), name: k.name, arrive: c.arriveLabel || '' };
         const msg = home
-          ? (self ? (this._copy('home_you_ride', t(at)) || `✓ You're riding home with ${driverFirst}`) : `✓ ${k.name} rides home with ${driverFirst}`)
-            + (at.id !== (stops[0] && stops[0].id) ? ` — ${at.place}` : '')
-          : self ? (this._copy('car_you_ride_stop', t(at)) || `✓ You're riding with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`)
-                 : `✓ ${k.name} rides with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`;
+          ? (dropped
+              ? (self ? (this._copy('home_you_drop', tk) || `✓ You're riding home with ${driverFirst} — dropped at ${at.place} about ${at.departLabel}`)
+                      : (this._copy('home_kid_drop', tk) || `✓ ${k.name} rides home with ${driverFirst} — dropped at ${at.place} about ${at.departLabel}`))
+              : (self ? (this._copy('home_you_ride', t(at)) || `✓ You're riding home with ${driverFirst}`) : `✓ ${k.name} rides home with ${driverFirst}`))
+          : c.arriveLabel
+            ? (self ? (this._copy('you_ride_arrive', tk) || `✓ You're riding with ${driverFirst} — picked up ${at.departLabel} at ${at.place}, there about ${c.arriveLabel}`)
+                    : (this._copy('kid_ride_arrive', tk) || `✓ ${k.name} rides with ${driverFirst} — picked up ${at.departLabel} at ${at.place}, there about ${c.arriveLabel}`))
+            : self ? (this._copy('car_you_ride_stop', t(at)) || `✓ You're riding with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`)
+                   : `✓ ${k.name} rides with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`;
         return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:3px;"><span style="font-size:0.76rem; font-weight:800; color:#22c55e;">${esc(msg)}</span>
           ${btn(`data-gc-cp="dep-leave" data-dep="${at.id}" data-cp-person="${k.personId}"`, esc(self ? (this._copy('car_leave') || 'Leave this carpool') : (this._copy('car_leave_kid', { name: k.name }) || `Take ${k.name} out of this carpool`)))}</div>`;
       }).join('');
@@ -312,7 +321,9 @@ class CarpoolPanel {
         ${seatsLine ? `<div style="font-size:0.74rem; font-weight:700; margin-top:2px;">💺 ${esc(seatsLine)}${full ? ` · <span style="color:#f59e0b;">${esc(this._copy('car_full') || 'Full')}</span>` : ''}</div>` : ''}
         ${mineStatus}
         ${stops.length > 1 && !home ? `<div style="font-size:0.72rem; opacity:0.85; margin-top:6px;">${esc(this._copy('car_stops') || "Pickup stops — pick the one you'll be at:")}</div>` : ''}
-        ${stopRows}${autoLine}
+        ${stopRows}
+        ${!home && c.arriveLabel ? `<div style="margin-top:6px; font-size:0.8rem; font-weight:800; color:#86efac;">${esc(this._copy('car_arrive', { time: c.arriveLabel }) || `🏁 Gets there about ${c.arriveLabel}`)}</div>` : ''}
+        ${autoLine}
         ${tools}
       </div>`;
   }

@@ -474,6 +474,7 @@ Response CarpoolController::handleList(const Request& request) {
         };
         for (const auto& d : db->query(R"SQL(
             SELECT d.id, d.seats, d.driver_person_id, d.direction, d.time_auto,
+                   to_char(d.arrive_at AT TIME ZONE 'America/New_York', 'FMHH12:MI AM') AS arrive_label,
                    NULLIF(trim(COALESCE(dp.first_name,'') || ' ' || COALESCE(dp.last_name,'')), '') AS driver_name,
                    dp.first_name AS driver_first,
                    (SELECT x.phone_number FROM person_phones x WHERE x.person_id = dp.id
@@ -502,6 +503,7 @@ Response CarpoolController::handleList(const Request& request) {
                                   {"canEdit", driverId == me.personId || me.isAdmin},
                                   {"direction", str(d, "direction")},
                                   {"timeAuto", d["time_auto"].as<bool>()},
+                                  {"arriveLabel", str(d, "arrive_label")},
                                   {"stops", stops}});
         }
         // Anyone on the game (or its staff) may offer their car.
@@ -861,6 +863,34 @@ std::optional<std::vector<double>> chainThere(Database* db, long long eid, const
     return t;
 }
 
+// When a car there gets to the field (mig 5255): its last stop's time +
+// the drive to the venue, rounded up to 5 minutes, stored on the carpool
+// row.  Called after anything that moves a stop or a time; NULL when there
+// is no estimate.  Cars home leave it NULL (their drop-offs carry times).
+void updateArrival(Database* db, long long headId) {
+    try {
+        const std::string hid = std::to_string(headId);
+        auto h = db->query("SELECT fh_event_id, direction FROM fh_event_departures WHERE id = $1::bigint AND stop_of IS NULL", {hid});
+        if (h.empty()) return;
+        std::optional<double> arrive;
+        if (str(h[0], "direction") == "there") {
+            auto last = db->query("SELECT COALESCE(NULLIF(address, ''), place) AS addr, extract(epoch FROM depart_at) AS t "
+                                  "  FROM fh_event_departures WHERE (id = $1::bigint OR stop_of = $1::bigint) AND cancelled_at IS NULL "
+                                  " ORDER BY depart_at DESC, id DESC LIMIT 1", {hid});
+            auto venue = CarpoolRouting::eventVenue(h[0]["fh_event_id"].as<long long>());
+            if (!last.empty() && venue) {
+                auto p = addressPoint(db, str(last[0], "addr"));
+                auto m = p ? CarpoolRouting::minutes(*p, *venue) : std::nullopt;
+                if (m) arrive = std::ceil((last[0]["t"].as<double>() + *m * timingPolicy(db).factor * 60.0) / 300.0) * 300.0;
+            }
+        }
+        db->query("UPDATE fh_event_departures SET arrive_at = CASE WHEN $2 = '' THEN NULL ELSE to_timestamp($2::double precision) END "
+                  " WHERE id = $1::bigint", {hid, arrive ? std::to_string(*arrive) : std::string()});
+    } catch (const std::exception& e) {
+        std::cerr << "[carpool updateArrival] " << e.what() << std::endl;
+    }
+}
+
 bool retimeCar(Database* db, long long headId, bool forward = false);
 bool retimeCar(Database* db, long long headId, bool forward) {
     try {
@@ -913,6 +943,7 @@ bool retimeCar(Database* db, long long headId, bool forward) {
                       {ids[i], std::to_string(t[i])});
         db->query("UPDATE fh_event_departures SET time_auto = $2::bool WHERE id = $1::bigint",
                   {std::to_string(headId), forward ? "false" : "true"});
+        updateArrival(db, headId);
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[carpool retimeCar] " << e.what() << std::endl;
@@ -1101,6 +1132,7 @@ Response CarpoolController::handleDepartureAdd(const Request& request) {
             } else {
                 db->query("UPDATE fh_event_departures SET time_auto = false WHERE id = $1::bigint", {std::to_string(stopOf)});
             }
+            updateArrival(db, stopOf);
             return jsonOut(HttpStatus::CREATED, {{"success", true}, {"id", std::stoll(newId)}});
         }
         auto r = db->query(std::string("INSERT INTO fh_event_departures (fh_event_id, place, address, depart_at, note, created_by_person_id, driver_person_id, seats, direction, time_auto) "
@@ -1136,6 +1168,7 @@ Response CarpoolController::handleDepartureAdd(const Request& request) {
         db->query("UPDATE fh_event_ride_needs SET closed_at = now(), closed_reason = 'riding' "
                   " WHERE fh_event_id = $1::bigint AND person_id = $2::int AND direction = $3 AND closed_at IS NULL",
                   {std::to_string(fhEventId), std::to_string(me.personId), dir});
+        updateArrival(db, newId);
         return jsonOut(HttpStatus::CREATED, {{"success", true}, {"id", newId}});
     } catch (const std::exception& e) {
         std::cerr << "[POST /api/carpool/departures] " << e.what() << std::endl;
@@ -1180,6 +1213,7 @@ Response CarpoolController::handleDepartureAction(const Request& request, const 
             db->query(std::string("UPDATE fh_event_departure_signups SET left_at = now() WHERE left_at IS NULL "
                                   " AND departure_id IN (SELECT id FROM fh_event_departures WHERE ") + which + ")", {did});
             db->query(std::string("UPDATE fh_event_departures SET cancelled_at = now() WHERE cancelled_at IS NULL AND ") + which, {did});
+            if (!isHead) updateArrival(db, std::stoll(headId));
             return jsonOut(HttpStatus::OK, {{"success", true}});
         }
         if (action == "edit") {
@@ -1209,6 +1243,7 @@ Response CarpoolController::handleDepartureAction(const Request& request, const 
                 auto ta = db->query("SELECT time_auto FROM fh_event_departures WHERE id = $1::bigint", {headId});
                 if (!ta.empty() && ta[0]["time_auto"].as<bool>()) retimeCar(db, std::stoll(headId));
             }
+            updateArrival(db, std::stoll(headId));
             if (newDriver > 0)
                 db->query("UPDATE fh_event_departure_signups SET left_at = now() WHERE fh_event_id = $1::bigint AND person_id = $2::int AND direction = $3 AND left_at IS NULL",
                           {eid, std::to_string(newDriver), dir});
