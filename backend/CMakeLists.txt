@@ -222,6 +222,7 @@ set(SOURCES
     src/controllers/RosterSheetController.cpp
     src/controllers/SmsOptInBoardController.cpp
     src/controllers/ContactsController.cpp
+    src/controllers/PaperPagesController.cpp
     src/controllers/LineupDraftController.cpp
     src/controllers/ContactDraftsController.cpp
     src/controllers/OfficialRosterController.cpp

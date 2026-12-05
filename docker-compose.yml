@@ -120,6 +120,9 @@ services:
       # reconciliation.  Read-only — same key file the Python sync scripts
       # used to share with the (now-removed) meta-leads-webhook container.
       - ./config:/app/config:ro
+      # 📰 FH Assistant's Newspapers.com pages (mig 5385, PaperPagesController)
+      # land in ./archive/newspapers-fullres/<subdir>/ — outside frontend/, never served.
+      - ./archive/newspapers-fullres:/app/archive/newspapers-fullres
       # Slice 14.1 — rootful podman REST API socket. Mounted read-write
       # so SimOrchestrator can create/start/stop per-match sim daemons
       # (slices 14.3 / 14.5). Disabled by default at the code level via

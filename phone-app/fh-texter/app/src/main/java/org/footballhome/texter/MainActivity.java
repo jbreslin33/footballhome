@@ -32,7 +32,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private TextView status;
     private EditText code;
-    private Button pair, battery, reconnect, settings, unpair, contactsAllow, contactsAccount, update;
+    private Button pair, battery, reconnect, settings, unpair, contactsAllow, contactsAccount, update, papers;
     private TextView contactsStatus;
     // While this screen is open the status line re-reads the service's
     // last check-in every 2 seconds, so "on and working" is live.
@@ -121,6 +121,17 @@ public class MainActivity extends Activity {
         contactsAccount.setOnClickListener(v -> chooseAccount());
         col.addView(contactsAccount);
 
+        // v1.9 📰 (mig 5385): Newspapers.com pages for Lighthouse in the Papers.
+        TextView ph = new TextView(this);
+        ph.setText("📰 Newspaper pages");
+        ph.setTextSize(20);
+        ph.setTypeface(Typeface.DEFAULT_BOLD);
+        ph.setPadding(0, dp(22), 0, dp(4));
+        col.addView(ph);
+        papers = button("Open newspaper pages", "#0284C7");
+        papers.setOnClickListener(v -> startActivity(new Intent(this, PapersActivity.class)));
+        col.addView(papers);
+
         unpair = button("Unpair this phone", "#7F1D1D");
         unpair.setOnClickListener(v -> {
             RelayService.stop(this);
@@ -195,6 +206,7 @@ public class MainActivity extends Activity {
         reconnect.setVisibility(paired && hasSms() ? android.view.View.VISIBLE : android.view.View.GONE);
         settings.setText(hasSms() ? "Data settings" : "SMS settings");
         refreshContacts(paired);
+        papers.setVisibility(paired ? android.view.View.VISIBLE : android.view.View.GONE);
         boolean up = Updater.available(this);
         update.setVisibility(up ? android.view.View.VISIBLE : android.view.View.GONE);
         update.setText("⬆ Update to " + Updater.name(this) + " — tap, then Install");

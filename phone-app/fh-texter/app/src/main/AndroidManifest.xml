@@ -38,6 +38,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- v1.9 📰 (mig 5385): Newspapers.com pages for Lighthouse in the Papers, in the app's own browser. -->
+        <activity android:name=".PapersActivity" android:exported="false"
+                  android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name=".RelayService"
                  android:exported="false"
                  android:foregroundServiceType="dataSync" />

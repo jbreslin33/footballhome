@@ -9,3 +9,12 @@
 
 Newspapers.com is read in the owner's signed-in Chrome (viewer + zoom capture). Throttle: background fetch of /newspage/ pages
 hit 429s and a Cloudflare check — read pages one at a time. Post-1990 articles are cited without an image (copyright).
+
+## 📰 From the phone — FH Assistant 1.9 (migration 5385, 12/05)
+The queue now lives in the DB (`paper_page_fetches`, one row per Newspapers.com mention ≤1990; `paper_fetch_policy` = pace,
+URL template and the step script). FH Assistant → **📰 Newspaper pages** opens each page in the app's own browser (sign in
+to Newspapers.com there once), runs `paper_fetch_policy.step_script` (copy of record: `phone_step.js`), and POSTs the JPG to
+`/api/paper-pages/device/save`, which writes `archive/newspapers-fullres/lighthouse/<Paper>_<yyyy>_<mm>_<dd>_Page_<n>.jpg`
+plus `lh_hits_phone_<image_id>.json` — `crop_pages.py` / `arrived_markers.py` read them unchanged. Fix the clicks by a
+migration that updates `step_script` (no app release). Progress: `SELECT status, count(*) FROM paper_page_fetches GROUP BY 1`.
+The laptop runner + `laptop-sync.sh` are superseded; don't run both (the laptop's localStorage queue doesn't know the DB's).

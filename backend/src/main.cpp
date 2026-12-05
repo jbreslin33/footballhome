@@ -61,6 +61,7 @@
 #include "controllers/FormationTacticsController.h"
 #include "controllers/TacticPlansController.h"
 #include "controllers/PhoneRelayController.h"
+#include "controllers/PaperPagesController.h"
 #include "controllers/GameRosterController.h"
 #include "controllers/LockupController.h"
 #include "controllers/AttendanceCallController.h"
@@ -187,6 +188,7 @@ private:
     std::shared_ptr<FormationTacticsController> formation_tactics_controller_;
     std::shared_ptr<TacticPlansController> tactic_plans_controller_;
     std::shared_ptr<PhoneRelayController> phone_relay_controller_;
+    std::shared_ptr<PaperPagesController> paper_pages_controller_;
     std::shared_ptr<GameRosterController> game_roster_controller_;
     std::shared_ptr<LockupController> lockup_controller_;
     std::shared_ptr<AttendanceCallController> attendance_call_controller_;
@@ -319,6 +321,7 @@ public:
         formation_tactics_controller_ = std::make_shared<FormationTacticsController>();
         tactic_plans_controller_ = std::make_shared<TacticPlansController>();
         phone_relay_controller_ = std::make_shared<PhoneRelayController>();
+        paper_pages_controller_ = std::make_shared<PaperPagesController>();
         game_roster_controller_ = std::make_shared<GameRosterController>();
         lockup_controller_ = std::make_shared<LockupController>();
         attendance_call_controller_ = std::make_shared<AttendanceCallController>();
@@ -694,6 +697,8 @@ private:
         router_.useController("/api/tactic-plans", tactic_plans_controller_);
         // FH Texter (mig 667): a coach's own phone sends what they click Send on.
         router_.useController("/api/phone-relay", phone_relay_controller_);
+        // 📰 FH Assistant fetches Newspapers.com pages (mig 5385).
+        router_.useController("/api/paper-pages", paper_pages_controller_);
         router_.useController("/api/game", game_roster_controller_);
         // #security (owner 2026-09-24): nightly gate photo check-in + upload link (mig 421/424).
         router_.useController("/api/security", lockup_controller_);
