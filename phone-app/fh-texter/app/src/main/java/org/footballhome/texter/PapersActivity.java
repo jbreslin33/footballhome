@@ -45,12 +45,27 @@ public class PapersActivity extends Activity {
     private boolean running;
     private String current;            // image id on screen
     private String script;             // step script for it
-    private boolean injected;
     private JSONObject meta;           // its title / size / hit boxes
     private StringBuilder jpg;         // base64 arriving in parts
     private int fails, failsBeforePause = 3, gap = 60, loadTimeout = 180, failPause = 600;
     private int savedHere;
-    private final Runnable timeout = () -> failed("no answer in " + loadTimeout + " s");
+    // v1.10: on a timeout, say what the page showed (title / address) — 1.9's first page just said "no answer".
+    private final Runnable timeout = () -> {
+        final String id = current;
+        web.evaluateJavascript("(function(){try{return document.title+' | '+location.href+' | step '+(window.__fhStep||'never ran')}catch(e){return ''+e}})()",
+                v -> { if (id != null && id.equals(current)) failed("no answer in " + loadTimeout + " s — page: " + v); });
+    };
+    // v1.10: 1.9 ran the step script once, on the first onPageFinished — a Cloudflare check page that then
+    // reloaded (or a page whose ads never finish) killed it and it never ran again.  Now it is (re)run every
+    // 10 s while the page is ours; the script ignores a second run in the same document (window.__fhStep).
+    private final Runnable inject = new Runnable() {
+        @Override public void run() {
+            if (!running || current == null || meta != null) return;
+            String url = web.getUrl();
+            if (url != null && url.contains("newspapers.com")) web.evaluateJavascript(script.replace("__ID__", current), null);
+            ui.postDelayed(this, 10000);
+        }
+    };
     private final Runnable next = this::next;
 
     @Override protected void onCreate(Bundle saved) {
@@ -106,10 +121,8 @@ public class PapersActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
                 CookieManager.getInstance().flush();
-                if (running && current != null && !injected && url != null && url.contains("/image/" + current)) {
-                    injected = true;
+                if (running && current != null && meta == null && url != null && url.contains("newspapers.com"))
                     v.evaluateJavascript(script.replace("__ID__", current), null);
-                }
             }
         });
         // A real file download (not a blob) → fetch it here with the page's cookies.
@@ -145,6 +158,7 @@ public class PapersActivity extends Activity {
         current = null;
         ui.removeCallbacks(timeout);
         ui.removeCallbacks(next);
+        ui.removeCallbacks(inject);
         go.setText("▶ Start");
         go.setBackgroundColor(Color.parseColor("#15803D"));
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -174,12 +188,13 @@ public class PapersActivity extends Activity {
                 if (page == null) { stop("✅ " + b.optString("none", "Nothing left on the list.")); return; }
                 current = page.optString("image_id");
                 script = page.optString("script");
-                injected = false;
                 meta = null;
                 jpg = null;
                 show("Opening page " + current + "…", "#334155");
                 ui.removeCallbacks(timeout);
                 ui.postDelayed(timeout, loadTimeout * 1000L);
+                ui.removeCallbacks(inject);
+                ui.postDelayed(inject, 10000);
                 web.loadUrl(page.optString("url"));
             });
         }).start();
