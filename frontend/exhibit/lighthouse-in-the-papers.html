@@ -25,6 +25,25 @@
   .find .info b { color: #0F2C59; }
   .find .info a { color: #0F2C59; }
   .status { max-width: 900px; margin: 30px auto; color: #777; }
+  /* 📸 admins only (mig 5412): post a find to Instagram, preview first */
+  .ig-btn { margin-top: 8px; padding: 6px 12px; border: 1px solid #0F2C59; border-radius: 6px; background: #fff;
+            color: #0F2C59; font: 600 0.88rem 'Open Sans', Helvetica, Arial, sans-serif; cursor: pointer; }
+  .ig-btn.posted { border-color: #2e7d32; color: #2e7d32; }
+  .ig-modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-start;
+              justify-content: center; overflow-y: auto; padding: 20px 10px; z-index: 50; }
+  .ig-box { background: #fff; border-radius: 10px; width: 100%; max-width: 480px; overflow: hidden; }
+  .ig-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-weight: 700; font-size: .9rem; }
+  .ig-head .av { width: 30px; height: 30px; border-radius: 50%; background: #0F2C59; color: #F2C14E;
+                 display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+  .ig-box canvas { display: block; width: 100%; height: auto; }
+  .ig-box textarea { display: block; width: calc(100% - 24px); margin: 10px 12px; min-height: 150px; padding: 8px;
+                     font: 0.9rem/1.4 'Open Sans', Helvetica, Arial, sans-serif; border: 1px solid #ccc; border-radius: 6px; }
+  .ig-note { padding: 0 12px; color: #666; font-size: .8rem; }
+  .ig-row { display: flex; gap: 8px; padding: 10px 12px 14px; }
+  .ig-row button { flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #0F2C59; font-weight: 700; cursor: pointer; }
+  .ig-row .go { background: #0F2C59; color: #fff; }
+  .ig-row .no { background: #fff; color: #0F2C59; }
+  .ig-msg { padding: 0 12px 12px; font-size: .9rem; }
 </style>
 </head>
 <body>
@@ -68,15 +87,123 @@
     info.appendChild(document.createTextNode(' · '));
     info.appendChild(el('a', { href, target: '_blank', rel: 'noopener' }, 'Full page on Newspapers.com'));
     if (m.snippet) info.appendChild(el('div', null, m.snippet));
+    if (IG && haveClip) {
+      const b = el('button', { class: 'ig-btn' + (IG.posted.has(m.source_ref) ? ' posted' : ''), type: 'button' },
+        IG.posted.has(m.source_ref) ? '✅ Posted · 📸 Post again' : '📸 Post to Instagram');
+      b.addEventListener('click', () => preview(m, b));
+      info.appendChild(el('div')).appendChild(b);
+    }
     sec.appendChild(info);
     return sec;
   }
 
+
+  // ── 📸 Post to Instagram (admins only; owner 12/05 "a button on each one to post to instagram. but it would show a
+  // preview first of exactly what it would look like" · "same as we do for games etc").  The admin gate is the
+  // admin-only GET /api/messages/templates?kind=papers_post, which also brings the card heading + caption (mig 5412).
+  // The canvas shown IS the JPEG uploaded to /api/social/content/:id/media; the caption shown is the one published.
+  let IG = null;
+  const TOKEN = localStorage.getItem('token');
+  const POST_TITLE = id => '📰 Lighthouse in the Papers · ' + id;
+  function authed(url, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ Authorization: 'Bearer ' + TOKEN }, opts.headers || {});
+    return fetch(url, opts);
+  }
+  function loadIg() {
+    if (!TOKEN) return Promise.resolve(null);
+    return authed('/api/messages/templates?kind=papers_post').then(r => r.ok ? r.json() : null).then(j => {
+      const rows = j && (j.data || j.templates || (Array.isArray(j) ? j : null));
+      if (!rows) return null;
+      const t = {}; (Array.isArray(rows) ? rows : rows.templates || []).forEach(r => { t[r.tier] = r.body; });
+      if (!t.caption) return null;
+      return authed('/api/social/content').then(r => r.ok ? r.json() : {}).catch(() => ({})).then(c => {
+        const posted = new Set();
+        ((c && c.data) || []).forEach(p => {
+          const k = String(p.title || '').split('Lighthouse in the Papers · ')[1];
+          if (k && p.status === 'posted') posted.add(k.trim());
+        });
+        return { card: t.card || 'LIGHTHOUSE IN THE PAPERS', caption: t.caption, posted };
+      });
+    }).catch(() => null);
+  }
+  function fill(tpl, m) {
+    const v = { date: m.date ? longDate(m.date) : String(m.year || ''), paper: m.publication || '',
+                page: m.page || '', place: m.place || '', year: String(m.year || '') };
+    return tpl.replace(/\{(\w+)\}/g, (all, k) => k in v ? v[k] : all)
+              .replace(/, page \s*\(/, ' (').replace(/ \(\)/g, '');
+  }
+  function wrap(ctx, text, maxW) {
+    const words = text.split(/\s+/), lines = []; let cur = '';
+    words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    if (cur) lines.push(cur); return lines;
+  }
+  function drawCard(m, img) {
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    x.fillStyle = '#0F2C59'; x.fillRect(0, 0, W, H);
+    x.textAlign = 'center'; x.fillStyle = '#F2C14E'; x.font = '800 54px Montserrat, Helvetica, Arial, sans-serif';
+    x.fillText(IG.card, W / 2, 96);
+    x.fillStyle = '#fff'; x.font = '700 40px Montserrat, Helvetica, Arial, sans-serif';
+    x.fillText(m.date ? longDate(m.date) : String(m.year || ''), W / 2, 158);
+    // the clip, whole, on newsprint
+    const top = 200, bot = H - 190, pad = 24, bw = W - 80, bh = bot - top;
+    x.fillStyle = '#f4f1ea'; x.fillRect(40, top, bw, bh);
+    const s = Math.min((bw - 2 * pad) / img.naturalWidth, (bh - 2 * pad) / img.naturalHeight);
+    const iw = img.naturalWidth * s, ih = img.naturalHeight * s;
+    x.drawImage(img, 40 + (bw - iw) / 2, top + (bh - ih) / 2, iw, ih);
+    x.fillStyle = '#fff'; x.font = '700 42px Montserrat, Helvetica, Arial, sans-serif';
+    const paper = wrap(x, m.publication || '', W - 120).slice(0, 2);
+    paper.forEach((l, i) => x.fillText(l, W / 2, bot + 62 + i * 48));
+    x.fillStyle = '#F2C14E'; x.font = '600 32px "Open Sans", Helvetica, Arial, sans-serif';
+    x.fillText([m.page ? 'Page ' + m.page : '', m.place].filter(Boolean).join(' · '), W / 2, bot + 62 + paper.length * 48 + 4);
+    return c;
+  }
+  function preview(m, btn) {
+    const img = new Image();
+    img.onload = () => {
+      const card = drawCard(m, img);
+      const ov = el('div', { class: 'ig-modal' }), box = el('div', { class: 'ig-box' });
+      const head = el('div', { class: 'ig-head' }); head.appendChild(el('div', { class: 'av' }, 'LH'));
+      head.appendChild(el('span', null, 'Preview — exactly what goes on Instagram'));
+      box.appendChild(head); box.appendChild(card);
+      const cap = el('textarea'); cap.value = fill(IG.caption, m); box.appendChild(cap);
+      box.appendChild(el('div', { class: 'ig-note' }, 'The caption can be edited here before posting.'));
+      const msg = el('div', { class: 'ig-msg' });
+      const row = el('div', { class: 'ig-row' });
+      const no = el('button', { class: 'no', type: 'button' }, 'Cancel');
+      const go = el('button', { class: 'go', type: 'button' }, '📸 Post to Instagram');
+      row.appendChild(no); row.appendChild(go); box.appendChild(row); box.appendChild(msg);
+      ov.appendChild(box); document.body.appendChild(ov);
+      const close = () => ov.remove();
+      no.onclick = close; ov.addEventListener('click', e => { if (e.target === ov) close(); });
+      go.onclick = () => {
+        go.disabled = no.disabled = true; cap.readOnly = true;
+        const step = t => { go.textContent = t; };
+        const json = (url, body) => authed(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body) }).then(r => r.json()).then(j => { if (!j.success) throw new Error(j.message || 'failed'); return j; });
+        step('⏳ Saving…');
+        json('/api/social/content', { title: POST_TITLE(m.source_ref), caption: cap.value, format: 'post', include_sponsor: 'false' })
+          .then(j => { const id = j.data.id; step('⏳ Uploading the card…');
+            return json('/api/social/content/' + id + '/media', { data: card.toDataURL('image/jpeg', 0.92) })
+              .then(() => { step('⏳ Posting…'); return json('/api/social/content/' + id + '/publish', {}); }); })
+          .then(() => {
+            msg.textContent = '✅ Posted to Instagram.'; step('✅ Posted'); no.disabled = false; no.textContent = 'Close';
+            IG.posted.add(m.source_ref); btn.classList.add('posted'); btn.textContent = '✅ Posted · 📸 Post again';
+          })
+          .catch(e => { msg.textContent = '⚠️ ' + e.message; step('📸 Try again'); go.disabled = no.disabled = false; cap.readOnly = false; });
+      };
+    };
+    img.onerror = () => alert('Could not load the clip image.');
+    img.src = CLIPS + m.source_ref + '.jpg';
+  }
+
   const api = '/api/public/profiles/' + SLUG + '/mentions';
   Promise.all([
+    loadIg().then(g => { IG = g; }),
     fetch(CLIPS + 'index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []),
     fetch(api).then(r => r.json()),
-  ]).then(([ids, j]) => {
+  ]).then(([, ids, j]) => {
     const have = new Set(ids);
     const decades = (j.data && j.data.decades || []).filter(d => d.decade != null);
     return Promise.all(decades.map(d => fetch(api + '?decade=' + d.decade).then(r => r.json())
