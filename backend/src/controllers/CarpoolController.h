@@ -43,4 +43,11 @@ private:
     // POST /departures/:id/leave {person_id}, POST /departures/:id/remove (staff).
     Response handleDepartureAdd(const Request& request);
     Response handleDepartureAction(const Request& request, const std::string& action);
+    // mig 5252: 🏠 rides home + one-tap needs + worked-out leave times.
+    // POST /:fhEventId/suggest {direction: there|home, from: <address>}
+    //   → {time "HH:MM", drive (min), buffer (min), meet "6:45 PM"} | home: {place, address, time}
+    // POST /:fhEventId/need {person_id, direction, on}
+    // POST /departures/:id/retime — re-work the car's stop times
+    Response handleSuggest(const Request& request);
+    Response handleNeed(const Request& request);
 };

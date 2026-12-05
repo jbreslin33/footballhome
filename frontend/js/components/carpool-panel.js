@@ -28,7 +28,8 @@ class CarpoolPanel {
     this.optionsFor = null;  // request id whose plan picker is open
     this.options = null;     // {options: [...], missing} for optionsFor
     this.busy = false;
-    this.depAddOpen = false;  // ＋ Create a carpool form
+    this.depAddOpen = null;   // 'there' | 'home' — the open ＋ Create form (mig 5252)
+    this.draft = null;        // that form's values + worked-out time
     this.editCar = null;      // stop id whose edit form is open
     this.stopFor = null;      // carpool id whose ＋ stop form is open
   }
@@ -111,147 +112,229 @@ class CarpoolPanel {
   // 🚗 Carpools (migs 1101/1102; owner 2026-11-05: "this has to not be
   // confusing. it should be clear who is driving and who is passenger and
   // where they are meeting and when").  One card per car: the driver, the
-  // meeting place + leave time, seats, passengers; ONE button for the
-  // viewer — "I'll be a passenger in X's carpool" / leave.  Whoever created
-  // it drives; only they (or a club admin) edit, add / remove passengers or
-  // delete.  Anyone on the game can create one for their own car.
+  // stops + times, seats, passengers; ONE button for the viewer.  Whoever
+  // created it drives; only they (or a club admin) edit, add / remove
+  // passengers or delete.  Anyone on the game can create one.
+  //
+  // Mig 5252 (owner 12/05: "guys for practice need rides home … and rides
+  // back on games … so we need a simple system"): two sections, 🚗 Rides
+  // there and 🏠 Rides home, each with one-tap "🙋 I need a ride" and its
+  // own cars.  A car there gets its times worked out from where it leaves
+  // ("default to how long it takes from my house … 30 minutes buffer for
+  // meeting time … then allow edit after"), stop by stop ("my house, lh,
+  // game"); a car home leaves the field at the end and drops off.
   _departuresHtml() {
     const cp = this.data;
+    if (!(cp.carpools || []).length && !cp.canCreate && !(cp.needs || []).length) return '';
+    return ['there', 'home'].map(dir => this._directionHtml(dir)).join('');
+  }
+
+  _btn(attrs, label, cls = 'btn-secondary', extra = '') {
+    return `<button class="btn ${cls}" ${attrs} ${this.busy ? 'disabled' : ''} style="padding:5px 12px; font-size:0.74rem; font-weight:700; ${extra}">${label}</button>`;
+  }
+  _lbl(text, field) { return `<label style="display:flex; flex-direction:column; gap:2px; font-size:0.66rem; opacity:0.9;">${this._esc(text)}${field}</label>`; }
+  _inp(f, val, ph, type = 'text') {
+    return `<input data-f="${f}" type="${type}" value="${this._esc(val || '')}" placeholder="${this._esc(ph || '')}"
+        style="font-size:0.74rem; padding:6px 7px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary); min-width:0;">`;
+  }
+  _seatsSel(v) {
+    return `<select data-f="seats" style="font-size:0.74rem; padding:6px 7px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary);">
+        ${[2,3,4,5,6,7,8,9,10,11,12].map(n => `<option value="${n}" ${Number(v || 5) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  }
+
+  // The worked-out time's reason, under the time box.
+  _sugHint(sug) {
+    if (!sug) return '…';
+    if (sug.drive == null) return this._copy('auto_none') || 'No drive estimate for that address — set the time yourself.';
+    return this._copy('auto_hint', { drive: sug.drive, buffer: sug.buffer, meet: sug.meet })
+      || `≈ ${sug.drive} min drive + ${sug.buffer} min early for the ${sug.meet} meeting time`;
+  }
+
+  _directionHtml(dir) {
+    const cp = this.data;
     const esc = (t) => this._esc(t);
-    const cars = cp.carpools || [];
-    if (!cars.length && !cp.canCreate) return '';
+    const home = dir === 'home';
+    const cars = (cp.carpools || []).filter(c => (c.direction || 'there') === dir);
+    const needs = (cp.needs || []).filter(n => n.direction === dir);
     const me = Number(cp.viewerPersonId);
     const mineRiders = (cp.riders || []).filter(k => k.mine !== false);
-    const btn = (attrs, label, cls = 'btn-secondary', extra = '') =>
-      `<button class="btn ${cls}" ${attrs} ${this.busy ? 'disabled' : ''} style="padding:5px 12px; font-size:0.74rem; font-weight:700; ${extra}">${label}</button>`;
-    const inp = (f, val, ph, type = 'text') => `<input data-f="${f}" type="${type}" value="${esc(val || '')}" placeholder="${esc(ph || '')}"
-        style="font-size:0.74rem; padding:6px 7px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary); min-width:0;">`;
-    const seatsSel = (v) => `<select data-f="seats" style="font-size:0.74rem; padding:6px 7px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary);">
-        ${[2,3,4,5,6,7,8,9,10,11,12].map(n => `<option value="${n}" ${Number(v || 5) === n ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
-    const lbl = (text, field) => `<label style="display:flex; flex-direction:column; gap:2px; font-size:0.66rem; opacity:0.9;">${esc(text)}${field}</label>`;
-    // 📍 Leaving from (mig 1377; owner: "that is the address. Lighthouse and
-    // my house … should be in drop down"): the club's spots (carpool_spots
-    // with an address) + Other address…, which opens a box to type one.
-    // One field — the place IS the address.
-    const fromField = (place, address) => lbl(this._copy('car_from_label') || 'Leaving from', this._fromFieldHtml(place, address));
+    const btn = (...a) => this._btn(...a), lbl = (...a) => this._lbl(...a), inp = (...a) => this._inp(...a);
+    const fromField = (place, address, sel) => lbl(this._copy('car_from_label') || 'Leaving from', this._fromFieldHtml(place, address, sel));
+    const riding = new Set(cars.flatMap(c => [Number(c.driver.personId), ...(c.stops || []).flatMap(st => (st.passengers || []).map(p => Number(p.personId)))]));
+    const needIds = new Set(needs.map(n => Number(n.personId)));
 
-    const cards = cars.map(c => {
-      const driverFirst = c.driver.firstName || c.driver.name || '';
-      const stops = c.stops || [];
-      const pax = stops.flatMap(st => st.passengers || []);
-      // seats = the whole car, driver included (owner 11/5), shared by every stop.
-      const full = c.seats != null && pax.length >= c.seats - 1;
-      const open = c.seats != null ? Math.max(0, c.seats - 1 - pax.length) : null;
-      const seatsLine = c.seats != null
-        ? (this._copy('car_seats', { seats: c.seats, taken: pax.length + 1, open }) || `${c.seats} seats · ${pax.length + 1} taken (driver included) · ${open} open`)
-        : '';
-      const iDrive = Number(c.driver.personId) === me;
-      const people = mineRiders.filter(k => Number(k.personId) !== Number(c.driver.personId));
-      // Where each of mine is riding in THIS carpool (stop), if anywhere.
-      const stopOf = (personId) => stops.find(st => (st.passengers || []).some(p => Number(p.personId) === Number(personId)));
-      const t = (st) => ({ driver: driverFirst, place: st.place, time: st.departLabel });
+    // 🙋 One tap: "I need a ride there / home" (self + own kids), and who asked.
+    const needBtns = mineRiders.filter(k => !riding.has(Number(k.personId))).map(k => {
+      const self = Number(k.personId) === me;
+      if (needIds.has(Number(k.personId))) return `<span style="display:inline-flex; gap:6px; align-items:center; font-size:0.74rem; font-weight:700; color:#22c55e;">
+          ${esc(this._copy('need_asked', { who: self ? 'You' : k.name }) || `✓ ${self ? 'You' : k.name} asked for a ride`)}
+          ${btn(`data-gc-cp="need-off" data-dir="${dir}" data-cp-person="${k.personId}"`, esc(this._copy('need_cancel') || 'Cancel'), 'btn-secondary', 'padding:2px 9px; font-size:0.68rem;')}</span>`;
+      const label = self ? (this._copy(`need_${dir}`) || `🙋 I need a ride ${home ? 'home' : 'there'}`)
+                         : (this._copy(`need_${dir}_kid`, { name: k.name }) || `🙋 ${k.name} needs a ride ${home ? 'home' : 'there'}`);
+      return btn(`data-gc-cp="need-on" data-dir="${dir}" data-cp-person="${k.personId}"`, esc(label), 'btn-primary');
+    }).join(' ');
+    const needList = needs.length
+      ? `<div style="font-size:0.74rem; font-weight:700; color:#fbbf24; margin-top:4px;">${esc(this._copy('need_list', { names: needs.map(n => n.name).join(', ') }) || `🙋 Needs a ride: ${needs.map(n => n.name).join(', ')}`)}</div>` : '';
 
-      const stopRows = stops.map((st, i) => {
-        const names = (st.passengers || []).map(p => p.name).join(', ');
-        const btns = iDrive ? '' : people.map(k => {
-          const self = Number(k.personId) === me;
-          const at = stopOf(k.personId);
-          if (at && at.id === st.id) return '';                       // already here
-          if (!at && full) return '';
-          const label = at
-            ? (this._copy('car_move_here') || 'Pick me up here instead') + (self ? '' : ` · ${k.name}`)
-            : self ? (this._copy('car_join_stop', t(st)) || `🙋 Ride with ${driverFirst} — pick me up at ${st.place}, ${st.departLabel}`)
-                   : (this._copy('car_join_stop_kid', { ...t(st), name: k.name }) || `🙋 ${k.name} rides with ${driverFirst} — pick up at ${st.place}, ${st.departLabel}`);
-          return btn(`data-gc-cp="dep-join" data-dep="${st.id}" data-cp-person="${k.personId}"`, esc(label), at ? 'btn-secondary' : 'btn-primary', 'white-space:normal; text-align:left;');
-        }).join(' ');
-        const staffX = c.canEdit ? (st.passengers || []).map(p => `<button data-gc-cp="dep-leave" data-dep="${st.id}" data-cp-person="${p.personId}" title="Take ${esc(p.name)} out" style="border:1px solid var(--border-color); border-radius:999px; background:none; color:inherit; cursor:pointer; font-size:0.66rem; padding:1px 7px;">✕ ${esc(p.name)}</button>`).join(' ') : '';
-        return `
-          <div style="margin-top:6px; padding:6px 8px; border-left:3px solid #3b82f6; background:rgba(15,23,42,0.35); border-radius:6px;">
-            <div style="font-size:0.8rem; font-weight:800; color:#93c5fd;">${stops.length > 1 ? `${i + 1}. ` : ''}📍 ${esc(this._copy('car_meet', { place: st.place, time: st.departLabel }) || `Leaving from ${st.place} · ${st.departLabel}`)}</div>
-            ${st.address || st.place ? `<div style="font-size:0.7rem; opacity:0.85;"><a href="${esc(EventLabels.mapsUrl(st.address || st.place))}" target="_blank" rel="noopener" style="color:inherit;">${esc(st.address && st.address !== st.place ? st.address : (this._copy('car_map') || 'Map'))} ↗</a></div>` : ''}
-            <div style="font-size:0.72rem; margin-top:2px;">👥 ${esc(names ? (this._copy('car_passengers_open', { n: st.passengers.length, names }) || `Passengers (${st.passengers.length}): ${names}`) : (this._copy('car_empty_v2') || 'No passengers yet'))}</div>
-            ${btns.trim() ? `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">${btns}</div>` : ''}
-            ${c.canEdit ? `<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:4px;">${staffX}
-                ${btn(`data-gc-cp="dep-edit-open" data-dep="${st.id}"`, esc(this._copy('car_edit') || 'Edit'))}
-                ${i > 0 ? btn(`data-gc-cp="dep-remove" data-dep="${st.id}"`, esc(this._copy('car_remove_stop') || 'Remove stop')) : ''}</div>` : ''}
-            ${c.canEdit && this.editCar === st.id ? `<div data-gc-cp-dep-form="${st.id}" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px;">
-                ${fromField(st.place, st.address)}
-                ${lbl(this._copy('car_time_label') || 'Leaves at', inp('time', st.departHhmm, '', 'time'))}
-                ${i === 0 ? lbl(this._copy('car_seats_label') || 'Seats in the car (count the driver)', seatsSel(c.seats)) : ''}
-                ${btn(`data-gc-cp="dep-update" data-dep="${st.id}"`, esc(this._copy('car_update') || 'Save changes'), 'btn-primary')}
-              </div>` : ''}
-          </div>`;
-      }).join('');
+    const cards = cars.map(c => this._carHtml(c, dir, needs)).join('');
 
-      // My status in this carpool, said once at the top.
-      const mineStatus = iDrive ? `<div style="font-size:0.76rem; font-weight:800; color:#22c55e; margin-top:3px;">${esc(this._copy('car_you_drive') || 'You are driving this carpool')}</div>`
-        : people.map(k => {
-          const at = stopOf(k.personId);
-          if (!at) return '';
-          const self = Number(k.personId) === me;
-          const msg = self ? (this._copy('car_you_ride_stop', t(at)) || `✓ You're riding with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`)
-                           : `✓ ${k.name} rides with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`;
-          return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:3px;"><span style="font-size:0.76rem; font-weight:800; color:#22c55e;">${esc(msg)}</span>
-            ${btn(`data-gc-cp="dep-leave" data-dep="${at.id}" data-cp-person="${k.personId}"`, esc(self ? (this._copy('car_leave') || 'Leave this carpool') : (this._copy('car_leave_kid', { name: k.name }) || `Take ${k.name} out of this carpool`)))}</div>`;
-        }).join('');
-
-      const others = c.canEdit ? (cp.riders || []).filter(k => Number(k.personId) !== Number(c.driver.personId) && !pax.some(p => Number(p.personId) === Number(k.personId))) : [];
-      const tools = c.canEdit ? `
-        <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed var(--border-color);">
-          ${!full && others.length && stops.length ? `<select data-gc-cp-dep-add="${stops[0].id}" style="font-size:0.7rem; padding:4px 6px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary); max-width:100%;">
-              <option value="">${esc(this._copy('car_add_pick') || 'Add a passenger…')}</option>
-              ${others.map(k => `<option value="${k.personId}">${esc(k.name)}</option>`).join('')}</select>` : ''}
-          ${btn(`data-gc-cp="dep-stop-open" data-dep="${c.id}"`, esc(`${this.stopFor === c.id ? '✕ ' : ''}${this._copy('car_add_stop') || '＋ Add a pickup stop'}`))}
-          ${btn(`data-gc-cp="dep-remove" data-dep="${c.id}"`, esc(this._copy('car_delete') || 'Delete carpool'))}
+    // ＋ Create: there = Leaving from (🏠 my house first) + the worked-out
+    // time; home = the field + the end time.  Both editable.
+    const d = this.draft && this.draft.dir === dir ? this.draft : null;
+    const createForm = cp.canCreate && this.depAddOpen === dir && d ? `
+      <div data-gc-cp-dep-form="new" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px; padding:8px; border:1px dashed var(--border-color); border-radius:10px;">
+        ${home
+          ? lbl(this._copy('car_from_label') || 'Leaving from', `<span style="font-size:0.74rem; font-weight:700; padding:6px 0;">📍 ${esc((d.sug && d.sug.place) || '…')}</span>`)
+          : fromField('', d.other || '', d.from)}
+        ${lbl(this._copy('car_time_label') || 'Departure time', inp('time', d.time || '', '', 'time'))}
+        ${lbl(this._copy('car_seats_label') || 'Seats in the car (count the driver)', this._seatsSel(d.seats || 5))}
+        ${btn('data-gc-cp="dep-save"', esc(this._copy('car_save') || 'Create carpool'), 'btn-primary')}
+        ${home ? '' : `<div data-cp-sug-hint style="grid-column:1/-1; font-size:0.68rem; opacity:0.85;">${esc(this._sugHint(d.sug))}</div>`}
+      </div>` : '';
+    const title = home ? (this._copy('dir_home_title') || '🏠 Rides home') : (this._copy('dir_there_title') || '🚗 Rides there');
+    const create = home ? (this._copy('dir_home_create') || "＋ I'm driving home after") : (this._copy('dir_there_create') || "＋ I'm driving there");
+    return `
+      <div style="margin-bottom:12px; ${home ? 'padding-top:8px; border-top:1px solid var(--border-color);' : ''}">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="font-size:0.84rem; font-weight:800;">${esc(title)}</div>
+          ${cp.canCreate ? btn(`data-gc-cp="dep-add" data-dir="${dir}"`, esc(`${this.depAddOpen === dir ? '✕ ' : ''}${create}`)) : ''}
         </div>
-        ${this.stopFor === c.id ? `<div data-gc-cp-dep-form="stop-${c.id}" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px;">
-            ${fromField('', '')}
-            ${lbl(this._copy('car_time_label') || 'Leaves at', inp('time', '', '', 'time'))}
-            ${btn(`data-gc-cp="dep-stop-save" data-dep="${c.id}"`, esc(this._copy('car_save_stop') || 'Add stop'), 'btn-primary')}
-          </div>` : ''}` : '';
+        ${needList}
+        ${needBtns.trim() ? `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:5px;">${needBtns}</div>` : ''}
+        ${createForm}${cards}
+      </div>`;
+  }
 
+  _carHtml(c, dir, needs) {
+    const cp = this.data;
+    const esc = (t) => this._esc(t);
+    const home = dir === 'home';
+    const me = Number(cp.viewerPersonId);
+    const mineRiders = (cp.riders || []).filter(k => k.mine !== false);
+    const btn = (...a) => this._btn(...a), lbl = (...a) => this._lbl(...a), inp = (...a) => this._inp(...a);
+    const driverFirst = c.driver.firstName || c.driver.name || '';
+    const stops = c.stops || [];
+    const pax = stops.flatMap(st => st.passengers || []);
+    // seats = the whole car, driver included (owner 11/5), shared by every stop.
+    const full = c.seats != null && pax.length >= c.seats - 1;
+    const open = c.seats != null ? Math.max(0, c.seats - 1 - pax.length) : null;
+    const seatsLine = c.seats != null
+      ? (this._copy('car_seats', { seats: c.seats, taken: pax.length + 1, open }) || `${c.seats} seats · ${pax.length + 1} taken (driver included) · ${open} open`)
+      : '';
+    const iDrive = Number(c.driver.personId) === me;
+    const people = mineRiders.filter(k => Number(k.personId) !== Number(c.driver.personId));
+    const stopOf = (personId) => stops.find(st => (st.passengers || []).some(p => Number(p.personId) === Number(personId)));
+    const t = (st) => ({ driver: driverFirst, place: st.place, time: st.departLabel });
+    const stopTitle = (st, i) => home
+      ? (i === 0 ? (this._copy('home_leaves', t(st)) || `Leaves ${st.place} after · ${st.departLabel}`)
+                 : (this._copy('home_drop', t(st)) || `Drop-off: ${st.place} · about ${st.departLabel}`))
+      : (this._copy('car_meet', t(st)) || `Leaving from ${st.place} · ${st.departLabel}`);
+    const joinLabel = (st, i, k, self) => {
+      if (!home) return self ? (this._copy('car_join_stop', t(st)) || `🙋 Ride with ${driverFirst} — pick me up at ${st.place}, ${st.departLabel}`)
+                             : (this._copy('car_join_stop_kid', { ...t(st), name: k.name }) || `🙋 ${k.name} rides with ${driverFirst} — pick up at ${st.place}, ${st.departLabel}`);
+      const base = self ? (i === 0 ? (this._copy('home_join', t(st)) || `🙋 Ride home with ${driverFirst}`)
+                                   : (this._copy('home_join_stop', t(st)) || `🙋 Ride home with ${driverFirst} — drop me at ${st.place}`))
+                        : (this._copy('home_join_kid', { ...t(st), name: k.name }) || `🙋 ${k.name} rides home with ${driverFirst}`) + (i === 0 ? '' : ` — ${st.place}`);
+      return base;
+    };
+
+    const stopRows = stops.map((st, i) => {
+      const names = (st.passengers || []).map(p => p.name).join(', ');
+      const btns = iDrive ? '' : people.map(k => {
+        const self = Number(k.personId) === me;
+        const at = stopOf(k.personId);
+        if (at && at.id === st.id) return '';                       // already here
+        if (!at && full) return '';
+        const label = at ? (this._copy('car_move_here') || 'Pick me up here instead') + (self ? '' : ` · ${k.name}`) : joinLabel(st, i, k, self);
+        return btn(`data-gc-cp="dep-join" data-dep="${st.id}" data-cp-person="${k.personId}"`, esc(label), at ? 'btn-secondary' : 'btn-primary', 'white-space:normal; text-align:left;');
+      }).join(' ');
+      const staffX = c.canEdit ? (st.passengers || []).map(p => `<button data-gc-cp="dep-leave" data-dep="${st.id}" data-cp-person="${p.personId}" title="Take ${esc(p.name)} out" style="border:1px solid var(--border-color); border-radius:999px; background:none; color:inherit; cursor:pointer; font-size:0.66rem; padding:1px 7px;">✕ ${esc(p.name)}</button>`).join(' ') : '';
+      const fieldRow = home && i === 0;   // the field: its time is the end, its place the venue
       return `
-        <div style="margin-top:8px; padding:9px 11px; border-radius:10px; border:1px solid var(--border-color); background:rgba(59,130,246,0.07);">
-          <div style="font-size:0.88rem; font-weight:800;">🚗 ${esc(this._copy('car_driver', { driver: c.driver.name }) || `${c.driver.name} is driving`)}</div>
-          ${seatsLine ? `<div style="font-size:0.74rem; font-weight:700; margin-top:2px;">💺 ${esc(seatsLine)}${full ? ` · <span style="color:#f59e0b;">${esc(this._copy('car_full') || 'Full')}</span>` : ''}</div>` : ''}
-          ${mineStatus}
-          ${stops.length > 1 ? `<div style="font-size:0.72rem; opacity:0.85; margin-top:6px;">${esc(this._copy('car_stops') || "Pickup stops — pick the one you'll be at:")}</div>` : ''}
-          ${stopRows}
-          ${tools}
+        <div style="margin-top:6px; padding:6px 8px; border-left:3px solid ${home ? '#a78bfa' : '#3b82f6'}; background:rgba(15,23,42,0.35); border-radius:6px;">
+          <div style="font-size:0.8rem; font-weight:800; color:${home ? '#c4b5fd' : '#93c5fd'};">${stops.length > 1 ? `${i + 1}. ` : ''}📍 ${esc(stopTitle(st, i))}</div>
+          ${st.address || st.place ? `<div style="font-size:0.7rem; opacity:0.85;"><a href="${esc(EventLabels.mapsUrl(st.address || st.place))}" target="_blank" rel="noopener" style="color:inherit;">${esc(st.address && st.address !== st.place ? st.address : (this._copy('car_map') || 'Map'))} ↗</a></div>` : ''}
+          <div style="font-size:0.72rem; margin-top:2px;">👥 ${esc(names ? (this._copy('car_passengers_open', { n: st.passengers.length, names }) || `Passengers (${st.passengers.length}): ${names}`) : (this._copy('car_empty_v2') || 'No passengers yet'))}</div>
+          ${btns.trim() ? `<div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">${btns}</div>` : ''}
+          ${c.canEdit ? `<div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:4px;">${staffX}
+              ${btn(`data-gc-cp="dep-edit-open" data-dep="${st.id}"`, esc(this._copy('car_edit') || 'Edit'))}
+              ${i > 0 ? btn(`data-gc-cp="dep-remove" data-dep="${st.id}"`, esc(this._copy('car_remove_stop') || 'Remove stop')) : ''}</div>` : ''}
+          ${c.canEdit && this.editCar === st.id ? `<div data-gc-cp-dep-form="${st.id}" data-orig-time="${esc(st.departHhmm)}" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px;">
+              ${fieldRow ? '' : lbl(home ? (this._copy('home_to_label') || 'Drop-off at') : (this._copy('car_from_label') || 'Leaving from'), this._fromFieldHtml(st.place, st.address))}
+              ${lbl(this._copy('car_time_label') || 'Departure time', inp('time', st.departHhmm, '', 'time'))}
+              ${i === 0 ? lbl(this._copy('car_seats_label') || 'Seats in the car (count the driver)', this._seatsSel(c.seats)) : ''}
+              ${btn(`data-gc-cp="dep-update" data-dep="${st.id}"`, esc(this._copy('car_update') || 'Save changes'), 'btn-primary')}
+            </div>` : ''}
         </div>`;
     }).join('');
 
-    const createForm = cp.canCreate ? (this.depAddOpen ? `
-      <div data-gc-cp-dep-form="new" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px; padding:8px; border:1px dashed var(--border-color); border-radius:10px;">
-        ${fromField('', '')}
-        ${lbl(this._copy('car_time_label') || 'Leaves at', inp('time', '', '', 'time'))}
-        ${lbl(this._copy('car_seats_label') || 'Seats in the car (count the driver)', seatsSel(5))}
-        ${btn('data-gc-cp="dep-save"', esc(this._copy('car_save') || 'Create carpool'), 'btn-primary')}
-      </div>` : '') : '';
+    // My status in this carpool, said once at the top.
+    const mineStatus = iDrive ? `<div style="font-size:0.76rem; font-weight:800; color:#22c55e; margin-top:3px;">${esc(this._copy('car_you_drive') || 'You are driving this carpool')}</div>`
+      : people.map(k => {
+        const at = stopOf(k.personId);
+        if (!at) return '';
+        const self = Number(k.personId) === me;
+        const msg = home
+          ? (self ? (this._copy('home_you_ride', t(at)) || `✓ You're riding home with ${driverFirst}`) : `✓ ${k.name} rides home with ${driverFirst}`)
+            + (at.id !== (stops[0] && stops[0].id) ? ` — ${at.place}` : '')
+          : self ? (this._copy('car_you_ride_stop', t(at)) || `✓ You're riding with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`)
+                 : `✓ ${k.name} rides with ${driverFirst} — pickup at ${at.place}, ${at.departLabel}`;
+        return `<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:3px;"><span style="font-size:0.76rem; font-weight:800; color:#22c55e;">${esc(msg)}</span>
+          ${btn(`data-gc-cp="dep-leave" data-dep="${at.id}" data-cp-person="${k.personId}"`, esc(self ? (this._copy('car_leave') || 'Leave this carpool') : (this._copy('car_leave_kid', { name: k.name }) || `Take ${k.name} out of this carpool`)))}</div>`;
+      }).join('');
+
+    // The driver's "Add a passenger…": who asked for a ride this way first.
+    const needIds = new Set((needs || []).map(n => Number(n.personId)));
+    const others = c.canEdit ? (cp.riders || []).filter(k => Number(k.personId) !== Number(c.driver.personId) && !pax.some(p => Number(p.personId) === Number(k.personId)))
+      .sort((a, b) => Number(needIds.has(Number(b.personId))) - Number(needIds.has(Number(a.personId)))) : [];
+    const addStopLabel = home ? (this._copy('home_add_stop') || '＋ Add a drop-off') : (this._copy('car_add_stop') || '＋ Add a pickup stop');
+    const tools = c.canEdit ? `
+      <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed var(--border-color);">
+        ${!full && others.length && stops.length ? `<select data-gc-cp-dep-add="${stops[0].id}" style="font-size:0.7rem; padding:4px 6px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary); max-width:100%;">
+            <option value="">${esc(this._copy('car_add_pick') || 'Add a passenger…')}</option>
+            ${others.map(k => `<option value="${k.personId}">${needIds.has(Number(k.personId)) ? '🙋 ' : ''}${esc(k.name)}</option>`).join('')}</select>` : ''}
+        ${btn(`data-gc-cp="dep-stop-open" data-dep="${c.id}"`, esc(`${this.stopFor === c.id ? '✕ ' : ''}${addStopLabel}`))}
+        ${btn(`data-gc-cp="dep-retime" data-dep="${c.id}"`, esc(this._copy('auto_redo') || '⏱ Work out the times again'))}
+        ${btn(`data-gc-cp="dep-remove" data-dep="${c.id}"`, esc(this._copy('car_delete') || 'Delete carpool'))}
+      </div>
+      ${this.stopFor === c.id ? `<div data-gc-cp-dep-form="stop-${c.id}" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:6px;">
+          ${lbl(home ? (this._copy('home_to_label') || 'Drop-off at') : (this._copy('car_from_label') || 'Leaving from'), this._fromFieldHtml('', ''))}
+          ${lbl(this._copy('car_time_label') || 'Departure time', inp('time', '', this._copy('auto_ph') || 'auto', 'time'))}
+          ${btn(`data-gc-cp="dep-stop-save" data-dep="${c.id}"`, esc(this._copy('car_save_stop') || 'Add stop'), 'btn-primary')}
+        </div>` : ''}` : '';
+    const autoLine = c.timeAuto && !home && stops.length > 1
+      ? `<div style="font-size:0.68rem; opacity:0.8; margin-top:3px;">⏱ ${esc(this._copy('auto_hint_chain') || 'Times worked out from the drives, stop by stop')}</div>` : '';
+
     return `
-      <div style="margin-bottom:10px;">
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div style="font-size:0.8rem; font-weight:800;">${esc(this._copy('car_title') || '🚗 Carpools')}</div>
-          ${cp.canCreate ? btn('data-gc-cp="dep-add"', esc(`${this.depAddOpen ? '✕ ' : ''}${this._copy('car_create') || '＋ Create a carpool (you drive)'}`)) : ''}
-        </div>
-        ${createForm}${cards}
+      <div style="margin-top:8px; padding:9px 11px; border-radius:10px; border:1px solid var(--border-color); background:${home ? 'rgba(139,92,246,0.08)' : 'rgba(59,130,246,0.07)'};">
+        <div style="font-size:0.88rem; font-weight:800;">${home ? '🏠' : '🚗'} ${esc(this._copy('car_driver', { driver: c.driver.name }) || `${c.driver.name} is driving`)}</div>
+        ${seatsLine ? `<div style="font-size:0.74rem; font-weight:700; margin-top:2px;">💺 ${esc(seatsLine)}${full ? ` · <span style="color:#f59e0b;">${esc(this._copy('car_full') || 'Full')}</span>` : ''}</div>` : ''}
+        ${mineStatus}
+        ${stops.length > 1 && !home ? `<div style="font-size:0.72rem; opacity:0.85; margin-top:6px;">${esc(this._copy('car_stops') || "Pickup stops — pick the one you'll be at:")}</div>` : ''}
+        ${stopRows}${autoLine}
+        ${tools}
       </div>`;
   }
 
   // The 📍 Leaving from control: a dropdown of the club spots + Other
   // address…; the typed box shows only while Other is picked (CSS :has —
   // no wiring).  An existing stop preselects its spot, else Other + its text.
-  _fromFieldHtml(place, address) {
+  _fromFieldHtml(place, address, selected) {
     const esc = (t) => this._esc(t);
     const spots = (this.data && Array.isArray(this.data.spots)) ? this.data.spots : [];
-    const hit = spots.find(sp => (address && sp.address === address) || (place && sp.name === place));
-    const typed = hit ? '' : (address || place || '');
-    const otherOn = !hit && !!typed;
+    const myHome = this.data && this.data.myHome;   // mig 5252: 🏠 my house first
+    const homeHit = !selected && myHome && ((address && address === myHome.address) || (place && place === myHome.name));
+    const hit = selected ? spots.find(sp => String(sp.id) === String(selected))
+                         : (!homeHit && spots.find(sp => (address && sp.address === address) || (place && sp.name === place)));
+    const homeOn = selected ? selected === 'home' : !!homeHit;
+    const typed = hit || homeOn ? '' : (address || place || '');
+    const otherOn = selected ? selected === 'other' : (!hit && !homeOn && !!typed);
     const style = 'font-size:0.74rem; padding:6px 7px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-primary); color:var(--text-primary); min-width:0;';
     CarpoolPanel.ensureStyles();
     return `<span class="cp-from" style="display:flex; flex-direction:column; gap:4px;">
         <select data-f="from" style="${style}">
-          <option value="" ${!hit && !otherOn ? 'selected' : ''}>${esc(this._copy('car_from_pick') || 'Pick where you leave from…')}</option>
+          <option value="" ${!hit && !otherOn && !homeOn ? 'selected' : ''}>${esc(this._copy('car_from_pick') || 'Pick where you leave from…')}</option>
+          ${myHome ? `<option value="home" ${homeOn ? 'selected' : ''}>${esc(this._copy('from_home', { address: myHome.address }) || `🏠 My house — ${myHome.address}`)}</option>` : ''}
           ${spots.map(sp => `<option value="${sp.id}" ${hit && hit.id === sp.id ? 'selected' : ''}>${esc(sp.name)} — ${esc(sp.address)}</option>`).join('')}
           <option value="other" ${otherOn ? 'selected' : ''}>${esc(this._copy('car_from_other') || 'Other address…')}</option>
         </select>
@@ -260,18 +343,92 @@ class CarpoolPanel {
       </span>`;
   }
 
-  // { place, address } from a form's Leaving from: a spot → its name + its
-  // street address; Other → the typed address as both.
+  // { place, address } from a form's Leaving from: 🏠 my house → its
+  // address; a spot → its name + its street address; Other → the typed
+  // address as both.
   _fromValue(form) {
     const sel = form && form.querySelector('[data-f="from"]');
     const other = form && form.querySelector('[data-f="from_other"]');
     const v = sel ? sel.value : '';
+    if (v === 'home' && this.data && this.data.myHome) return { place: this.data.myHome.address, address: this.data.myHome.address };
     if (v && v !== 'other') {
       const sp = ((this.data && this.data.spots) || []).find(x => String(x.id) === v);
       if (sp) return { place: sp.name, address: sp.address };
     }
     const typed = other ? other.value.trim() : '';
     return v === 'other' ? { place: typed, address: typed } : { place: '', address: '' };
+  }
+
+  // ＋ Create opened: a fresh draft (🏠 my house, else the first spot) and
+  // its worked-out time.  The draft keeps typed values across re-renders
+  // (the page refreshes itself every 15 s).
+  _openCreate(dir) {
+    const cp = this.data || {};
+    const firstSpot = (cp.spots || [])[0];
+    this.draft = { dir, from: dir === 'home' ? '' : (cp.myHome ? 'home' : (firstSpot ? String(firstSpot.id) : 'other')),
+                   other: '', time: '', timeTouched: false, seats: 5, sug: null };
+    this.depAddOpen = dir;
+    this.host.rerender();
+    this._suggest();
+  }
+
+  async _suggest() {
+    const d = this.draft;
+    if (!d) return;
+    const cp = this.data || {};
+    let from = '';
+    if (d.dir === 'there') {
+      if (d.from === 'home') from = cp.myHome ? cp.myHome.address : '';
+      else if (d.from === 'other') from = d.other || '';
+      else { const sp = (cp.spots || []).find(x => String(x.id) === String(d.from)); from = sp ? sp.address : ''; }
+      if (!from) { d.sug = { drive: null }; this._paintDraft(); return; }
+    }
+    const ask = d.ask = (d.ask || 0) + 1;
+    try {
+      const res = await this.auth.fetch(`/api/carpool/${this.host.fhEventId()}/suggest`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction: d.dir, from }) });
+      const body = await res.json().catch(() => null);
+      if (this.draft !== d || ask !== d.ask) return;    // a newer ask won
+      d.sug = res.ok && body && body.success ? body : { drive: null };
+      if (!d.timeTouched && d.sug.time) d.time = d.sug.time;
+    } catch (e) { d.sug = { drive: null }; }
+    this._paintDraft();
+  }
+
+  // Patch the open create form in place (no re-render: the driver may be
+  // typing an address in it).
+  _paintDraft() {
+    const d = this.draft;
+    const form = d && document.querySelector('[data-gc-cp-dep-form="new"]');
+    if (!form) { this.host.rerender(); return; }
+    const time = form.querySelector('[data-f="time"]');
+    if (time && !d.timeTouched) time.value = d.time || '';
+    const hint = form.querySelector('[data-cp-sug-hint]');
+    if (hint) hint.textContent = this._sugHint(d.sug);
+    if (d.dir === 'home') this.host.rerender();   // the field's name comes with the answer
+  }
+
+  // Typing in the create form → the draft; a new Leaving from → a new time.
+  static ensureListeners() {
+    if (CarpoolPanel._listening) return;
+    CarpoolPanel._listening = true;
+    const on = (e) => {
+      const el = e.target;
+      const form = el && el.closest && el.closest('[data-gc-cp-dep-form="new"]');
+      const panel = CarpoolPanel.active;
+      if (!form || !panel || !panel.draft) return;
+      const d = panel.draft, f = el.dataset.f;
+      if (f === 'time') { d.time = el.value; d.timeTouched = true; return; }
+      if (f === 'seats') { d.seats = Number(el.value) || 5; return; }
+      if (f === 'from') { d.from = el.value; if (e.type === 'change') panel._suggest(); return; }
+      if (f === 'from_other') {
+        d.other = el.value;
+        clearTimeout(panel._sugTimer);
+        panel._sugTimer = setTimeout(() => panel._suggest(), 800);
+      }
+    };
+    document.addEventListener('input', on, true);
+    document.addEventListener('change', on, true);
   }
 
   static ensureStyles() {
@@ -308,6 +465,8 @@ class CarpoolPanel {
   html() {
     const cp = this.data;
     if (!cp) return '';
+    CarpoolPanel.active = this;
+    CarpoolPanel.ensureListeners();
     const esc = (t) => this._esc(t);
     const me = Number(cp.viewerPersonId);
     const smsBtn = (person, rowId) => person.phone ? ContactPopup.button({
@@ -419,13 +578,19 @@ class CarpoolPanel {
 
     // A host with folds (EventScreen.panelFoldHtml — owner 11/11: every
     // pill rolled up) draws the panel as one; #my keeps the plain box.
+    // Mig 5252 (owner 12/05 "a simple system"): asking for a ride is the
+    // one-tap 🙋 in each direction now; the old ride-request form is gone
+    // from the panel and requests already posted still show until done.
+    void askBtns;
     const body = `
         ${this._departuresHtml()}
-        <div style="font-size:0.7rem; opacity:0.75; line-height:1.4; margin-bottom:4px;">${esc(this._copy('hint') || '')}</div>
-        ${rows || `<div style="font-size:0.72rem; opacity:0.75;">${esc(this._copy('empty') || 'No ride requests for this game yet.')}</div>`}
-        ${askBtns}
+        ${rows ? `<div style="margin-top:6px;">${rows}</div>` : ''}
 `;
-    const title = esc(this._copy('title') || '🚗 Carpool');
+    // The fold says what's inside before it opens: cars and who needs a ride.
+    const nCars = (cp.carpools || []).length, nNeeds = (cp.needs || []).length;
+    const title = esc([this._copy('title') || '🚗 Carpool',
+      nCars ? (this._copy('fold_cars', { n: nCars }) || `${nCars} car(s)`) : '',
+      nNeeds ? (this._copy('fold_needs', { n: nNeeds }) || `${nNeeds} need a ride`) : ''].filter(Boolean).join(' · '));
     if (this.host && typeof this.host.fold === 'function') return this.host.fold('carpool', title, body);
     return `
       <div style="margin-top:10px; border:1px solid var(--border-color); border-radius:12px; padding:10px 12px;">
@@ -443,7 +608,19 @@ class CarpoolPanel {
 
   async click(btn, rootEl) {
     const action = btn.dataset.gcCp;
-    if (action === 'dep-add') { this.depAddOpen = !this.depAddOpen; this.host.rerender(); return; }
+    if (action === 'dep-add') {
+      const dir = btn.dataset.dir === 'home' ? 'home' : 'there';
+      if (this.depAddOpen === dir) { this.depAddOpen = null; this.draft = null; this.host.rerender(); return; }
+      this._openCreate(dir);
+      return;
+    }
+    if (action === 'need-on' || action === 'need-off') {
+      return this._post(`/api/carpool/${this.host.fhEventId()}/need`,
+        { person_id: Number(btn.dataset.cpPerson), direction: btn.dataset.dir, on: action === 'need-on' });
+    }
+    if (action === 'dep-retime') {
+      return this._post(`/api/carpool/departures/${btn.dataset.dep}/retime`, {});
+    }
     if (action === 'dep-stop-open') { const id = Number(btn.dataset.dep); this.stopFor = this.stopFor === id ? null : id; this.host.rerender(); return; }
     if (action === 'dep-stop-save') {
       const form = rootEl.querySelector(`[data-gc-cp-dep-form="stop-${btn.dataset.dep}"]`);
@@ -466,11 +643,26 @@ class CarpoolPanel {
       const key = action === 'dep-save' ? 'new' : btn.dataset.dep;
       const form = rootEl.querySelector(`[data-gc-cp-dep-form="${key}"]`);
       const val = (f) => { const el = form && form.querySelector(`[data-f="${f}"]`); return el ? el.value.trim() : ''; };
-      const body = { ...this._fromValue(form), time: val('time'), seats: Number(val('seats')) || 0 };
+      let body;
+      if (action === 'dep-save') {
+        const d = this.draft || { dir: 'there' };
+        // Home: the car leaves the field (the suggestion's place).  An
+        // untouched time = worked out (auto); a typed one is the driver's.
+        const from = d.dir === 'home'
+          ? { place: (d.sug && d.sug.place) || '', address: (d.sug && d.sug.address) || '' }
+          : this._fromValue(form);
+        body = { ...from, time: val('time'), seats: Number(val('seats')) || 0, direction: d.dir, auto: !d.timeTouched };
+      } else {
+        // Edit: send the time only when it changed — a typed time makes
+        // the car's times the driver's own (mig 5252).
+        const time = val('time');
+        body = { seats: Number(val('seats')) || 0, ...(form && form.querySelector('[data-f="from"]') ? this._fromValue(form) : {}),
+                 ...(form && time !== form.dataset.origTime ? { time } : {}) };
+      }
       const ok = action === 'dep-save'
         ? await this._post(`/api/carpool/${this.host.fhEventId()}/departures`, body)
         : await this._post(`/api/carpool/departures/${btn.dataset.dep}/edit`, body);
-      if (ok) { this.depAddOpen = false; this.editCar = null; this.host.rerender(); }
+      if (ok) { this.depAddOpen = null; this.draft = null; this.editCar = null; this.host.rerender(); }
       return;
     }
     if (action === 'form') {

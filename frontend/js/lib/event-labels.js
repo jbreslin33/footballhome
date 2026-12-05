@@ -141,6 +141,7 @@ class EventLabels {
       let line = open === 0
         ? w('card_line_full', `🚗 ${driver} drives: ${stops} · full`, { driver, stops })
         : w('card_line', `🚗 ${driver} drives: ${stops}${open != null ? ` · ${open} open` : ''}`, { driver, stops, open: open ?? '' });
+      if (c.direction === 'home') line = `${w('card_home', '🏠 home:', {})} ${line}`;   // mig 5252
       if (c.i_drive) line += ` ${w('card_you_drive', '(you drive)', {})}`;
       for (const st of c.stops || []) {
         const who = (st.mine || []);

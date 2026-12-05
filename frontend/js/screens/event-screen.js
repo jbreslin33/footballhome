@@ -96,7 +96,9 @@ class EventScreen extends Screen {
       new Panel({ key: 'jobs',    minTier: 'coach', html: (s) => s._jobsHtml() }),
       new Panel({ key: 'invites', minTier: 'coach', applies: (s) => !s._isPast(s.ev),
                   html: (s) => s.panelFoldHtml('invites', '🎟 Invites', s._invitesHtml()) }),
-      new Panel({ key: 'carpool', applies: (s) => s.hasCarpool(), html: (s) => s.carpoolPanel.html() }),
+      // In the card's column (540), like the game page's tools.
+      new Panel({ key: 'carpool', applies: (s) => s.hasCarpool(),
+                  html: (s) => { const h = s.carpoolPanel.html(); return h ? `<div style="max-width:540px; margin:10px auto 0;">${h}</div>` : ''; } }),
       new Panel({ key: 'session', applies: (s) => !!s.ev && s.ev.kind === 'match', html: (s) => s.sessionPanel.html(),
                   label: () => (window.MessageCopy && MessageCopy.block('exercises', 'ev_warmup')) || '🔥 Warm-up' }),
     ];
@@ -109,7 +111,10 @@ class EventScreen extends Screen {
   // the graphic, the rest in ☰).  Barn night, meeting, camp … get it as
   // is; PracticeScreen names itself PRACTICE / PICKUP and always says
   // Indoor / Outdoor.  GameCenterScreen draws its own game card.
-  graphicPanels()  { return ['event_graphics', 'team_card']; }
+  // 🚗 Carpool stays on the page under the graphic, not in ☰ (owner
+  // 12/05: "we need the carpool functionality on the game center … and
+  // practice center") — a closed fold whose title counts cars and asks.
+  graphicPanels()  { return ['event_graphics', 'team_card', 'carpool']; }
   // 🖼 Pictures on the event (fh_event_graphics, mig 1584 — owner 11/19 "put
   // barn night graphic from insta for the cal event so players know its barn
   // night"): each one full width atop the card, tap opens it full size.
