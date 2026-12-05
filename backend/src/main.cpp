@@ -56,6 +56,7 @@
 #include "controllers/JobsController.h"
 #include "controllers/CoachScheduleController.h"
 #include "controllers/AwardsController.h"
+#include "controllers/FundraisingController.h"
 #include "controllers/KitBoardController.h"
 #include "controllers/FieldPlanController.h"
 #include "controllers/FormationTacticsController.h"
@@ -184,6 +185,7 @@ private:
     std::shared_ptr<JobsController> jobs_controller_;
     std::shared_ptr<CoachScheduleController> coach_schedule_controller_;
     std::shared_ptr<AwardsController> awards_controller_;
+    std::shared_ptr<FundraisingController> fundraising_controller_;
     std::shared_ptr<KitBoardController> kit_board_controller_;
     std::shared_ptr<FieldPlanController> field_plan_controller_;
     std::shared_ptr<FormationTacticsController> formation_tactics_controller_;
@@ -317,6 +319,7 @@ public:
         jobs_controller_ = std::make_shared<JobsController>();
         coach_schedule_controller_ = std::make_shared<CoachScheduleController>();
         awards_controller_ = std::make_shared<AwardsController>();
+        fundraising_controller_ = std::make_shared<FundraisingController>();
         kit_board_controller_ = std::make_shared<KitBoardController>();
         field_plan_controller_ = std::make_shared<FieldPlanController>();
         formation_tactics_controller_ = std::make_shared<FormationTacticsController>();
@@ -692,6 +695,8 @@ private:
         router_.useController("/api/coach-schedule", coach_schedule_controller_);
         // #awards (mig 800): All-Stars to the league director + club awards per team, per season.
         router_.useController("/api/awards", awards_controller_);
+        // #fundraising (mig 5413): fundraising projects, each with to-dos + money in/out.
+        router_.useController("/api/fundraising", fundraising_controller_);
         // #kit board (owner 2026-09-18): uniform numbers + kit handed out (mig 373).
         router_.useController("/api/kit-board", kit_board_controller_);
         router_.useController("/api/field-plan", field_plan_controller_);

@@ -174,6 +174,7 @@ set(SOURCES
     src/controllers/JobsController.cpp
     src/controllers/CoachScheduleController.cpp
     src/controllers/AwardsController.cpp
+    src/controllers/FundraisingController.cpp
     src/controllers/KitBoardController.cpp
     src/controllers/FieldPlanController.cpp
     src/controllers/FormationTacticsController.cpp
