@@ -113,15 +113,20 @@ print_status "Installing git-sync-push user timer for $OWNER_USER (+ linger)..."
 sudo loginctl enable-linger "$OWNER_USER"
 OWNER_HOME=$(getent passwd "$OWNER_USER" | cut -d: -f6)
 sudo -u "$OWNER_USER" mkdir -p "$OWNER_HOME/.config/systemd/user"
-for f in git-sync-push.service git-sync-push.timer; do
-  sudo -u "$OWNER_USER" ln -sf "$SRC/user/$f" "$OWNER_HOME/.config/systemd/user/$f"
+# Every systemd/user/* unit: git-sync-push; papers-crop (.path + backstop .timer, 12/05 — Lighthouse in the
+# Papers clips as the phone's pages land).
+USER_UNITS=()
+for f in "$SRC"/user/*.service "$SRC"/user/*.timer "$SRC"/user/*.path; do
+  [ -e "$f" ] || continue
+  sudo -u "$OWNER_USER" ln -sf "$f" "$OWNER_HOME/.config/systemd/user/$(basename "$f")"
+  case "$f" in *.timer|*.path) USER_UNITS+=("$(basename "$f")") ;; esac
 done
 OWNER_UID=$(id -u "$OWNER_USER")
 sudo -u "$OWNER_USER" XDG_RUNTIME_DIR="/run/user/$OWNER_UID" systemctl --user daemon-reload \
-  && sudo -u "$OWNER_USER" XDG_RUNTIME_DIR="/run/user/$OWNER_UID" systemctl --user enable --now git-sync-push.timer \
+  && sudo -u "$OWNER_USER" XDG_RUNTIME_DIR="/run/user/$OWNER_UID" systemctl --user enable --now "${USER_UNITS[@]}" \
   || print_warning "setup-jobs: couldn't reach $OWNER_USER's user systemd — log in as $OWNER_USER once and re-run this step"
 
-print_success "Timers installed: ${UNITS[*]} + git-sync-push (user)."
+print_success "Timers installed: ${UNITS[*]} + ${USER_UNITS[*]} (user)."
 print_status  "Verify: systemctl list-timers; systemctl --user list-timers"
 print_status  "Logs:   sudo journalctl -u backup-db.service --since '1 day ago'"
 print_status  ""

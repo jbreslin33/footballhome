@@ -1,0 +1,11 @@
+[Unit]
+Description=Football Home — crop each Newspapers.com page as it lands (Lighthouse in the Papers)
+
+[Path]
+# The backend writes <page>.jpg (via .part → rename) + lh_hits_phone_<id>.json here for every page the phone
+# fetches; any change starts papers-crop.service, so the clip is on the page within seconds (owner 12/05 "as we go").
+PathChanged=/srv/footballhome/archive/newspapers-fullres/lighthouse
+Unit=papers-crop.service
+
+[Install]
+WantedBy=default.target

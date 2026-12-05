@@ -18,3 +18,6 @@ to Newspapers.com there once), runs `paper_fetch_policy.step_script` (copy of re
 plus `lh_hits_phone_<image_id>.json` — `crop_pages.py` / `arrived_markers.py` read them unchanged. Fix the clicks by a
 migration that updates `step_script` (no app release). Progress: `SELECT status, count(*) FROM paper_page_fetches GROUP BY 1`.
 The laptop runner + `laptop-sync.sh` are superseded; don't run both (the laptop's localStorage queue doesn't know the DB's).
+Crops happen on their own: `systemd/user/papers-crop.path` (jbreslin user unit, installed by setup-jobs.sh) runs
+`crop_pages.py` the moment a page lands, with `papers-crop.timer` as a 10-minute backstop. The exhibit page shows
+every find in date order and picks up each new clip from `pages/index.json`. Check: `systemctl --user status papers-crop.path`.

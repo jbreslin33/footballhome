@@ -1,0 +1,10 @@
+[Unit]
+Description=Football Home — Lighthouse in the Papers crops, backstop every 10 minutes (papers-crop.path does it as pages land)
+
+[Timer]
+OnCalendar=*-*-* *:05/10:00
+Unit=papers-crop.service
+Persistent=true
+
+[Install]
+WantedBy=timers.target

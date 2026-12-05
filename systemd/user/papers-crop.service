@@ -1,0 +1,14 @@
+[Unit]
+Description=Football Home — cut the Lighthouse article out of each new Newspapers.com page
+Documentation=file:///srv/footballhome/scripts/profiles/lighthouse/README.md
+
+[Service]
+Type=oneshot
+# FH Assistant 📰 (mig 5385) drops full pages into archive/newspapers-fullres/lighthouse/; this crops the new ones
+# into frontend/exhibit/lighthouse-papers-clips/pages/ + index.json, which /exhibit/lighthouse-in-the-papers.html
+# reads and shows in date order (owner 12/05 "all new clips need to be put into page in chrono order").
+# Skips crops that already exist.
+ExecStart=/usr/bin/python3 /srv/footballhome/scripts/profiles/lighthouse/crop_pages.py
+StandardOutput=null
+TimeoutStartSec=900s
+Nice=10
