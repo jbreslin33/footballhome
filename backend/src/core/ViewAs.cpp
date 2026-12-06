@@ -67,8 +67,21 @@ std::optional<Response> ViewAs::apply(Request& request) {
             " ORDER BY u.last_seen_at DESC NULLS LAST, u.id DESC LIMIT 1",
             {std::to_string(target)});
         if (u.empty()) {
-            return jsonDeny(HttpStatus::CONFLICT,
-                            "This person has never signed in, so there is nothing to view as — view as their parent instead.");
+            // Never signed in: a login row is made for them so they can be
+            // viewed as (owner 12/06 "we need a view for all"), marked
+            // view_as_only so it never counts as a claimed login (mig 5418).
+            auto person = db->query("SELECT 1 FROM persons WHERE id = $1::int", {std::to_string(target)});
+            if (person.empty()) return jsonDeny(HttpStatus::NOT_FOUND, "No such person.");
+            db->query("INSERT INTO users (person_id, is_active, view_as_only) VALUES ($1::int, true, true) "
+                      "ON CONFLICT (person_id) DO NOTHING", {std::to_string(target)});
+            u = db->query(
+                "SELECT u.id, COALESCE(pe.email, '') AS email, ''::text AS role "
+                "  FROM users u "
+                "  LEFT JOIN LATERAL (SELECT email FROM person_emails "
+                "     WHERE person_id = u.person_id ORDER BY is_primary DESC, id ASC LIMIT 1) pe ON true "
+                " WHERE u.person_id = $1::int LIMIT 1",
+                {std::to_string(target)});
+            if (u.empty()) return jsonDeny(HttpStatus::INTERNAL_SERVER_ERROR, "View-as check failed.");
         }
 
         // Same payload shape as AuthController::generateJWT (key order matters).

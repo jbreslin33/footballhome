@@ -197,6 +197,13 @@ void AdminLaBackfillController::registerRoutes(Router& router,
     router.get(prefix + "/staff", [this](const Request& req) {
         return this->handleStaff(req);
     });
+
+    // GET /api/admin/families
+    // Every parent ↔ child pair (person_guardians) — the view-as picker
+    // shows a kid's parents and a parent's kids in parentheses (mig 5418).
+    router.get(prefix + "/families", [this](const Request& req) {
+        return this->handleFamilies(req);
+    });
 }
 
 // TEMPORARY probe endpoint: GET /api/admin/la-probe?path=<la-path>
@@ -836,6 +843,44 @@ Response AdminLaBackfillController::handleStaff(const Request& request) {
     } catch (const std::exception& e) {
         std::cerr << "AdminLaBackfillController::handleStaff error: "
                   << e.what() << std::endl;
+        return internalErr(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
+    }
+}
+
+// GET /api/admin/families — one row per parent ↔ child pair, both named
+// (owner 12/06: "parents should have kids in parens and vice versa on the
+// view as drop down").
+Response AdminLaBackfillController::handleFamilies(const Request& request) {
+    if (!requireAdminLevel(request, {"club", "super"})) {
+        return errorResponse(denialStatus(request), "Unauthorized");
+    }
+    try {
+        auto rows = Database::getInstance()->query(
+            "SELECT g.guardian_person_id, gp.first_name AS g_first, gp.last_name AS g_last, "
+            "       g.child_person_id, cp.first_name AS c_first, cp.last_name AS c_last "
+            "  FROM person_guardians g "
+            "  JOIN persons gp ON gp.id = g.guardian_person_id "
+            "  JOIN persons cp ON cp.id = g.child_person_id "
+            " ORDER BY gp.first_name, gp.last_name, gp.id, cp.first_name, cp.last_name, cp.id", {});
+        auto str = [](const pqxx::field& f) { return f.is_null() ? std::string() : f.as<std::string>(); };
+        std::ostringstream out;
+        out << "{\"success\":true,\"data\":{\"pairs\":[";
+        bool first = true;
+        for (const auto& r : rows) {
+            if (!first) out << ",";
+            first = false;
+            out << "{\"guardian_person_id\":" << r["guardian_person_id"].as<long long>()
+                << ",\"guardian_first_name\":" << jsonEscape(str(r["g_first"]))
+                << ",\"guardian_last_name\":"  << jsonEscape(str(r["g_last"]))
+                << ",\"child_person_id\":" << r["child_person_id"].as<long long>()
+                << ",\"child_first_name\":" << jsonEscape(str(r["c_first"]))
+                << ",\"child_last_name\":"  << jsonEscape(str(r["c_last"]))
+                << "}";
+        }
+        out << "]}}";
+        return Response(HttpStatus::OK, out.str());
+    } catch (const std::exception& e) {
+        std::cerr << "AdminLaBackfillController::handleFamilies error: " << e.what() << std::endl;
         return internalErr(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
     }
 }

@@ -337,7 +337,7 @@ class EventScreen extends Screen {
     const row = (list, tier, fb, c, coaches = []) => (list.length || coaches.length) ? `
         <div style="margin-top:8px;">
           <div style="font-size:13px; letter-spacing:3px; color:${c}; font-weight:700; text-transform:uppercase;">${this.escapeHtml(`${cp(tier, fb)} (${coaches.length ? this._playersAndCoaches(list.length, coaches.length) : list.length})`)}</div>
-          ${list.length ? `<div style="font-size:14px; font-weight:600; line-height:1.3; color:${c}; margin-top:2px;">${[...list].sort((a, b) => last(a).localeCompare(last(b))).map(r => { const t = this._cardTapAttr(r); return t ? `<span ${t}>${this.escapeHtml(nameOf(r))}</span>` : this.escapeHtml(nameOf(r)); }).join(', ')}</div>` : ''}
+          ${list.length ? `<div style="font-size:14px; font-weight:600; line-height:1.3; color:${c}; margin-top:2px;">${[...list].sort((a, b) => last(a).localeCompare(last(b))).map(r => { const t = this._cardTapAttr(r); return (t ? `<span ${t}>${this.escapeHtml(nameOf(r))}</span>` : this.escapeHtml(nameOf(r))) + this._parentsHtml(r); }).join(', ')}</div>` : ''}
           ${this._cardCoachesLine(coaches, c)}
         </div>` : '';
     const coaches = this._cardCoaches();
@@ -585,6 +585,13 @@ class EventScreen extends Screen {
   // unanswered stay 🪑 Reserves.  (A Going Reserve is in ev.rsvps already.)
   _reservesSaidNo() {
     return (Array.isArray(this.ev && this.ev.inactive) ? this.ev.inactive : []).filter(r => r && r.standby && r.response === 'no');
+  }
+
+  // 👪 "(Laura Foster)" after a kid's name — the server sends parents only
+  // to the event's coaches and admins (mig 5418; owner 12/06 "for coach
+  // view … so i see who is whose parents").
+  _parentsHtml(r) {
+    return r && r.parents ? ` <span style="font-weight:400; opacity:0.7;">(${this.escapeHtml(r.parents)})</span>` : '';
   }
 
   _rsvpOutLists() {
@@ -2612,7 +2619,7 @@ class EventScreen extends Screen {
       return this.cardHtml({
         attrs: `data-person-row="${r.person_id}"`,
         sheet: canContact ? r.person_id : null,
-        name: `<span style="min-width:0; overflow:hidden; text-overflow:ellipsis;">${this.escapeHtml(nameOf(r))}</span>${teamChip(r)}${meChip(r)}${chipHtml(r)}`,
+        name: `<span style="min-width:0; overflow:hidden; text-overflow:ellipsis;">${this.escapeHtml(nameOf(r))}${this._parentsHtml(r)}</span>${teamChip(r)}${meChip(r)}${chipHtml(r)}`,
         right: r.suspension ? '' : rsvpBtns(r),   // ⛔ mig 1077: no answer to set
         body: `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:6px; flex-wrap:wrap;">
             ${sides ? this._cardSideHtml(r) : '<span></span>'}

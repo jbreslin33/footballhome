@@ -130,11 +130,14 @@ class MainMenuScreen extends Screen {
     });
 
     try {
-      const [res, staffRes] = await Promise.all([
+      const [res, staffRes, famRes] = await Promise.all([
         this.auth.fetch('/api/admin/members?variant=active'),
         // Staff / Admins group is optional — a failure here must not
         // take down the member groups.
         this.auth.fetch('/api/admin/staff').catch(() => null),
+        // Who is whose parent (mig 5418) — optional the same way.
+        this.auth.fetch('/api/admin/families').catch(() => null),
+        window.MessageCopy ? MessageCopy.load(this.auth).catch(() => {}) : null,
       ]);
       if (!res.ok) {
         select.innerHTML = '<option value="">— failed to load members —</option>';
@@ -142,6 +145,30 @@ class MainMenuScreen extends Screen {
       }
       const body = await res.json();
       const groups = body?.data?.groups || [];
+
+      // Parents in parentheses after a kid, kids after a parent (owner
+      // 12/06 "parents should have kids in parens and vice versa").
+      const full = (f, l) => `${f || ''} ${l || ''}`.trim();
+      const parentsOf = new Map();   // child person_id → [parent names]
+      const kidsOf = new Map();      // parent person_id → { name, kids: [names] }
+      if (famRes && famRes.ok) {
+        try {
+          for (const pr of ((await famRes.json())?.data?.pairs || [])) {
+            const g = full(pr.guardian_first_name, pr.guardian_last_name);
+            const c = full(pr.child_first_name, pr.child_last_name);
+            if (!parentsOf.has(pr.child_person_id)) parentsOf.set(pr.child_person_id, []);
+            if (g) parentsOf.get(pr.child_person_id).push(g);
+            if (!kidsOf.has(pr.guardian_person_id)) kidsOf.set(pr.guardian_person_id, { name: g, kids: [] });
+            if (c) kidsOf.get(pr.guardian_person_id).kids.push(c);
+          }
+        } catch (_e) { /* names only, then */ }
+      }
+      const family = (personId) => {
+        const names = [...(parentsOf.get(personId) || []), ...((kidsOf.get(personId) || {}).kids || [])];
+        return names.length ? ` (${names.join(', ')})` : '';
+      };
+      const option = (personId, name) =>
+        `<option value="${personId}" data-name="${this.escapeHtml(name)}">${this.escapeHtml(name + family(personId))}</option>`;
 
       // Category emoji + display order — mirrors the "everyone pickup
       // and regular members on men, boys etc" phrasing from the
@@ -167,12 +194,20 @@ class MainMenuScreen extends Screen {
         });
         for (const m of members) {
           const name = `${m.first_name || ''} ${m.last_name || ''}`.trim() || `Person #${m.person_id}`;
-          parts.push(
-            `<option value="${m.person_id}" data-name="${this.escapeHtml(name)}">`
-            + this.escapeHtml(name)
-            + '</option>'
-          );
+          parts.push(option(m.person_id, name));
         }
+        parts.push('</optgroup>');
+      }
+
+      // ── 👪 Parents ────────────────────────────────────────────────
+      // Parents are not members, so they were not in the list at all —
+      // and a kid who never signed in is seen through their parent.
+      const parents = [...kidsOf.entries()].filter(([, v]) => v.name)
+        .sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { sensitivity: 'base' }));
+      if (parents.length) {
+        const label = (window.MessageCopy && MessageCopy.block('view_as', 'parents_group')) || '';
+        parts.push(`<optgroup label="${this.escapeHtml(label)}">`);
+        for (const [id, v] of parents) parts.push(option(id, v.name));
         parts.push('</optgroup>');
       }
 
@@ -194,11 +229,7 @@ class MainMenuScreen extends Screen {
             parts.push('<optgroup label="🛠 Staff / Admins">');
             for (const m of staff) {
               const name = `${m.first_name || ''} ${m.last_name || ''}`.trim() || `Person #${m.person_id}`;
-              parts.push(
-                `<option value="${m.person_id}" data-name="${this.escapeHtml(name)}">`
-                + this.escapeHtml(name)
-                + '</option>'
-              );
+              parts.push(option(m.person_id, name));
             }
             parts.push('</optgroup>');
           }

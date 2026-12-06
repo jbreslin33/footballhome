@@ -15,8 +15,9 @@
 // Rules:
 //   • Reads only.  Any non-GET is refused (403) — testing as someone can
 //     never RSVP, pay, edit or send as them.
-//   • The viewed person must have a users row (has signed in once);
-//     otherwise 409 with a reason (view as their parent instead).
+//   • Works for everyone (owner 12/06 "we need a view for all"): a person
+//     who never signed in gets a users row marked view_as_only (mig 5418),
+//     which no sign-in path treats as a claimed login.
 //   • `X-FH-View-As-Active: 1` marks the swapped request so the
 //     last_seen_at heartbeat (Controller::requireBearer) never fakes the
 //     viewed person's activity.

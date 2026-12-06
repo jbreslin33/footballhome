@@ -47,6 +47,7 @@ private:
     Response handleMembers(const Request& request, const LaSyncMap& sync);
     Response handlePeople(const Request& request);
     Response handleStaff(const Request& request);
+    Response handleFamilies(const Request& request);   // GET /admin/families (mig 5418)
     Response handleSyncMemberships(const Request& request);
 
 };

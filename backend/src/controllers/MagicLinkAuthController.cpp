@@ -370,8 +370,11 @@ Response MagicLinkAuthController::handleVerify(const Request& request) {
         try {
             auto u = db->query("SELECT id FROM users WHERE person_id = $1::int ORDER BY id LIMIT 1",
                                {std::to_string(personId)});
-            if (!u.empty()) userId = u[0]["id"].c_str();
-            else {
+            if (!u.empty()) {
+                userId = u[0]["id"].c_str();
+                // A row made only for admin view-as becomes their real login (mig 5418).
+                db->query("UPDATE users SET view_as_only = false WHERE id = $1::int AND view_as_only", {userId});
+            } else {
                 auto ins = db->query("INSERT INTO users (person_id, is_active) VALUES ($1::int, true) RETURNING id",
                                      {std::to_string(personId)});
                 if (!ins.empty()) userId = ins[0]["id"].c_str();

@@ -1437,7 +1437,13 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                                                         -- the spot (1–11) he has started at most in games.
                                                         'usual_position', (SELECT ml.position_id FROM match_lineups ml JOIN players pl ON pl.id = ml.player_id
                                                                             WHERE pl.person_id = roster.person_id AND ml.zone = 'starter' AND ml.position_id BETWEEN 1 AND 11
-                                                                            GROUP BY ml.position_id ORDER BY count(*) DESC, ml.position_id LIMIT 1)
+                                                                            GROUP BY ml.position_id ORDER BY count(*) DESC, ml.position_id LIMIT 1),
+                                                        -- 👪 A kid's parents, by name (mig 5418; owner 12/06 "for coach
+                                                        -- view … so i see who is whose parents").  Coaches and admins
+                                                        -- of the event only — stripped below for everyone else.
+                                                        'parents', (SELECT string_agg(NULLIF(trim(concat_ws(' ', gp.first_name, gp.last_name)), ''), ', ' ORDER BY pg.is_primary DESC, gp.id)
+                                                                      FROM person_guardians pg JOIN persons gp ON gp.id = pg.guardian_person_id
+                                                                     WHERE pg.child_person_id = roster.person_id)
                         )
                                                 ORDER BY CASE roster.response
                                    WHEN 'yes' THEN 1
@@ -2111,6 +2117,12 @@ Response CalendarController::upcomingResponse(const Request& request, long long 
                     // Everyone else gets names and answers, nothing to dial.
                     if (!viewerIsAdmin && ev["rsvps"].is_array()) {
                         for (auto& r : ev["rsvps"]) { r.erase("phone"); r.erase("email"); }
+                    }
+                    // 👪 Parents' names are for the event's coaches and admins (mig 5418).
+                    {
+                        const std::string tier = row["viewer_tier"].is_null() ? "" : row["viewer_tier"].c_str();
+                        if (tier != "coach" && tier != "admin" && ev["rsvps"].is_array())
+                            for (auto& r : ev["rsvps"]) r.erase("parents");
                     }
                 } catch (...) {}
             }

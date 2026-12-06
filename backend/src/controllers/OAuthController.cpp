@@ -374,7 +374,8 @@ std::string OAuthController::findOrCreateUser(const std::map<std::string, std::s
                 " WHERE p.la_user_id IS NOT NULL "
                 "   AND LOWER(TRIM(p.first_name)) = LOWER(TRIM(" + db->escape(firstName) + ")) "
                 "   AND LOWER(TRIM(p.last_name))  = LOWER(TRIM(" + db->escape(lastName) + ")) "
-                "   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id) "
+                // A row made only for admin view-as is not a claimed login (mig 5418).
+                "   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.person_id = p.id AND NOT u.view_as_only) "
                 " LIMIT 2";
             pqxx::result matches = db->query(matchSql);
 
@@ -407,8 +408,10 @@ std::string OAuthController::findOrCreateUser(const std::map<std::string, std::s
         
         // Create the users row.  password_hash is left NULL (see
         // migration 095) — OAuth-only accounts have no local password.
+        // A view-as-only row (mig 5418) is taken over by this real sign-in.
         std::string insertUserSql = "INSERT INTO users (person_id, is_active) "
                                    "VALUES (" + db->escape(personId) + ", true) "
+                                   "ON CONFLICT (person_id) DO UPDATE SET is_active = true, view_as_only = false "
                                    "RETURNING id";
         pqxx::result newUser = db->query(insertUserSql);
         std::string userId = newUser[0]["id"].as<std::string>();
