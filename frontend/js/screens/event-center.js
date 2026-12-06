@@ -129,6 +129,7 @@ class EventCenterScreen extends Screen {
         <div id="ec-ops" style="display:none; flex-direction:column; gap:6px;">
           <div id="ec-release"></div>
           <div id="ec-clash"></div>
+          <div id="ec-mismatch"></div>
         </div>
         <!-- 🎞 Weekend slideshows (mig 1179) — club-wide, so here, not on
              each game (moved off Game Center 11/16).  Who may post. -->
@@ -390,6 +391,8 @@ class EventCenterScreen extends Screen {
       this._loadOps();   // the week may have loaded before the menu did
     }
     if (clashes) new ClashStrip(this.find('#ec-clash'), ctx).load();
+    // Calendar vs the league's own schedule (mig 5415) — same viewers.
+    if (clashes && window.MismatchStrip) new MismatchStrip(this.find('#ec-mismatch'), ctx).load();
   }
 
   // 🎞 One Instagram carousel of the weekend's games (WeekendSlides loads

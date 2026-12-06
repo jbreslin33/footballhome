@@ -232,6 +232,81 @@ class ClashStrip {
   }
 }
 
+// MismatchStrip — games from today on where the calendar and the league's
+// own schedule disagree (mig 5415, GET /api/calendar/schedule-mismatches):
+// kickoff, field, a league game missing here, a game the league called off.
+// Owner 12/06 (Liga 1 v Phoenix SCM at 2:00 PM here, 10:30 AM on CASA,
+// found the morning of the game): "add the check that flags mismatches".
+// Silent when all is well, a red banner when not — like ClashStrip.
+class MismatchStrip {
+  constructor(el, ctx) {
+    this.el = el;
+    this.auth = ctx.auth;
+    this.esc = ctx.escapeHtml;
+  }
+
+  copy(tier, tokens = {}) {
+    const mc = window.MessageCopy;
+    return (mc && mc.block && mc.block('calendar', tier, tokens)) || '';
+  }
+
+  async load() {
+    if (!this.el) return;
+    try {
+      if (window.MessageCopy) await MessageCopy.load(this.auth).catch(() => {});
+      const res = await this.auth.fetch('/api/calendar/schedule-mismatches');
+      if (!res.ok) { this.el.innerHTML = ''; return; }
+      this.el.innerHTML = this.html(await res.json());
+    } catch (err) {
+      console.warn('[calendar] league check strip failed:', err);
+      this.el.innerHTML = '';
+    }
+  }
+
+  // One game can be wrong twice (time AND field): a line for each.
+  lines(m) {
+    const t = { team: m.team, day: m.day_label, league: m.league, status: m.official_status,
+                cal_time: m.calendar_time, official_time: m.official_time,
+                cal_field: m.calendar_field, official_field: m.official_field };
+    const out = [];
+    if (m.state === 'missing_on_calendar') out.push(this.copy('mismatch_missing', t));
+    else if (m.state === 'cancelled_officially') out.push(this.copy('mismatch_cancelled', t));
+    else {
+      if (m.time_differs) out.push(this.copy('mismatch_time', t));
+      if (m.field_differs) out.push(this.copy('mismatch_field', t));
+    }
+    return out.filter(Boolean);
+  }
+
+  html(body) {
+    const esc = this.esc;
+    const list = (body && body.mismatches) || [];
+    if (!list.length) return '';
+    const base = 'padding:8px 12px; border-radius:8px; font-size:0.85rem;';
+    const rows = list.map(m => {
+      const game = m.calendar_title || [m.official_home, m.official_away].filter(Boolean).join(' v ');
+      const open = m.fh_event_id ? `<a href="#event/${Number(m.fh_event_id)}" style="color:#fff;">${esc(game)}</a>` : esc(game);
+      const sub = esc(this.copy('mismatch_game', { game: '\u0000', read: m.read_label })).replace('\u0000', open);
+      const link = m.schedule_url
+        ? ` · <a href="${esc(m.schedule_url)}" target="_blank" rel="noopener" style="color:#fecaca;">${esc(this.copy('mismatch_link'))}</a>` : '';
+      return `
+      <div style="padding:6px 0; border-top:1px solid rgba(255,255,255,0.12);">
+        ${this.lines(m).map(l => `<div style="font-weight:700;">${esc(l)}</div>`).join('')}
+        <div style="opacity:0.8; font-size:0.78rem;">${sub}${link}</div>
+      </div>`;
+    }).join('');
+    return `<div role="alert" style="${base} background:rgba(185,28,28,0.28); border:1px solid #ef4444; color:#fecaca;">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <strong style="color:#fff;">${esc(this.copy('mismatch_title'))}</strong>
+        <span style="opacity:0.8;">${esc(this.copy('mismatch_count', { n: list.length }))}</span>
+        <span style="opacity:0.65; font-size:0.78rem; flex-basis:100%;">${esc(this.copy('mismatch_hint'))}</span>
+      </div>
+      ${rows}
+    </div>`;
+  }
+}
+
 window.CalendarOps = CalendarOps;
 window.ReleaseStrip = ReleaseStrip;
 window.ClashStrip = ClashStrip;
+window.MismatchStrip = MismatchStrip;

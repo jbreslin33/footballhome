@@ -107,6 +107,7 @@ private:
     // conflict policy — #my's schedule-conflict check (mig 526).
     Response handleGetDriveTimes       (const Request& request);
     Response handleGetFieldClashes     (const Request& request);   // GET /calendar/field-clashes (mig 532)
+    Response handleGetScheduleMismatches(const Request& request);  // GET /calendar/schedule-mismatches (mig 5415)
     // Live-lookup fallback for opponent crests (migration 289): queries
     // TheSportsDb's public team search by name and caches the result
     // (found or not) into opponent_logo_cache so we only ever hit the

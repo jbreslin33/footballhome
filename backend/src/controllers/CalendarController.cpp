@@ -10,6 +10,7 @@
 #include "../models/MessageCopy.h"
 #include "../models/WelcomeLog.h"
 #include "../services/MagicLinkService.h"
+#include "../services/LeagueFixtureSync.h"
 #include "../services/SessionService.h"
 #include "../services/TwilioService.h"
 #include "../third_party/json.hpp"
@@ -650,6 +651,9 @@ void CalendarController::registerRoutes(Router& router, const std::string& prefi
     });
     router.get(prefix + "/calendar/field-clashes", [this](const Request& req) {
         return this->handleGetFieldClashes(req);
+    });
+    router.get(prefix + "/calendar/schedule-mismatches", [this](const Request& req) {
+        return this->handleGetScheduleMismatches(req);
     });
     router.get(prefix + "/calendar/events/:fhEventId", [this](const Request& req) {
         return handleGetEvent(req);
@@ -4029,6 +4033,57 @@ Response CalendarController::handleGetFieldClashes(const Request& request) {
         return jsonOk(out);
     } catch (const std::exception& e) {
         std::cerr << "[calendar field-clashes] " << e.what() << std::endl;
+        return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
+    }
+}
+
+// GET /calendar/schedule-mismatches — games from today on where the calendar
+// and the league's own schedule disagree (mig 5415 fh_schedule_mismatches:
+// kickoff differs, field differs, a league game missing from the calendar,
+// a game the league called off still on it).  Owner 12/06, after Liga 1 v
+// Phoenix SCM sat at 2:00 PM against CASA's 10:30 AM until the morning of
+// the game: "add the check that flags mismatches".  The server-readable
+// league feeds are re-read in the background first (X-Sync: the page draws
+// again when a pull changed the fixtures); GotSport / TeamSnap sources are
+// as of their last Chrome read.  #calendar shows the rows in a red strip.
+Response CalendarController::handleGetScheduleMismatches(const Request& request) {
+    auto gate = requireSession(request);
+    if (gate.error) return *gate.error;
+    try {
+        auto* db = Database::getInstance();
+        for (const auto& r : db->query(
+                "SELECT DISTINCT league_label AS l FROM league_fixture_sources "
+                " WHERE is_active AND team_id IS NOT NULL AND system NOT IN ('gotsport', 'teamsnap') ORDER BY 1"))
+            LeagueFixtureSync::refreshLeagueInBackground(r["l"].c_str());
+        json out = {{"mismatches", json::array()}};
+        auto rows = db->query(
+            "SELECT m.team, m.league_label, m.state, m.time_differs, m.field_differs, m.fh_event_id, m.fixture_id, "
+            "       COALESCE(m.official_status, '') AS official_status, "
+            "       COALESCE(m.official_home, '') AS official_home, COALESCE(m.official_away, '') AS official_away, "
+            "       COALESCE(NULLIF(concat_ws(', ', m.official_venue, NULLIF(m.official_address, '')), ''), '') AS official_field, "
+            "       COALESCE(m.calendar_title, '') AS calendar_title, COALESCE(m.calendar_location, '') AS calendar_field, "
+            "       COALESCE(m.schedule_url, '') AS schedule_url, "
+            "       to_char(COALESCE(m.official_at, m.calendar_at) AT TIME ZONE 'America/New_York', 'Dy Mon FMDD') AS day_label, "
+            "       COALESCE(to_char(m.official_at AT TIME ZONE 'America/New_York', 'FMHH12:MI AM'), '') AS official_time, "
+            "       COALESCE(to_char(m.calendar_at AT TIME ZONE 'America/New_York', 'FMHH12:MI AM'), '') AS calendar_time, "
+            "       COALESCE(to_char(m.source_read_at AT TIME ZONE 'America/New_York', 'Dy Mon FMDD FMHH12:MI AM'), '') AS read_label "
+            "  FROM fh_schedule_mismatches() m");
+        for (const auto& r : rows) {
+            out["mismatches"].push_back({
+                {"team", r["team"].c_str()}, {"league", r["league_label"].c_str()}, {"state", r["state"].c_str()},
+                {"time_differs", r["time_differs"].as<bool>()}, {"field_differs", r["field_differs"].as<bool>()},
+                {"fh_event_id", r["fh_event_id"].is_null() ? json(nullptr) : json(r["fh_event_id"].as<long long>())},
+                {"fixture_id", r["fixture_id"].as<long long>()},
+                {"official_status", r["official_status"].c_str()},
+                {"official_home", r["official_home"].c_str()}, {"official_away", r["official_away"].c_str()},
+                {"official_field", r["official_field"].c_str()}, {"official_time", r["official_time"].c_str()},
+                {"calendar_title", r["calendar_title"].c_str()}, {"calendar_field", r["calendar_field"].c_str()},
+                {"calendar_time", r["calendar_time"].c_str()}, {"day_label", r["day_label"].c_str()},
+                {"schedule_url", r["schedule_url"].c_str()}, {"read_label", r["read_label"].c_str()}});
+        }
+        return jsonOk(out);
+    } catch (const std::exception& e) {
+        std::cerr << "[calendar schedule-mismatches] " << e.what() << std::endl;
         return jsonError(HttpStatus::INTERNAL_SERVER_ERROR, e.what());
     }
 }
