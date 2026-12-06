@@ -52,6 +52,7 @@ class EventCenterScreen extends Screen {
     this.category = 'all';
     this.person   = 'all';       // person chip: 'all' | 'me' | a kid's person_id
     this.weekStart = EventCenterScreen.monday(new Date());   // the calendar's Monday, kept across visits
+    this._autoWeek = true;       // first load: a finished week steps on to next week if it is posted
     this.anchor   = new Date();    // the day the page is on (month view: its month)
     // 🗓 Week · Month (from the old #calendar, owner 11/16:
     // "rsvp, calendar and event center should be one page") — remembered per
@@ -166,7 +167,7 @@ class EventCenterScreen extends Screen {
     this._paintMode();
     // An old door with one event (saved history) shows that event's week.
     const evAt = params.event && new Date(params.event.starts_at);
-    if (evAt && !isNaN(evAt)) { this.anchor = evAt; this.weekStart = EventCenterScreen.monday(evAt); this.events = null; }
+    if (evAt && !isNaN(evAt)) { this.anchor = evAt; this.weekStart = EventCenterScreen.monday(evAt); this.events = null; this._autoWeek = false; }
     // A type pill (EventKindSwitch) lights that kind on the calendar.
     if (params.kind) this.kind = params.kind;
     // Back from an event this screen opened → where you were; otherwise the
@@ -333,6 +334,7 @@ class EventCenterScreen extends Screen {
   // Another week (‹ › / This week / the date box): drop the old feed so
   // the calendar shows Loading…, then fetch.
   _setWeek(date) {
+    this._autoWeek = false;       // the viewer (or the step-on below) chose the week
     this._autoScroll = false;     // stepping weeks starts at Monday
     this._restoreScroll = null;
     this.anchor = new Date(date);
@@ -490,6 +492,42 @@ class EventCenterScreen extends Screen {
 
   // The week's events — the whole calendar, released or not (staff see
   // what is coming; a not-yet-posted event says so on its tile).
+  // Opening the calendar on a week with nothing left in it shows NEXT week
+  // instead, once it is posted (owner 12/06, a Sunday with the day's game
+  // off and next week opened early: "can we show next week schedule now?
+  // when they click on calendar? since no events left").  Only on the
+  // first load of this week — ‹ ›, Today and the date box go where asked.
+  async _stepOnIfWeekDone(key) {
+    try {
+      if (this.weekStart.getTime() !== EventCenterScreen.monday(new Date()).getTime()) return false;
+      const now = Date.now();
+      // What is left is judged per viewer: someone else's session still to
+      // come (youth trials on the men's Sunday) does not hold a player here
+      // when their own next thing is next week.
+      const ahead = (this.events || []).filter(ev => {
+        const end = new Date(ev.ends_at || ev.starts_at);
+        return !isNaN(end) && end.getTime() > now;
+      });
+      if (ahead.some(ev => ev.is_mine === true)) return false;
+      const next = new Date(this.weekStart);
+      next.setDate(next.getDate() + 7);
+      const body = await this._json(`/api/calendar/upcoming?start=${encodeURIComponent(this._ymd(next))}&days=7`);
+      if (this._loadKey !== key) return false;   // the viewer moved on meanwhile
+      const posted = (Array.isArray(body.events) ? body.events : []).filter(ev => {
+        if (!ev.schedule_window_end || !ev.starts_at) return true;
+        const end = new Date(ev.schedule_window_end), t = new Date(ev.starts_at);
+        return isNaN(end) || isNaN(t) || t <= end;
+      });
+      if (!posted.length) return false;
+      if (ahead.length && !posted.some(ev => ev.is_mine === true)) return false;
+      this._setWeek(next);
+      return true;
+    } catch (err) {
+      console.warn('[event-center] next-week check failed:', err);
+      return false;
+    }
+  }
+
   async _loadEvents() {
     const { start, days } = this._range();
     const key = `${this.view}:${start.getTime()}`;
@@ -505,6 +543,10 @@ class EventCenterScreen extends Screen {
       if (this._loadKey !== key) return;   // a newer range was asked for meanwhile
       this.events = Array.isArray(body.events) ? body.events : [];
       this.error = null;
+      if (this._autoWeek && this.view === 'week') {
+        this._autoWeek = false;
+        if (await this._stepOnIfWeekDone(key)) return;
+      }
     } catch (err) {
       console.error('[event-center] events load failed:', err);
       this.error = 'Could not load the calendar.';
